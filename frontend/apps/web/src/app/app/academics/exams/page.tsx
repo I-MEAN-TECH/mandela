@@ -1,31 +1,25 @@
 import { requireSession, requireBootstrap, getExamCoverage, getLearners } from "@/lib/api";
 import { KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
+import { ClipboardCheck, BookOpen, Clock } from "lucide-react";
 import { TwinLinks } from "@/components/TwinLinks";
 import { AppLiveBar } from "../../LiveBar";
 import { ApprovalQueue, CardDesk, CoverageMeters, GenerateCard } from "./ExamsClient";
 
 /**
- * Exams & Report Cards 18 (docs/BUILD-PHASES.md Phase 2) — coverage +
- * approval + output. Capture is teacher-side; this screen answers the
- * admin's questions: who hasn't been assessed, what awaits approval, and
- * generate the card parents feel most. Teachers run the same desk scoped
- * to the classes on their timetable — they draft and manage; leadership
- * approves.
+ * Exams & Report Cards — coverage, approval queue, card generation.
+ * Teachers capture; leadership approves; this screen shows the whole picture.
+ * Counter and driver roles are redirected; all other staff may view coverage.
  */
 export default async function ExamsPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
-  // 028 IA: Exam Entries shares this door — HR/registry staff get the
-  // readiness lists but not the approval/generate desks.
   if (["counter", "driver"].includes(me.principal.role ?? "")) redirect("/app");
 
   const [cov, learners] = await Promise.all([getExamCoverage(), getLearners()]);
   if ("error" in cov) redirect("/app/academics");
 
-  // The teacher's desk is scoped to their taught classes (mirrors the API's
-  // scoping); leadership sees every active learner.
   const isTeacher = me.principal.role === "teacher";
   const scopedNames = new Set(cov.classes.map((c) => c.class_name));
   const learnerList = learners.learners
@@ -37,10 +31,12 @@ export default async function ExamsPage() {
     <div>
       <SerifHeader
         crumb={`${boot.school.name} / Academics`}
-        title={<>Exams & report cards.</>}
-        sub={isTeacher
-          ? "Your classes — capture the marks, draft the cards, and hand parents the document they came for. Leadership approves before a card leaves the building."
-          : "Capture happens in class; here you watch coverage, approve the cards, and hand parents the document they came for — in each curriculum's own words."}
+        title={<>Exams &amp; report cards.</>}
+        sub={
+          isTeacher
+            ? "Your classes — capture the marks, draft the cards, and hand parents the document they came for. Leadership approves before a card leaves."
+            : "Capture happens in class; here you watch coverage, approve the cards, and hand parents the document they came for — in each curriculum's own words."
+        }
         actions={<AppLiveBar />}
       />
 
@@ -53,15 +49,35 @@ export default async function ExamsPage() {
           ]}
         />
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard ink label="Capture coverage" value={`${cov.overallPct}%`} note="learners with records this term" />
-          <KpiCard label="Classes" value={cov.classes.length} note="per-class meters below" />
-          <KpiCard label="Pending approvals" value={cov.pendingApprovals.length} note="draft cards waiting" />
+          <KpiCard
+            ink
+            label="Capture coverage"
+            value={`${cov.overallPct}%`}
+            note="Learners with records this term"
+            icon={<ClipboardCheck size={20} strokeWidth={1.8} />}
+          />
+          <KpiCard
+            label="Classes"
+            value={cov.classes.length}
+            note="Per-class meters below"
+            icon={<BookOpen size={20} strokeWidth={1.8} />}
+          />
+          <KpiCard
+            label="Pending approvals"
+            value={cov.pendingApprovals.length}
+            note="Draft cards waiting"
+            tone={cov.pendingApprovals.length > 0 ? "warn" : "neutral"}
+            icon={<Clock size={20} strokeWidth={1.8} />}
+          />
         </div>
 
         <div className="grid gap-s3h xl:grid-cols-[1fr_380px]">
           <div className="flex min-w-0 flex-col gap-s3h">
             <CoverageMeters classes={cov.classes} overall={cov.overallPct} />
-            <ApprovalQueue pending={cov.pendingApprovals} canApprove={me.principal.role === "admin" || me.principal.role === "principal"} />
+            <ApprovalQueue
+              pending={cov.pendingApprovals}
+              canApprove={["admin", "principal"].includes(me.principal.role ?? "")}
+            />
             <CardDesk cards={cov.recentCards ?? []} />
           </div>
           <GenerateCard learners={learnerList} />
