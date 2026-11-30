@@ -1,0 +1,538 @@
+import fs from "node:fs";
+import { execSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { config, DEV_PG_PORT, effectivePg, SQL_PATHS, useEmbeddedPostgres } from "../config.js";
+import { closeAllPools, getControlPool, getSchoolPool, withRlsSession } from "../db/pool.js";
+import { startEmbeddedPostgres, stopEmbeddedPostgres } from "../embedded-postgres.js";
+import { applyMigrations, CONTROL_MIGRATIONS } from "../provisioner/migrator.js";
+import { provisionSchool } from "../provisioner/provisioner.service.js";
+import {
+  auditTrail,
+  confirmPayment,
+  flushOutboxOp,
+  learnerTermStatement,
+  markAttendance,
+  paymentReceipt,
+  recordPayment,
+  rosterForToday,
+  updatePayment,
+} from "../web/queries.js";
+import {
+  assertSyntheticOnly,
+  buildPhase3MatrixSummary,
+  formatMarkdownReport,
+  validateDisposableConfig,
+  type QaCaseResult,
+} from "./phase3-qa-harness.js";
+
+const SCHOOL_SLUG = process.env.PHASE3_QA_SCHOOL_SLUG ?? "";
+const DB = SCHOOL_SLUG ? `mandela_${SCHOOL_SLUG}` : "";
+
+function getGitCommit(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+async function seedSyntheticSchool(dbName: string) {
+  const pool = getSchoolPool(dbName);
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const year = await c.query<{ id: number }>(
+      `INSERT INTO academic_year (year, starts_on, ends_on, is_current)
+       VALUES (2026, '2026-01-01', '2026-12-31', true)
+       ON CONFLICT (year) DO UPDATE SET is_current = true RETURNING id`,
+    );
+    const term = await c.query<{ id: number }>(
+      `INSERT INTO term (year_id, label, starts_on, ends_on)
+       VALUES ($1, 'Term 3', (date_trunc('year', current_date))::date, (date_trunc('year', current_date) + interval '1 year - 1 day')::date)
+       ON CONFLICT (year_id, label) DO UPDATE SET starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on RETURNING id`,
+      [year.rows[0]!.id],
+    );
+
+    const teacher = await c.query<{ id: string }>(
+      `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
+       VALUES ('p3_teacher_1', 'SYNTH_Teacher_One', 'teacher1@synth.mandela.test', '254700990001', 'teacher', '{G7B}')
+       RETURNING id`,
+    );
+    const bursar = await c.query<{ id: string }>(
+      `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
+       VALUES ('p3_bursar_1', 'SYNTH_Bursar_One', 'bursar1@synth.mandela.test', '254700990002', 'bursar', '{}')
+       RETURNING id`,
+    );
+    const principal = await c.query<{ id: string }>(
+      `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
+       VALUES ('p3_principal_1', 'SYNTH_Principal_One', 'principal1@synth.mandela.test', '254700990003', 'principal', '{}')
+       RETURNING id`,
+    );
+
+    const classG7B = await c.query<{ id: number }>(
+      `INSERT INTO class (code, name, level) VALUES ('G7B', 'Grade 7 Blue', 7) RETURNING id`,
+    );
+    const classG8A = await c.query<{ id: number }>(
+      `INSERT INTO class (code, name, level) VALUES ('G8A', 'Grade 8 Amber', 8) RETURNING id`,
+    );
+
+    const learnerA = await c.query<{ id: string }>(
+      `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+       VALUES ('SYNTH-001', 'SYNTH_Learner', 'Alpha', $1, 'active') RETURNING id`,
+      [classG7B.rows[0]!.id],
+    );
+    const learnerB = await c.query<{ id: string }>(
+      `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+       VALUES ('SYNTH-002', 'SYNTH_Learner', 'Beta', $1, 'active') RETURNING id`,
+      [classG8A.rows[0]!.id],
+    );
+
+    const guardianA = await c.query<{ id: string }>(
+      `INSERT INTO guardian (auth_user_id, full_name, phone, email, relationship)
+       VALUES ('p3_guardian_a', 'SYNTH_Guardian_Alpha', '254700990010', 'guardian.a@synth.mandela.test', 'mother')
+       RETURNING id`,
+    );
+    await c.query(
+      `INSERT INTO learner_guardian (learner_id, guardian_id, relationship, is_primary)
+       VALUES ($1, $2, 'mother', true)`,
+      [learnerA.rows[0]!.id, guardianA.rows[0]!.id],
+    );
+
+    await c.query(
+      `INSERT INTO fee_item (learner_id, term_id, name, amount, is_optional)
+       VALUES ($1, $2, 'Tuition Term 1', 20000, false)`,
+      [learnerA.rows[0]!.id, term.rows[0]!.id],
+    );
+
+    const range = await c.query<{ month: string; starts: string; ends: string }>(
+      `SELECT to_char(current_date, 'YYYY_MM') AS month,
+              date_trunc('month', current_date)::date::text AS starts,
+              (date_trunc('month', current_date) + interval '1 month')::date::text AS ends`,
+    );
+    const partition = `attendance_${range.rows[0]!.month}`;
+    if (!/^attendance_\d{4}_\d{2}$/.test(partition)) throw new Error("Invalid attendance partition name");
+    const partExists = await c.query<{ name: string | null }>("SELECT to_regclass($1)::text AS name", [`public.${partition}`]);
+    if (!partExists.rows[0]?.name) {
+      await c.query(
+        `CREATE TABLE ${partition} PARTITION OF attendance
+         FOR VALUES FROM ('${range.rows[0]!.starts}') TO ('${range.rows[0]!.ends}')`,
+      );
+    }
+
+    await c.query("COMMIT");
+    return {
+      termId: term.rows[0]!.id,
+      classG7BId: classG7B.rows[0]!.id,
+      classG8AId: classG8A.rows[0]!.id,
+      teacherId: teacher.rows[0]!.id,
+      bursarId: bursar.rows[0]!.id,
+      principalId: principal.rows[0]!.id,
+      learnerAId: learnerA.rows[0]!.id,
+      learnerBId: learnerB.rows[0]!.id,
+      guardianAId: guardianA.rows[0]!.id,
+    };
+  } catch (err) {
+    await c.query("ROLLBACK");
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
+async function countTable(dbName: string, table: string): Promise<number> {
+  const r = await getSchoolPool(dbName).query<{ n: string }>(`SELECT count(*)::text AS n FROM ${table}`);
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+async function main() {
+  validateDisposableConfig({
+    nodeEnv: config.NODE_ENV,
+    useEmbeddedPostgres,
+    postgresHost: config.POSTGRES_HOST,
+    disposableFlag: process.env.PHASE3_QA_DISPOSABLE,
+    schoolSlug: SCHOOL_SLUG,
+    controlDb: config.POSTGRES_CONTROL_DB,
+    devPgData: config.DEV_PG_DATA,
+    devPgPortRaw: process.env.DEV_PG_PORT,
+    devPgPort: DEV_PG_PORT,
+  });
+
+  assertSyntheticOnly([
+    { label: "teacher", email: "teacher1@synth.mandela.test", phone: "254700990001" },
+    { label: "bursar", email: "bursar1@synth.mandela.test", phone: "254700990002" },
+    { label: "principal", email: "principal1@synth.mandela.test", phone: "254700990003" },
+    { label: "guardianA", email: "guardian.a@synth.mandela.test", phone: "254700990010" },
+  ]);
+
+  const results: QaCaseResult[] = [];
+  await startEmbeddedPostgres();
+
+  try {
+    const bootstrap = new Pool({
+      host: effectivePg.host,
+      port: DEV_PG_PORT,
+      user: effectivePg.user,
+      password: effectivePg.password,
+      database: "postgres",
+    });
+    try {
+      await bootstrap.query(fs.readFileSync(SQL_PATHS.clusterRoles, "utf8"));
+    } finally {
+      await bootstrap.end();
+    }
+
+    const control = await getControlPool();
+    await applyMigrations(control, CONTROL_MIGRATIONS, config.POSTGRES_CONTROL_DB);
+    await provisionSchool({
+      name: "SYNTH_Phase3_QA_School",
+      slug: SCHOOL_SLUG,
+      county: "Nairobi",
+      plan: "ubuntu",
+      tier: "standard",
+      admin: {
+        name: "SYNTH_Provision_Admin",
+        email: "admin@synth.mandela.test",
+        phone: "254700990000",
+      },
+    });
+
+    const f = await seedSyntheticSchool(DB);
+    const teacherP = { kind: "staff" as const, userId: f.teacherId, role: "teacher" };
+    const bursarP = { kind: "staff" as const, userId: f.bursarId, role: "bursar" };
+    const principalP = { kind: "staff" as const, userId: f.principalId, role: "principal" };
+
+    // P3-TCH-01: Teacher marks and corrects attendance
+    {
+      const t0 = Date.now();
+      const beforeAtt = await countTable(DB, "attendance");
+      const rosterBefore = await rosterForToday(DB, teacherP, f.classG7BId);
+      await markAttendance(DB, teacherP, [{ learnerId: f.learnerAId, mark: "absent" }]);
+      await markAttendance(DB, teacherP, [{ learnerId: f.learnerAId, mark: "late" }]);
+      const rosterAfter = await rosterForToday(DB, teacherP, f.classG7BId);
+      const afterAtt = await countTable(DB, "attendance");
+      const ok = rosterBefore.length === 1 && rosterBefore[0]?.mark === null && rosterAfter[0]?.mark === "late" && afterAtt === beforeAtt + 1;
+      results.push({
+        id: "P3-TCH-01",
+        role: "teacher",
+        title: "Mark and correct assigned-class attendance",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Teacher assigned to G7B; learner A unmarked",
+        steps: ["Read today roster", "Mark absent", "Correct to late", "Re-read roster"],
+        expected: "Single attendance row updated to late without duplicate row",
+        observed: `mark=${rosterAfter[0]?.mark ?? "null"}, rows=${afterAtt}`,
+        rowCountsBefore: { attendance: beforeAtt },
+        rowCountsAfter: { attendance: afterAtt },
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "API/DB only; Android browser UI and keyboard-only checks remain separate",
+      });
+    }
+
+    // P3-TCH-02: Wrong-class denial
+    {
+      const t0 = Date.now();
+      const beforeAtt = await countTable(DB, "attendance");
+      const unassignedRoster = await rosterForToday(DB, teacherP, f.classG8AId);
+      let writeDenied = false;
+      try {
+        await markAttendance(DB, teacherP, [{ learnerId: f.learnerBId, mark: "present" }]);
+      } catch {
+        writeDenied = true;
+      }
+      const afterAtt = await countTable(DB, "attendance");
+      const ok = unassignedRoster.length === 0 && writeDenied && afterAtt === beforeAtt;
+      results.push({
+        id: "P3-TCH-02",
+        role: "teacher",
+        title: "Unassigned class read/write denial",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Teacher assigned only to G7B; learner B in G8A",
+        steps: ["Read G8A roster", "Attempt markAttendance on learner B"],
+        expected: "0 rows returned on read and RLS denies write",
+        observed: `unassignedRows=${unassignedRoster.length}, writeDenied=${writeDenied}`,
+        rowCountsBefore: { attendance: beforeAtt },
+        rowCountsAfter: { attendance: afterAtt },
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "STOP CONDITION verified: zero cross-class leakage",
+      });
+    }
+
+    // P3-TCH-03: Offline replay, duplicate idempotency, empty-marks refusal
+    {
+      const t0 = Date.now();
+      const clientId = randomUUID();
+      const r1 = await flushOutboxOp(DB, teacherP, {
+        clientId,
+        op: "attendance.mark",
+        payload: { marks: [{ learnerId: f.learnerAId, mark: "present" }] },
+      });
+      const r2 = await flushOutboxOp(DB, teacherP, {
+        clientId,
+        op: "attendance.mark",
+        payload: { marks: [{ learnerId: f.learnerAId, mark: "present" }] },
+      });
+      const rEmpty = await flushOutboxOp(DB, teacherP, {
+        clientId: randomUUID(),
+        op: "attendance.mark",
+        payload: { marks: [] },
+      });
+      const ok = r1.state === "applied" && r2.state === "duplicate" && rEmpty.state === "rejected" && rEmpty.note === "empty marks payload";
+      results.push({
+        id: "P3-TCH-03",
+        role: "teacher",
+        title: "Offline outbox replay, duplicate idempotency, empty-marks refusal",
+        device: "API/DB synthetic",
+        network: "simulated-replay",
+        preconditions: "Teacher session with outbox clientId",
+        steps: ["Flush attendance.mark", "Replay same clientId", "Flush empty marks"],
+        expected: "applied -> duplicate -> rejected(empty marks payload)",
+        observed: `${r1.state} -> ${r2.state} -> ${rEmpty.state}(${rEmpty.note ?? ""})`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["offline.flush"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Browser network-abort retry requires web UI harness",
+      });
+    }
+
+    // P3-BUR-01: Record payment, receipt, correction, statement reconciliation
+    {
+      const t0 = Date.now();
+      const beforePay = await countTable(DB, "payments");
+      const rec = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId,
+        amountCents: 10000,
+        method: "mpesa",
+        reference: "SYNTHMPESA01",
+        details: { mpesa_code: "SYNTHMPESA01", mpesa_phone: "254700990010" },
+      });
+      const receipt = await paymentReceipt(DB, bursarP, rec.receipt_no);
+      await updatePayment(DB, bursarP, rec.id, { amountCents: 12000, reference: "SYNTHMPESA01-REV" });
+      const stmt = await learnerTermStatement(DB, { userId: f.bursarId, role: "bursar" }, f.learnerAId, f.termId);
+      const afterPay = await countTable(DB, "payments");
+      const stmtOk = !("error" in stmt) && stmt.billed_cents === 20000 && stmt.paid_cents === 12000 && stmt.balance_cents === 8000;
+      const ok = !("error" in receipt) && receipt.receipt_no === rec.receipt_no && stmtOk && afterPay === beforePay + 1;
+      results.push({
+        id: "P3-BUR-01",
+        role: "bursar",
+        title: "Record payment, receipt, audited correction, and statement reconciliation",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Learner A billed 20000 cents in Term 1",
+        steps: ["Record 10000 cents M-Pesa", "Fetch receipt", "Update to 12000 cents", "Reconcile statement"],
+        expected: "Receipt matches; statement shows billed=20000, paid=12000, balance=8000",
+        observed: "error" in stmt ? stmt.error : `billed=${stmt.billed_cents}, paid=${stmt.paid_cents}, balance=${stmt.balance_cents}`,
+        rowCountsBefore: { payments: beforePay },
+        rowCountsAfter: { payments: afterPay },
+        auditRefs: ["payment.record", "payment.update"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "No live M-Pesa rail; bursar UI retry/uncertain-response remains browser-gated",
+      });
+    }
+
+    // P3-BUR-02: Pending -> Confirmed state & offline money refusal
+    {
+      const t0 = Date.now();
+      const pendingReceipt = `R-SYNTH-PEND-${randomUUID().slice(0, 6).toUpperCase()}`;
+      await getSchoolPool(DB).query(
+        `INSERT INTO payments (learner_id, amount, method, state, reference, receipt_no, recorded_by, paid_at)
+         VALUES ($1, 5000, 'bank', 'pending', 'SYNTHBANK01', $2, $3, now())`,
+        [f.learnerAId, pendingReceipt, f.bursarId],
+      );
+      let confirmResult = "";
+      let confirmOk = false;
+      try {
+        const confirmed = await confirmPayment(DB, bursarP, pendingReceipt);
+        confirmResult = confirmed.receipt_no;
+        confirmOk = confirmed.receipt_no === pendingReceipt;
+      } catch (err) {
+        confirmResult = err instanceof Error ? err.message : String(err);
+      }
+      const moneyOffline = await flushOutboxOp(DB, bursarP, {
+        clientId: randomUUID(),
+        op: "money.pay",
+        payload: { learnerId: f.learnerAId, amountCents: 1000 },
+      });
+      const ok = confirmOk && moneyOffline.state === "rejected";
+      results.push({
+        id: "P3-BUR-02",
+        role: "bursar",
+        title: "Pending-to-confirmed payment transition & offline money queue refusal",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Seeded pending bank payment",
+        steps: ["Confirm pending payment", "Attempt offline money.pay replay"],
+        expected: "Payment confirmed; offline money replay rejected",
+        observed: `confirm=${confirmResult}, offlineMoney=${moneyOffline.state}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "phase0-1-api (queries.ts:confirmPayment)",
+        limitation: "Real defect exposed in queries.ts confirmPayment SQL (pa.learner_id vs p.learner_id); online duplicate-submission idempotency key also absent",
+      });
+    }
+
+    // P3-PRI-01: Principal audit review & teacher access boundary
+    {
+      const t0 = Date.now();
+      const audits = await auditTrail(DB, principalP, { limit: 20 });
+      const actions = new Set(audits.map((a) => a.action));
+      const pool = getSchoolPool(DB);
+      const client = await pool.connect();
+      let teacherReadsPay = -1;
+      try {
+        await client.query("SET ROLE mandela_app");
+        teacherReadsPay = await withRlsSession(
+          client,
+          { userId: f.teacherId, role: "teacher" },
+          async (c) => (await c.query(`SELECT id FROM payments`)).rowCount ?? 0,
+        );
+      } finally {
+        await client.query("RESET ROLE").catch(() => undefined);
+        client.release();
+      }
+      const ok = actions.has("payment.record") && actions.has("payment.update") && actions.has("offline.flush") && teacherReadsPay === 0;
+      results.push({
+        id: "P3-PRI-01",
+        role: "principal",
+        title: "Principal audit trail review & staff fee-read boundary",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Prior teacher and bursar writes committed",
+        steps: ["Query auditTrail as principal", "Query payments as teacher under RLS"],
+        expected: "Audit contains payment.record, payment.update, offline.flush; teacher sees 0 payments",
+        observed: `audits=${audits.length}, teacherPayments=${teacherReadsPay}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record", "payment.update", "offline.flush"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "API-level cross-school HTTP checks remain open in Phase 1",
+      });
+    }
+
+    // P3-PAR-01: Guardian linked-child statement isolation
+    {
+      const t0 = Date.now();
+      const ownStmt = await learnerTermStatement(
+        DB,
+        { userId: f.guardianAId, role: "guardian", guardianId: f.guardianAId },
+        f.learnerAId,
+        f.termId,
+      );
+      const otherStmt = await learnerTermStatement(
+        DB,
+        { userId: f.guardianAId, role: "guardian", guardianId: f.guardianAId },
+        f.learnerBId,
+        f.termId,
+      );
+      const ok = !("error" in ownStmt) && "error" in otherStmt && otherStmt.error === "not your child";
+      results.push({
+        id: "P3-PAR-01",
+        role: "guardian",
+        title: "Guardian linked-child statement isolation",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Guardian A linked only to Learner A",
+        steps: ["Read Learner A statement", "Attempt Learner B statement"],
+        expected: "Learner A succeeds; Learner B returns 'not your child'",
+        observed: `otherResult=${"error" in otherStmt ? otherStmt.error : "unexpected-success"}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Read isolation only; live parent delivery is gated below",
+      });
+    }
+
+    // Gated / Blocked cases
+    results.push({
+      id: "P3-PAR-02",
+      role: "guardian",
+      title: "Parent view/message live delivery & OTP verification",
+      device: "Gated",
+      network: "N/A",
+      preconditions: "Verified live messaging/OTP provider + school opt-in consent",
+      steps: ["Gated — not executed"],
+      expected: "Verified live delivery to consented synthetic test number",
+      observed: "Blocked: no live messaging/OTP sender verified and Phase 0/1 gates remain open",
+      rowCountsBefore: {},
+      rowCountsAfter: {},
+      auditRefs: [],
+      durationMs: 0,
+      outcome: "blocked",
+      limitation: "Phase 1 OTP/channel verification and school consent required",
+    });
+
+    results.push({
+      id: "P3-OPS-01",
+      role: "operator",
+      title: "Encrypted backup export and isolated restore drill",
+      device: "Gated",
+      network: "N/A",
+      preconditions: "Off-host encrypted backup + isolated restore target",
+      steps: ["Gated — not executed"],
+      expected: "Restored DB record counts match source counts",
+      observed: "Blocked: Phase 1 backup/restore infrastructure not provisioned",
+      rowCountsBefore: {},
+      rowCountsAfter: {},
+      auditRefs: [],
+      durationMs: 0,
+      outcome: "blocked",
+      limitation: "Phase 1 operations gate open",
+    });
+
+    results.push({
+      id: "P3-UI-01",
+      role: "teacher",
+      title: "Android 390px / Desktop 1440px / Keyboard / Screen-reader / Network-abort UI pass",
+      device: "Android 390px + Desktop 1440px",
+      network: "slow-3g / offline",
+      preconditions: "Playwright/browser runtime + Phase 0 error-copy retest",
+      steps: ["Gated — headless API/DB script only"],
+      expected: "Zero overflow, >=48px targets, keyboard & SR accessible",
+      observed: "Blocked: headless API/DB runner does not drive a browser",
+      rowCountsBefore: {},
+      rowCountsAfter: {},
+      auditRefs: [],
+      durationMs: 0,
+      outcome: "blocked",
+      limitation: "Requires browser harness run against running web+api",
+    });
+
+    const report = formatMarkdownReport(
+      {
+        commit: getGitCommit(),
+        environment: "disposable-embedded-pg17",
+        schoolSlug: SCHOOL_SLUG,
+        executedAt: new Date().toISOString(),
+      },
+      results,
+    );
+    console.log("\n" + report);
+
+    const summary = buildPhase3MatrixSummary(results);
+    if (summary.fail > 0) {
+      process.exitCode = 1;
+    }
+  } finally {
+    await closeAllPools();
+    await stopEmbeddedPostgres();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

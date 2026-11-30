@@ -29,3 +29,20 @@ Stop the run if real learner or staff data appears, a role reads/changes unautho
 ## Acceptance
 
 Scripts are reproducible with synthetic data, distinguish product defects from environment/setup failures, include safe stop conditions, and map every claim to observable UI plus data/audit evidence. Clearly label any workflow that is not implemented or verified yet.
+
+## Implemented Draft Harness (`codex/mandela-phase3-pilot-qa`)
+
+- `backend/apps/api/src/scripts/phase3-qa-harness.ts` — synthetic-only stop-condition validator (`assertSyntheticOnly`), disposable PostgreSQL guard (`validateDisposableConfig`), and sanitized Markdown evidence formatter (`formatMarkdownReport`).
+- `backend/apps/api/src/scripts/phase3-qa-harness.test.ts` — unit tests for stop conditions, disposable-cluster guards, and `blocked` vs `pass` reporting.
+- `backend/apps/api/src/scripts/test-phase3-workflows.ts` — disposable-PostgreSQL synthetic workflow runner covering:
+  - `P3-TCH-01`..`03`: teacher assigned-class mark/correction, wrong-class denial, offline outbox replay + duplicate idempotency + empty-marks refusal.
+  - `P3-BUR-01`..`02`: bursar payment entry, receipt, audited correction, statement reconciliation, pending-to-confirmed transition, offline money refusal.
+  - `P3-PRI-01`: principal `auditTrail` review and teacher fee-read boundary.
+  - `P3-PAR-01`: guardian linked-child statement isolation.
+  - `P3-PAR-02`, `P3-OPS-01`, `P3-UI-01`: explicitly reported as **`blocked`** until live messaging/OTP, backup/restore infrastructure, and browser/device/a11y runtime prerequisites are ready.
+
+### Baseline Run (30 Nov 2026, base `c459216`, disposable embedded PostgreSQL 17)
+
+- Command: `pnpm --filter @mandela/api exec tsx src/scripts/test-phase3-workflows.ts` (with `NODE_ENV=test`, `PHASE3_QA_DISPOSABLE=yes`, unique `p3qa...` slug/DB/port).
+- Result: `pass=6, fail=1, blocked=3, not_in_scope=0`.
+- Defect surfaced for `main` integration owner (not edited on this branch): `P3-BUR-02` failed in `backend/apps/api/src/web/queries.ts` (`confirmPayment`) with `column pa.learner_id does not exist` (should be `p.learner_id`).
