@@ -71,6 +71,7 @@ export const SQL_PATHS = {
   schoolAssetArchive: path.join(BACKEND_ROOT, "db", "school", "056_asset_archive.sql"),
   schoolGuardianReadScope: path.join(BACKEND_ROOT, "db", "school", "057_guardian_read_scope.sql"),
   schoolOfflineOutboxScope: path.join(BACKEND_ROOT, "db", "school", "058_offline_outbox_scope.sql"),
+  schoolApprovalTaskScope: path.join(BACKEND_ROOT, "db", "school", "059_approval_task_scope.sql"),
 } as const;
 
 const envSchema = z.object({

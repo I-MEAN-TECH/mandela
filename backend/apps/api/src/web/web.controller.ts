@@ -755,6 +755,7 @@ export class WebController {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!web.canReadAdminInbox(principal.role)) return { error: "This role cannot read the approvals inbox" };
     return web.listApprovals(tenant.dbName, principal);
   }
 
@@ -799,6 +800,7 @@ export class WebController {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!web.canReadAdminInbox(principal.role)) return { error: "This role cannot read the tasks inbox" };
     return web.listTasks(tenant.dbName, principal);
   }
 
@@ -818,6 +820,7 @@ export class WebController {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!web.canManageAdminInbox(principal.role)) return { ok: false, error: "Only admin or principal can create manual tasks" };
     return web.createTask(tenant.dbName, principal, input);
   }
 

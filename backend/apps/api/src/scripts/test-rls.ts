@@ -81,6 +81,12 @@ async function seedFixture(client: PoolClient) {
        ON CONFLICT (auth_user_id) DO UPDATE SET role = EXCLUDED.role
        RETURNING id`,
     );
+    const admin = await client.query<{ id: string }>(
+      `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
+       VALUES ('seed_admin_1', 'Test Admin', 'admin@demo.mandela.school', '254722000006', 'admin', '{}')
+       ON CONFLICT (auth_user_id) DO UPDATE SET role = EXCLUDED.role
+       RETURNING id`,
+    );
     const counter = await client.query<{ id: string }>(
       `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
        VALUES ('seed_counter_1', 'Test Admissions Counter', 'counter@demo.mandela.school', '254722000005', 'counter', '{}')
@@ -249,6 +255,7 @@ async function seedFixture(client: PoolClient) {
       teacherId: staff.rows[0]!.id,
       bursarId: bursar.rows[0]!.id,
       principalId: principal.rows[0]!.id,
+      adminId: admin.rows[0]!.id,
       counterId: counter.rows[0]!.id,
       learnerAId: learnerA.rows[0]!.id,
       learnerBId: learnerB.rows[0]!.id,
@@ -353,6 +360,15 @@ async function main() {
     const school = getSchoolPool(DB);
     const owner = await school.connect();
     const ids = await seedFixture(owner);
+    const approvalRows = await owner.query<{ id: string; requester_id: string }>(
+      `INSERT INTO approval_request (request_type, requester_id, approver_role, payload)
+       VALUES ('purchase', $1, 'admin', '{"about":"Synthetic principal request"}'::jsonb),
+              ('leave', $2, 'principal', '{"about":"Synthetic admin request"}'::jsonb)
+       RETURNING id::text, requester_id::text`,
+      [ids.principalId, ids.adminId],
+    );
+    const requestAssignedToAdmin = approvalRows.rows.find((row) => row.requester_id === ids.principalId)!;
+    const requestAssignedToPrincipal = approvalRows.rows.find((row) => row.requester_id === ids.adminId)!;
     owner.release();
 
     await sendQueued(DB);
@@ -605,6 +621,106 @@ async function main() {
         [ids.learnerAId],
       );
       assert(deleteMark.rowCount === 0, "teacher cannot delete marks through the generic attendance path");
+
+      const ownApproval = await c.query<{ id: string }>(
+        `INSERT INTO approval_request (request_type, requester_id, approver_role, payload)
+         VALUES ('fee-waiver', $1, 'admin', '{"about":"Synthetic teacher request"}'::jsonb)
+         RETURNING id::text`,
+        [ids.teacherId],
+      );
+      assert(ownApproval.rowCount === 1, "teacher can raise an approval request as themselves");
+
+      const forgedApproval = await expectRlsDeny(c,
+        `INSERT INTO approval_request (request_type, requester_id, approver_role, payload)
+         VALUES ('fee-waiver', $1, 'admin', '{}'::jsonb)`,
+        [ids.principalId],
+      );
+      assert(forgedApproval, "teacher cannot raise an approval request for another staff member");
+
+      const ownApprovals = await c.query<{ id: string }>("SELECT id::text FROM approval_request");
+      assert(
+        ownApprovals.rowCount === 1 && ownApprovals.rows[0]?.id === ownApproval.rows[0]?.id,
+        `teacher sees only their own approval request (got ${ownApprovals.rowCount})`,
+      );
+
+      const otherLeaderRequest = await expectNoMutation(c,
+        `UPDATE approval_request SET state = 'approved', decided_by = $1, decision_reason = 'Wrong leader', decided_at = now()
+         WHERE id = $2`,
+        [ids.principalId, ownApproval.rows[0]!.id],
+      );
+      assert(otherLeaderRequest, "teacher cannot decide an approval request");
+
+      const taskInsert = await expectRlsDeny(c,
+        `INSERT INTO admin_task (title, created_by) VALUES ('Synthetic unauthorized task', $1)`,
+        [ids.teacherId],
+      );
+      assert(taskInsert, "teacher cannot create manual admin tasks");
+    });
+
+    await asRole(DB, { userId: ids.adminId, role: "admin" }, async (c) => {
+      const visible = await c.query<{ id: string }>("SELECT id::text FROM approval_request");
+      assert(visible.rowCount === 3, `admin sees requests assigned to admin and their own request (got ${visible.rowCount})`);
+
+      const rewrittenApproval = await expectNoMutation(c,
+        `UPDATE approval_request SET payload = '{"about":"rewritten"}'::jsonb,
+                state = 'approved', decided_by = $1, decision_reason = 'Within budget', decided_at = now()
+         WHERE id = $2`,
+        [ids.adminId, requestAssignedToAdmin.id],
+      );
+      assert(rewrittenApproval, "leader cannot rewrite approval request content while deciding it");
+
+      const assignedDecision = await c.query(
+        `UPDATE approval_request SET state = 'approved', decided_by = $1,
+                decision_reason = 'Within budget', decided_at = now()
+         WHERE id = $2`,
+        [ids.adminId, requestAssignedToAdmin.id],
+      );
+      assert(assignedDecision.rowCount === 1, "admin can decide a pending request assigned to admin");
+
+      const selfDecision = await expectNoMutation(c,
+        `UPDATE approval_request SET state = 'approved', decided_by = $1,
+                decision_reason = 'Self approval', decided_at = now()
+         WHERE id = $2`,
+        [ids.adminId, requestAssignedToPrincipal.id],
+      );
+      assert(selfDecision, "admin cannot decide a request assigned to principal");
+
+      const task = await c.query(
+        `INSERT INTO admin_task (title, created_by) VALUES ('Synthetic leader task', $1) RETURNING id`,
+        [ids.adminId],
+      );
+      assert(task.rowCount === 1, "admin can create a manual task");
+
+      const payrollApproval = await c.query(
+        `INSERT INTO approval_request (request_type, requester_id, approver_role, payload, state, decided_by, decision_reason, decided_at)
+         VALUES ('other', $1, 'admin', '{"about":"Payroll synthetic sign-off"}'::jsonb,
+                 'approved', $1, 'Synthetic payroll approval', now()) RETURNING id`,
+        [ids.adminId],
+      );
+      assert(payrollApproval.rowCount === 1, "admin can record the existing payroll sign-off path");
+
+      const rewrittenTask = await expectNoMutation(c,
+        "UPDATE admin_task SET title = 'Rewritten task' WHERE id = $1",
+        [task.rows[0]!.id],
+      );
+      assert(rewrittenTask, "leader cannot rewrite task content after creation");
+
+      const closedTask = await c.query(
+        `UPDATE admin_task SET state = 'done', done_by = $1, done_at = now() WHERE id = $2`,
+        [ids.adminId, task.rows[0]!.id],
+      );
+      assert(closedTask.rowCount === 1, "leader can close a task as themselves");
+
+      const forgedTask = await expectRlsDeny(c,
+        `INSERT INTO admin_task (title, created_by) VALUES ('Synthetic forged task', $1)`,
+        [ids.principalId],
+      );
+      assert(forgedTask, "admin cannot create a task attributed to another staff member");
+    });
+
+    await asRole(DB, { userId: ids.principalId, role: "principal" }, async (c) => {
+      const visible = await c.query<{ id: string }>("SELECT id::text FROM approval_request");
+      assert(visible.rowCount === 2, `principal sees requests assigned to principal and their own request (got ${visible.rowCount})`);
     });
 
     const clientId = randomUUID();
@@ -673,6 +789,12 @@ async function main() {
       const hiddenAdmissions = await c.query("SELECT * FROM admission_inquiry");
       assert(hiddenAdmissions.rowCount === 0, "bursar cannot read admissions inquiries");
 
+      const payrollTask = await c.query(
+        `INSERT INTO admin_task (title, detail, due_on, source)
+         VALUES ('Synthetic payroll reminder', 'Synthetic due date', CURRENT_DATE + 1, 'payroll') RETURNING id`,
+      );
+      assert(payrollTask.rowCount === 1, "bursar payroll route can emit a system reminder task");
+
       const fees = await c.query<{ learner_id: string }>("SELECT learner_id FROM fee_item");
       const a = fees.rows.filter((r) => r.learner_id === ids.learnerAId).length;
       const b = fees.rows.filter((r) => r.learner_id !== ids.learnerAId).length;
@@ -731,7 +853,7 @@ async function main() {
 
     if (failures > 0) {
       console.error(`\n${failures} RLS assertion(s) FAILED`);
-      process.exitCode = 1;
+      throw new Error(`${failures} RLS assertion(s) failed`);
     } else {
       console.log("\nAll RLS assertions passed — isolation is real, not assumed.");
     }

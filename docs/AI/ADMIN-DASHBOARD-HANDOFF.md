@@ -70,7 +70,7 @@ Commit and push each verified, scoped unit to your assigned branch. Never push o
 ## Lane 3 — Codex: Home, shared shell, and integration
 
 **Branch:** `codex/mandela-admin-dashboard`  
-**Scope:** `/app` Admin home and pulse data, global authenticated shell/navigation where needed for Admin consistency, reusable UI contracts/primitives, and integration of the two lanes after review. Codex owns shared controller/query/API typing files and migrations. Finance routes are a separate follow-on after the first three lanes establish a stable foundation; do not let that silently expand another lane.
+**Scope:** `/app` Admin home and pulse data, global authenticated shell/navigation where needed for Admin consistency, reusable UI contracts/primitives, `/app/inbox` approval/task visibility and controls, and integration of the two lanes after review. Codex owns shared controller/query/API typing files and migrations. Finance routes are a separate follow-on after the first three lanes establish a stable foundation; do not let that silently expand another lane.
 
 ## Acceptance for every lane
 

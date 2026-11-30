@@ -2,6 +2,13 @@ import crypto from "node:crypto";
 import { config } from "../config.js";
 import { getControlPool, getSchoolPool, withRlsSession, type PoolClient } from "../db/pool.js";
 import { verifyPassword, hashPassword } from "./password.js";
+import {
+  approvalDecisionError,
+  approvalVisibilityClause,
+  canManageAdminInbox,
+  canReadAdminInbox,
+} from "./approvalAccess.js";
+export { canManageAdminInbox, canReadAdminInbox } from "./approvalAccess.js";
 
 /**
  * Web module — every byte the web app renders is queried here, from the
@@ -3590,6 +3597,8 @@ export async function setRetentionPolicy(
 
 export interface ApprovalRow {
   id: string;
+  can_decide: boolean;
+  approver_role: string;
   request_type: string;
   requester: string;
   requester_role: string;
@@ -3602,22 +3611,51 @@ export interface ApprovalRow {
   age_days: number;
 }
 
+interface ApprovalQueryRow extends Omit<ApprovalRow, "can_decide"> {
+  requester_id: string;
+  approver_role: string;
+}
+
 export async function listApprovals(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ pending: ApprovalRow[]; decided: ApprovalRow[] }> {
+  if (!canReadAdminInbox(principal.role)) throw new Error("this role cannot read the approvals inbox");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const role = principal.role ?? "";
+    const visibility = approvalVisibilityClause(role);
+    const visibilityParams = role === "admin" || role === "principal"
+      ? [principal.userId, role]
+      : [principal.userId];
     const q = `
-      SELECT a.id::text, a.request_type, r.full_name AS requester, r.role::text AS requester_role,
+      SELECT a.id::text, a.requester_id::text AS requester_id, a.approver_role, a.request_type,
+             r.full_name AS requester, r.role::text AS requester_role,
              a.payload, a.state::text AS state, d.full_name AS decided_by,
              a.decision_reason, a.decided_at::text, a.created_at::text,
              (CURRENT_DATE - a.created_at::date) AS age_days
        FROM approval_request a
        JOIN staff r ON r.id = a.requester_id
        LEFT JOIN staff d ON d.id = a.decided_by`;
-    const pending = await c.query<ApprovalRow>(`${q} WHERE a.state = 'pending' ORDER BY a.created_at ASC`);
-    const decided = await c.query<ApprovalRow>(`${q} WHERE a.state <> 'pending' ORDER BY a.decided_at DESC LIMIT 30`);
-    return { pending: pending.rows, decided: decided.rows };
+    const pending = await c.query<ApprovalQueryRow>(
+      `${q} WHERE a.state = 'pending' AND ${visibility} ORDER BY a.created_at ASC`,
+      visibilityParams,
+    );
+    const decided = await c.query<ApprovalQueryRow>(
+      `${q} WHERE a.state <> 'pending' AND ${visibility} ORDER BY a.decided_at DESC LIMIT 30`,
+      visibilityParams,
+    );
+    const shape = (rows: ApprovalQueryRow[]): ApprovalRow[] => rows.map((row) => {
+      const { requester_id, ...visibleRow } = row;
+      return {
+        ...visibleRow,
+        can_decide: approvalDecisionError(role, principal.userId, {
+          state: row.state,
+          requesterId: requester_id,
+          approverRole: row.approver_role,
+        }) === null,
+      };
+    });
+    return { pending: shape(pending.rows), decided: shape(decided.rows) };
   });
 }
 
@@ -3654,17 +3692,28 @@ export async function decideApproval(
 ): Promise<{ ok: true }> {
   // The mandatory-reason law: no decision without words behind it.
   if (input.reason.trim().length < 4) throw new Error("a reason is required for every decision");
-  if (principal.role !== "admin" && principal.role !== "principal") {
+  if (!canManageAdminInbox(principal.role)) {
     throw new Error("only the admin or principal can decide requests");
   }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const cur = await c.query<{ state: string; request_type: string; requester_id: string }>(
-      `SELECT state::text AS state, request_type, requester_id::text FROM approval_request WHERE id = $1 FOR UPDATE`,
+    const cur = await c.query<{
+      state: string;
+      request_type: string;
+      requester_id: string;
+      approver_role: string;
+    }>(
+      `SELECT state::text AS state, request_type, requester_id::text, approver_role
+         FROM approval_request WHERE id = $1 FOR UPDATE`,
       [input.id],
     );
     if (!cur.rowCount) throw new Error("request not found");
-    if (cur.rows[0]!.state !== "pending") throw new Error(`already ${cur.rows[0]!.state}`);
-    if (cur.rows[0]!.requester_id === principal.userId) throw new Error("you cannot decide your own request");
+    const target = cur.rows[0]!;
+    const refusal = approvalDecisionError(principal.role ?? "", principal.userId, {
+      state: target.state,
+      requesterId: target.requester_id,
+      approverRole: target.approver_role,
+    });
+    if (refusal) throw new Error(refusal);
     await c.query(
       `UPDATE approval_request
        SET state = $1::approval_state, decided_by = $2, decision_reason = $3, decided_at = now()
@@ -3699,6 +3748,7 @@ export async function listTasks(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ open: TaskRow[]; done: TaskRow[] }> {
+  if (!canReadAdminInbox(principal.role)) throw new Error("this role cannot read the tasks inbox");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const q = `
       SELECT t.id::text, t.title, t.detail, t.source, t.source_link,
@@ -3720,6 +3770,7 @@ export async function createTask(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { title: string; detail?: string; source?: string; sourceLink?: string; assigneeId?: string; dueOn?: string },
 ): Promise<{ ok: true }> {
+  if (!canManageAdminInbox(principal.role)) throw new Error("only admin or principal can create manual tasks");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     await c.query(
       `INSERT INTO admin_task (title, detail, source, source_link, assignee_id, due_on, created_by)
@@ -3742,6 +3793,7 @@ export async function completeTask(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { id: string; state: "done" | "cancelled" },
 ): Promise<{ ok: true }> {
+  if (!canManageAdminInbox(principal.role)) throw new Error("only admin or principal can close tasks");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const cur = await c.query<{ state: string; title: string }>(
       `SELECT state::text AS state, title FROM admin_task WHERE id = $1`,

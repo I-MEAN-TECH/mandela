@@ -764,7 +764,8 @@ export async function setRetentionPolicyAction(input: { backups: string; exportW
 
 /** Approvals Inbox (36) + Tasks (37) — the two-leaders hinge. */
 export interface ApprovalRow {
-  id: string; request_type: string; requester: string; requester_role: string;
+  id: string; can_decide: boolean; approver_role: string;
+  request_type: string; requester: string; requester_role: string;
   payload: { amount_cents?: number; about?: string; note?: string };
   state: string; decided_by: string | null; decision_reason: string;
   decided_at: string | null; created_at: string; age_days: number;
