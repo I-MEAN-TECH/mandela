@@ -82,10 +82,10 @@ Do not say “done” from code presence alone. Record fresh evidence in `docs/P
 ### Current GitHub branches (30 Nov 2026)
 
 - Repository: `https://github.com/I-MEAN-TECH/mandela` (`origin`).
-- `main` contains checkpoint `2f12583` and is pushed.
-- `codex/mandela-phase2-import` contains the staged import mapping draft and synthetic unit cases, rebased on `main`; 62 assertions and a focused strict TypeScript check passed. The code is not wired to the API/UI and is not approved for real records.
-- `codex/mandela-phase3-pilot-qa` is pushed at the current `main` checkpoint; test scripts have not been added yet.
-- Both branches are proposals. No merge, real data, production, school setup, or live provider activity is authorized while Phase 0/1 gates remain open.
+- `main` is pushed at `8fbbc19` before the current test-harness integration. It includes production DB configuration checks and the pending-payment confirmation query/RLS fix; Phase 0/1 gates remain open.
+- `codex/mandela-phase2-import` is pushed at `a8e3e8a`, based on `c459216`, so it is behind current `main`. It contains pure staged-import mapping/commit planning and synthetic tests: 62 mapping assertions and 43 commit-plan assertions passed with a focused strict TypeScript check on 30 Nov. It has no database, API, or UI wiring and is not approved for real records. Rebase only when Phase 2 is activated and integration is authorized.
+- `codex/mandela-phase3-pilot-qa` is pushed at `c9bca75`, based on `c459216`. Its test-only harness is integrated on current `main`; current-main verification on 30 Nov passed 7 executable synthetic PostgreSQL cases and explicitly blocked 3 provider/operations/browser cases. The feature branch itself is not yet rebased on current `main`.
+- Phase 2 remains unmerged while its queue gate is closed. No real data, production, school setup, or live provider activity is authorized while Phase 0/1 gates remain open.
 
 The exact active queue remains authoritative if these assignments are changed.
 

@@ -1,6 +1,6 @@
 # Phase 3 parallel preparation: pilot workflow verification
 
-**State:** synthetic test development authorized on `codex/mandela-phase3-pilot-qa`. Phase 3 execution is still queued. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, `docs/PRODUCT-STATUS.md`, and `docs/PILOT-ACCEPTANCE-CHECKLIST.md` first.
+**State:** synthetic test development authorized on `codex/mandela-phase3-pilot-qa`; accepted test-only harness is integrated on `main`. Phase 3 execution is still queued. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, `docs/PRODUCT-STATUS.md`, and `docs/PILOT-ACCEPTANCE-CHECKLIST.md` first.
 
 ## Assignment
 
@@ -29,3 +29,11 @@ Stop the run if real learner or staff data appears, a role reads/changes unautho
 ## Acceptance
 
 Scripts are reproducible with synthetic data, distinguish product defects from environment/setup failures, include safe stop conditions, and map every claim to observable UI plus data/audit evidence. Clearly label any workflow that is not implemented or verified yet.
+
+## Integrated Test Harness (`main`)
+
+- `backend/apps/api/src/scripts/phase3-qa-harness.ts` — synthetic-only stop-condition validator, disposable PostgreSQL guard, and sanitized report formatter.
+- `backend/apps/api/src/scripts/phase3-qa-harness.test.ts` — harness assertions for stop conditions, disposable-cluster guards, report accounting, and tested commit capture.
+- `backend/apps/api/src/scripts/test-phase3-workflows.ts` — seven runnable synthetic API/DB workflows and three explicit blocked cases.
+- Current `main` baseline on 30 Nov 2026: commit `8fbbc19`; fresh disposable PostgreSQL 17 run passed 7, failed 0, blocked 3. Payment confirmation assertion checks confirmed state, one learner-scoped receipt announcement, one `payment.confirm` audit row, and money replay rejection.
+- UI/device accessibility, consented live OTP/message delivery, and encrypted backup/isolated restore remain blocked. No real school data or live provider was used. This evidence does not pass Phase 0/1 or authorize school execution.
