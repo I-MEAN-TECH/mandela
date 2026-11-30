@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { defaultTenantFallbackAllowed, hashLoginCode, issueToken, otpDeliveryUnavailable, refreshPrincipal, verifyLoginCodeHash, verifyToken, type Principal } from "../web/queries.js";
 
 let failures = 0;
@@ -8,6 +10,32 @@ function assert(condition: boolean, label: string) {
     failures++;
     console.error(`  ✗ FAIL: ${label}`);
   }
+}
+
+function productionConfigStarts(overrides: Record<string, string>): boolean {
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    POSTGRES_HOST: "db.example.internal",
+    POSTGRES_PASSWORD: "production-db-password-0123456789-abcdef",
+    WEB_SESSION_SECRET: "production-session-secret-0123456789-abcdef",
+    CONTROL_PLANE_TOKEN: "production-control-token-0123456789-abcdef",
+    PROVISION_TOKEN: "production-provision-token-0123456789-abcdef",
+    VAULT_MASTER_KEY: "production-vault-key-0123456789-abcdef",
+    DARAJA_VALIDATION_TOKEN: "production-daraja-validation-token",
+    DARAJA_SHORTCODE: "123456",
+    WHATSAPP_PROVIDER: "meta",
+    WHATSAPP_TOKEN: "production-whatsapp-token",
+    WHATSAPP_PHONE_NUMBER_ID: "1234567890",
+    ...overrides,
+  };
+  const apiRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "--input-type=module", "-e", "await import('./src/config.ts')"],
+    { cwd: apiRoot, env, encoding: "utf8" },
+  );
+  return result.status === 0;
 }
 
 function main() {
@@ -37,6 +65,10 @@ function main() {
   assert(!hashedOtp.includes("123456"), "one-time codes are never stored in plaintext");
   assert(!verifyLoginCodeHash(hashedOtp, "654321"), "an incorrect one-time code is rejected");
   assert(verifyLoginCodeHash(hashedOtp, "123456"), "a valid one-time code hash is accepted");
+  assert(!productionConfigStarts({ POSTGRES_HOST: "" }), "production refuses to start without a database host");
+  assert(!productionConfigStarts({ POSTGRES_PASSWORD: "mandela_dev_pw" }), "production refuses the development database password");
+  assert(!productionConfigStarts({ POSTGRES_PASSWORD: "short-password" }), "production refuses a short database password");
+  assert(productionConfigStarts({}), "production accepts a configured host and long database password");
 
   if (failures) process.exitCode = 1;
   else console.log("All security regression assertions passed.");

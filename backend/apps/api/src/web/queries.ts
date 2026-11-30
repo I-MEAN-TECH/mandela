@@ -1704,11 +1704,10 @@ export async function confirmPayment(
     // Receipt on confirm (flank 1): queue a Talk announcement scoped to the
     // payer's class/learner context; the Talk worker fans out + sends.
     const ctx = await c.query<{ learner_id: string | null; class_code: string | null; first: string; amount: string }>(
-      `SELECT pa.learner_id::text AS learner_id, cl.code AS class_code,
+      `SELECT p.learner_id::text AS learner_id, cl.code AS class_code,
               trim(l.first_name || ' ' || l.last_name) AS first, p.amount::text AS amount
        FROM payments p
-       LEFT JOIN payment_allocation pa ON pa.payment_id = p.id
-       LEFT JOIN learner l ON l.id = pa.learner_id
+       LEFT JOIN learner l ON l.id = p.learner_id
        LEFT JOIN class cl ON cl.id = l.class_id
        WHERE p.receipt_no = $1 LIMIT 1`,
       [receiptNo],

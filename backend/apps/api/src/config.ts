@@ -110,6 +110,10 @@ const envSchema = z.object({
 const parsed = envSchema.parse(process.env);
 
 if (parsed.NODE_ENV === "production") {
+  if (!parsed.POSTGRES_HOST) throw new Error("production POSTGRES_HOST must be configured");
+  if (parsed.POSTGRES_PASSWORD === "mandela_dev_pw" || parsed.POSTGRES_PASSWORD.length < 32) {
+    throw new Error("production POSTGRES_PASSWORD must be a non-default secret of at least 32 characters");
+  }
   const unsafe = [
     ["WEB_SESSION_SECRET", parsed.WEB_SESSION_SECRET, "mandela_dev_web_secret_change_me"],
     ["CONTROL_PLANE_TOKEN", parsed.CONTROL_PLANE_TOKEN, "mandela_dev_control_plane_token_change_me"],
