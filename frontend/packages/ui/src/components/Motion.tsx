@@ -123,7 +123,7 @@ export function CountUpMoney({ cents, className }: { cents: number | string; cla
 /** Live — the "this screen is alive" indicator. Flat green dot, gentle pulse. */
 export function Live({ label = "LIVE", className }: { label?: string; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-ok", className)} role="status">
+    <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-ink-700", className)} role="status">
       <span className="relative flex h-[7px] w-[7px]">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok opacity-60 motion-reduce:animate-none" />
         <span className="relative inline-flex h-[7px] w-[7px] rounded-full bg-ok" />

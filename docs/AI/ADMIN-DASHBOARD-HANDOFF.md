@@ -21,6 +21,8 @@ The Admin dashboard is for a school owner/administrator who needs to understand 
 
 Use the existing Mandela brand, shared tokens, and reusable `@mandela/ui` components. Keep card, button, form, table, status, spacing, and heading patterns consistent across all assigned screens. Use shared `Button` and `buttonClassName`; web route links that look like actions should use `frontend/apps/web/src/components/ButtonLink.tsx`. Laptop is an efficient office workbench. Phone is touch-first responsive web with a clear app-like navigation pattern, safe-area clearance, no horizontal overflow, and 48px minimum controls. Avoid a separate one-off style system. Preserve keyboard use, focus visibility, contrast, loading/empty/error/success states, and accessible names.
 
+The authenticated shell owns the page-level `h1`; screen content headings start at `h2` and follow a logical order. Avoid duplicate page-level headings.
+
 For each assigned module, inspect the current UI, route authorization, API, query/data sources, and existing tests before redesigning. Fix the actual user task end-to-end; do not merely restyle a weak workflow. Preserve existing role limits and audit behavior. Do not silently invent policy, permissions, schema, or money semantics.
 
 ## Git collaboration

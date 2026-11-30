@@ -79,7 +79,6 @@ export function StatusPill({ tone, children }: { tone: StatusTone; children: Rea
   return (
     <span
       className={cn("inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-semibold", tones[tone])}
-      aria-label={String(children)}
     >
       <PillIcon tone={tone} />
       {children}

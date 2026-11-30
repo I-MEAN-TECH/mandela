@@ -9,7 +9,7 @@ import { LiveRefresh, LiveClock } from "@/components/LiveRefresh";
 export function AppLiveBar() {
   return (
     <div className="flex items-center gap-3">
-      <LiveClock className="hidden font-mono text-[10.5px] text-ink-400 tabular-nums md:inline" />
+      <LiveClock className="hidden font-mono text-[10.5px] text-ink-600 tabular-nums md:inline" />
       <LiveRefresh
         intervalMs={15000}
         label="LIVE"

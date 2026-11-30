@@ -62,7 +62,7 @@ export function LiveRefresh({
     >
       <Live label={label} />
       {updatedAt ? (
-        <span className="font-mono text-[10.5px] text-ink-400 tabular-nums">
+        <span className="font-mono text-[10.5px] text-ink-600 tabular-nums">
           {updatedAt.toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" })}
         </span>
       ) : null}
