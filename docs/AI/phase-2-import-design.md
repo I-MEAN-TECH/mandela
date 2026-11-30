@@ -129,12 +129,16 @@ Implemented and passing at the mapping level in `learnerImport.test.ts` (62 asse
 | C-22 | `+254…`, `254…`, 9-digit, `01…`, letters, too short | normalised or `null` |
 | C-23 | `2024-02-29`, `2026-02-29`, `2024-2-9` | true, false, false |
 
-Not yet covered (needs a disposable database, deliberately out of this slice): preview-writes-nothing, commit row accounting, retry/idempotency, concurrent admission numbering, mid-file failure rollback, RLS enforcement of the read scope, retention deletion.
+Commit-level cases, covered in `learnerImportCommit.test.ts`: C-24 reconciliation totals for a mixed file, C-25 explicit approval moves a review row into the queue, C-26 an approval naming a non-review row blocks the commit, C-27 a blank idempotency key blocks the commit, C-28 duplicate admission numbers block the commit without leaking the number into the message, C-29 an empty queue is refused, C-30 a structurally unusable file is refused, C-31 the queue is deterministic in source order, C-32 the commit/replay/refuse retry matrix, C-33 the reconciliation sentence.
+
+Not yet covered (needs a disposable database, deliberately out of this slice): preview-writes-nothing, commit transaction row accounting, concurrent admission numbering, mid-file failure rollback, RLS enforcement of the read scope, retention deletion. The idempotency decision is implemented, but nothing persists the key yet. Admission-number minting deliberately stays out until the school confirms whether its numbers are authoritative and in what format (§11.1).
 
 ## 10. What this draft implements now
 
 - `backend/apps/api/src/imports/learnerImport.ts` — pure parser and mapper: BOM, CRLF/CR, quoted commas, embedded newlines, doubled quotes, duplicate/ambiguous header detection, alias resolution, normalisation of gender/boarding/phone/date, per-row dispositions with source lines, duplicate and existing-admission review, guardian phone/name conflict review, and `partitionForCommit`.
 - `backend/apps/api/src/imports/learnerImport.test.ts` — synthetic cases C-01…C-23.
+- `backend/apps/api/src/imports/learnerImportCommit.ts` — pure commit planning: `buildCommitPlan` (reconciliation totals, approval of named `needs_review` rows, source-line ordering, duplicate-admission guard, blockers) and `decideCommitRetry` (commit / replay / refuse), plus `reconciliationSentence` for the operator-facing proof that every row was accounted for.
+- `backend/apps/api/src/imports/learnerImportCommit.test.ts` — synthetic cases C-24…C-33.
 
 Both are dependency-free so they can be tested without a database or a tenant. **Not wired**: no controller endpoint, no query change, no UI change, no migration. Wiring waits on the verdict being accepted and on the school's source-format decisions below.
 
@@ -158,4 +162,6 @@ Branch `codex/mandela-phase2-import` on `https://github.com/I-MEAN-TECH/mandela`
   - `node "C:/Users/lewis/Desktop/mandela/node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/cli.mjs" backend/apps/api/src/imports/learnerImport.test.ts` → **62 passed, 0 failed** (synthetic fixtures only).
   - `tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck` scoped to the two files → exit 0. The `nodenext` resolution is required by `19cb99e`.
 - Not run: full `pnpm --filter @mandela/api typecheck` (no installed dependencies in the clone; the scoped check covers the new code only), any database test, any browser test.
-- Scope confirmed at this head: mapping level only. No endpoint, query, UI, migration or theme change, and nothing serves this module yet.
+- Both synthetic suites: `learnerImport.test.ts` → **62 passed, 0 failed**; `learnerImportCommit.test.ts` → **43 passed, 0 failed** (105 assertions, synthetic fixtures only).
+- `tsc --noEmit --strict … --module nodenext --moduleResolution nodenext` over all four files → exit 0.
+- Scope confirmed at this head: mapping and commit-planning level only. No endpoint, query, UI, migration or theme change, and nothing serves these modules yet.
