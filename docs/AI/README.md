@@ -35,20 +35,20 @@ These are guardrails, not proof that every current code path already satisfies t
 - Agents must push each small, verified commit to their assigned GitHub branch. A commit on a local disk is not a backup.
 - A working copy still uses disk on whichever machine or cloud workspace runs the coding tool. GitHub branches store the shared history remotely; they do not remove the need for a checkout while editing.
 
-For a fresh checkout, clone the assigned branch directly:
+For a fresh checkout, clone the assigned Phase 0/1 branch from [BRANCH-HANDOFF.md](./BRANCH-HANDOFF.md):
 
 ```sh
-git clone --branch codex/mandela-phase2-import https://github.com/I-MEAN-TECH/mandela.git
+git clone --branch codex/mandela-phase0-ui-acceptance https://github.com/I-MEAN-TECH/mandela.git
 # or
-git clone --branch codex/mandela-phase3-pilot-qa https://github.com/I-MEAN-TECH/mandela.git
+git clone --branch codex/mandela-phase1-tenant-security https://github.com/I-MEAN-TECH/mandela.git
 ```
 
 For an existing clone, sync only the assigned branch before continuing:
 
 ```sh
 git fetch origin
-git switch codex/mandela-phase2-import # use the assigned branch
-git pull --rebase origin codex/mandela-phase2-import
+git switch <your-assigned-branch>
+git pull --rebase origin <your-assigned-branch>
 ```
 
 After each verified unit, commit and push to that branch. Fetch other branches to review their work; do not merge another branch or push directly to `main`. The integration owner reviews and integrates work when the phase gate permits it. Do not run two agents in the same checkout. Remove a local checkout only after confirming its commits exist on GitHub.
@@ -56,8 +56,9 @@ After each verified unit, commit and push to that branch. Fetch other branches t
 ### Scope and merge rules
 
 - Every code change needs an exact item in `docs/DELIVERY-PHASES.md` before implementation. An agent may not choose a later phase because the task looks independent.
-- The owner has authorized two non-integrating draft branches while Phase 0/1 gates remain open: Phase 2 staged-import code/tests on `codex/mandela-phase2-import`, and Phase 3 synthetic workflow tests on `codex/mandela-phase3-pilot-qa`. They are proposals only. No schema migration, learner data, live school setup, live message/payment, production rollout, or merge is authorized before Phase 0/1 passes and the relevant phase is activated.
-- Phase 2 owns only the staged-import UI/API/query surface and its tests, plus `docs/AI/phase-2-import-preparation.md`. Phase 3 owns only synthetic workflow test scripts and `docs/AI/phase-3-workflow-preparation.md`. Neither edits migration files, shared queue/status/authority docs, common UI, or unrelated routes.
+- **Current owner direction:** all contributors focus on Phase 0/1. Phase 2 and Phase 3 branches are parked; do not continue implementation there or merge their proposals until both Phase 0 and Phase 1 gates pass and the owner activates the next work.
+- Current lanes: Phase 0 teacher/bursar browser acceptance on `codex/mandela-phase0-ui-acceptance`; Phase 1 tenant-boundary API/RLS regression work on `codex/mandela-phase1-tenant-security`; integration owner handles queue/status, shared docs, migration numbering, and gate evidence on `main`.
+- Keep lane boundaries: browser lane owns existing teacher/bursar web routes and synthetic browser evidence; tenant lane owns API/RLS tests and non-migration API fixes. Neither changes migrations, shared UI/theme tokens, or the other lane's assigned paths. If a migration or shared contract is needed, stop that change and report it to the integration owner.
 - A branch is a proposal, not an approved product change. The integration owner reviews its diff, validates references and acceptance cases, and merges only after the phase gate and queue allow the work. Rebase/retest each accepted branch on the current integration baseline; discard stale assumptions.
 - If tasks share a schema/API/interface, sequence them: one owner writes the contract and migration; other contributors wait for that interface or work on isolated tests/docs. Never let parallel agents choose the same migration number.
 
@@ -75,19 +76,19 @@ Do not say “done” from code presence alone. Record fresh evidence in `docs/P
 
 ## Current safe parallel assignments
 
-- Phase 2 branch: `codex/mandela-phase2-import` — staged import draft implementation plus synthetic tests.
-- Phase 3 branch: `codex/mandela-phase3-pilot-qa` — synthetic workflow verification scripts.
-- Primary integration owner: continue Phase 0/1 only, keep the formal gates open until evidence passes, and own migration numbering/integration.
+- Phase 0 browser lane: `codex/mandela-phase0-ui-acceptance` — existing teacher/bursar flows and synthetic browser acceptance only.
+- Phase 1 tenant-security lane: `codex/mandela-phase1-tenant-security` — API/RLS role and cross-school regression coverage; no migrations.
+- Integration owner: `main` — shared queue/status/authority docs, migration numbering, review, gate evidence, and Phase 0/1 integration.
+- Phase 2 `codex/mandela-phase2-import` and Phase 3 `codex/mandela-phase3-pilot-qa` are parked until both earlier gates pass and the owner activates new work. Existing remote history is preserved.
 
-### Current GitHub branches (30 Nov 2026)
+### Current GitHub checkpoint (30 Nov 2026)
 
 - Repository: `https://github.com/I-MEAN-TECH/mandela` (`origin`).
-- `main` is pushed at `3808f5c`. It includes production DB configuration checks, the pending-payment confirmation query/RLS fix, and the accepted synthetic Phase 3 test harness; Phase 0/1 gates remain open.
-- `codex/mandela-phase2-import` is pushed at `a8e3e8a`, based on `c459216`, so it is behind current `main`. It contains pure staged-import mapping/commit planning and synthetic tests: 62 mapping assertions and 43 commit-plan assertions passed with a focused strict TypeScript check on 30 Nov. It has no database, API, or UI wiring and is not approved for real records. Rebase only when Phase 2 is activated and integration is authorized.
-- `codex/mandela-phase3-pilot-qa` is pushed at `c9bca75`, based on `c459216`. Its test-only harness is integrated on current `main`; current-main verification on 30 Nov passed 7 executable synthetic PostgreSQL cases and explicitly blocked 3 provider/operations/browser cases. The feature branch itself is not yet rebased on current `main`.
-- Phase 2 remains unmerged while its queue gate is closed. No real data, production, school setup, or live provider activity is authorized while Phase 0/1 gates remain open.
+- `main` is pushed at `06638f5`; Phase 0/1 gates remain open. It includes the verified synthetic Phase 3 harness and payment/RLS correction from prior authorized work.
+- `codex/mandela-phase0-ui-acceptance` and `codex/mandela-phase1-tenant-security` are the new active Phase 0/1 work branches. See `BRANCH-HANDOFF.md` for exact scope and checkout steps.
+- `codex/mandela-phase2-import` (`a8e3e8a`) and `codex/mandela-phase3-pilot-qa` (`c9bca75`) remain preserved but inactive. No agent should add commits there under the current direction.
 
-The exact active queue remains authoritative if these assignments are changed.
+The delivery queue and current owner direction control if an older assignment or branch document differs.
 
 ## Shareable branch assignments
 
