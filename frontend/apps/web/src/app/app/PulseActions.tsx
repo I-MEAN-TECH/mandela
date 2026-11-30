@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
 import { decideApprovalAction, completeTaskAction, type PulseApproval, type PulseTask } from "@/lib/api";
+import { ButtonLink } from "@/components/ButtonLink";
 
 /**
  * PulseActions — System completion C11 (§7 #2): the two leadership roles act
@@ -57,34 +57,37 @@ export function PulseActions({ approvals, tasks }: { approvals: PulseApproval[];
               <input
                 value={reasons[a.id] ?? ""}
                 onChange={(e) => setReasons((r) => ({ ...r, [a.id]: e.target.value }))}
+                aria-label={`Decision reason for ${a.request_type.replaceAll("-", " ")} from ${a.requester}`}
+                aria-describedby={`approval-reason-help-${a.id}`}
+                required
+                minLength={4}
                 placeholder="Reason (required) — e.g. policy allows, receipts seen"
                 maxLength={200}
-                className="mt-s2 h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-s2 h-12 w-full rounded-sm border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
+              <p id={`approval-reason-help-${a.id}`} className="mt-1 text-xs text-muted">Use at least 4 characters. The reason is saved with the decision.</p>
               <div className="mt-s2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={busy === a.id || (reasons[a.id] ?? "").trim().length < 4}
                   onClick={() =>
                     act(a.id, () => decideApprovalAction({ id: a.id, decision: "approved", reason: (reasons[a.id] ?? "").trim() }))
                   }
-                  className="h-9 rounded-pill bg-primary px-4 text-xs font-semibold text-on-primary disabled:opacity-50"
                 >
-                  {busy === a.id ? "…" : "Approve"}
-                </button>
-                <button
-                  type="button"
+                  {busy === a.id ? "Saving…" : "Approve"}
+                </Button>
+                <Button
+                  variant="secondary"
                   disabled={busy === a.id || (reasons[a.id] ?? "").trim().length < 4}
                   onClick={() =>
                     act(a.id, () => decideApprovalAction({ id: a.id, decision: "rejected", reason: (reasons[a.id] ?? "").trim() }))
                   }
-                  className="h-9 rounded-pill border border-border bg-surface px-4 text-xs font-semibold text-muted hover:text-text disabled:opacity-50"
                 >
                   Reject
-                </button>
-                <Link href="/app/inbox" className="text-[12px] font-semibold text-pine-700 underline underline-offset-4">
+                </Button>
+                <ButtonLink href="/app/inbox" variant="ghost">
                   All approvals
-                </Link>
+                </ButtonLink>
               </div>
             </div>
           ))}
@@ -103,14 +106,14 @@ export function PulseActions({ approvals, tasks }: { approvals: PulseApproval[];
                     : "no due date"}
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 disabled={busy === t.id}
                 onClick={() => act(t.id, () => completeTaskAction({ id: t.id, state: "done" }))}
-                className="h-9 shrink-0 rounded-pill border border-border bg-surface px-4 text-xs font-semibold text-muted hover:text-text disabled:opacity-50"
+                className="shrink-0"
               >
-                {busy === t.id ? "…" : "Done"}
-              </button>
+                {busy === t.id ? "Saving…" : "Done"}
+              </Button>
             </div>
           ))}
         </div>

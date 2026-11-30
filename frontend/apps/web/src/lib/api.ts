@@ -877,23 +877,12 @@ export interface AdminPulseData {
   staff_active: number;
   staff_total: number;
   learners_active: number;
-  term: { label: string; ends_on: string; days_left: number } | null;
+  term: { label: string; starts_on: string; ends_on: string; days_left: number } | null;
   audit_term: number;
   audit_7d: number;
   money: { collected_term_cents: string; billed_term_cents: string };
-  guardians: { total: number; whatsapp: number };
-  attendance_today: { present: number; expected: number };
+  attendance_today: { present: number; marked: number; expected: number };
   recent_audit: { action: string; entity: string; actor_kind: string; at: string }[];
-  cashflow: { month: string; billed_cents: string; collected_cents: string }[];
-  by_method: { method: string; total_cents: string }[];
-  recent_payments: {
-    receipt_no: string;
-    learner: string;
-    amount_cents: string;
-    method: string;
-    state: string;
-    paid_at: string;
-  }[];
   approvals: { pending: number; oldest_days: number | null };
   tasks: { open: number; overdue: number };
   sections: { events_week: number; kit_low: number; sections_enabled: number };

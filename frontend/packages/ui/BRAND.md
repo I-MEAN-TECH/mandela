@@ -34,8 +34,9 @@
 4. **The white shell** — the app renders inside a `rounded-[24px]` white
    container floating on the sage canvas (see AppShell). Cards are white on
    white, separated by hairlines and shadows — never gray-on-gray boxes.
-5. **Shape:** cards 16px, inner rows/inputs 10px, buttons/chips 12px,
-   status pills 8px. Rounded, but tighter than pill-everything.
+5. **Shape:** cards and KPI cards 16px, inner rows/inputs/buttons 10px,
+   chips/tabs/status use their dedicated compact shapes. Avoid pill-shaped
+   action buttons.
 6. **Dark mode** is the same room at night: deep pine surfaces, mint text,
    lime brightened. Tokens encode both; don't override per-screen.
 7. Per-school theming may override tokens in `school_settings`, but the

@@ -6,6 +6,8 @@ export { easing, duration, spring, stagger, fadeUp, fadeIn, scaleIn, shimmer } f
 export { cn } from "./cn";
 export { Button } from "./components/Button";
 export type { ButtonProps } from "./components/Button";
+export { buttonClassName, buttonSizes, buttonVariants } from "./components/buttonStyles";
+export type { ButtonSize, ButtonVariant } from "./components/buttonStyles";
 export { SelectMenu } from "./components/SelectMenu";
 export type { SelectOption } from "./components/SelectMenu";
 export { Card, CardTitle, CardHead, Money, StatusPill, Microlabel } from "./components/Card";

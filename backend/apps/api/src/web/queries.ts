@@ -2407,10 +2407,9 @@ export async function guardianMessages(dbName: string, guardianId: string, limit
 // ---------------------------------------------------------------------------
 
 /**
- * Admin pulse — the governance read behind the Admin Today screen.
- * Not an attendance feed: every sector of the school reports ONE vital
- * sign (the "owner's morning glance"). Read-only; RLS scopes staff rows
- * to admin/principal, and audit_log's policy already gates the heartbeat.
+ * Admin pulse — a small, period-correct summary for the Admin home.
+ * Read-only; the controller limits callers to admin/principal and RLS
+ * scopes the underlying school records.
  */
 export interface AdminPulse {
   staff_active: number;
@@ -2420,22 +2419,8 @@ export interface AdminPulse {
   audit_term: number;
   audit_7d: number;
   money: { collected_term_cents: string; billed_term_cents: string };
-  guardians: { total: number; whatsapp: number };
-  attendance_today: { present: number; expected: number };
+  attendance_today: { present: number; marked: number; expected: number };
   recent_audit: { action: string; entity: string; actor_kind: string; at: string }[];
-  /** Last 6 months, calendar-ordered — the Cashflow chart. */
-  cashflow: { month: string; billed_cents: string; collected_cents: string }[];
-  /** Confirmed money by payment method — the Statistic donut. */
-  by_method: { method: string; total_cents: string }[];
-  /** Latest confirmed receipts — the Recent Transactions table. */
-  recent_payments: {
-    receipt_no: string;
-    learner: string;
-    amount_cents: string;
-    method: string;
-    state: string;
-    paid_at: string;
-  }[];
   /** 36/37 - the governance vitals: what waits for a decision, what is overdue. */
   approvals: { pending: number; oldest_days: number | null };
   tasks: { open: number; overdue: number };
@@ -2451,70 +2436,63 @@ export async function adminPulse(dbName: string, principal: Extract<Principal, {
     const learners = await c.query<{ count: string }>(
       `SELECT COUNT(*)::text AS count FROM learner WHERE status = 'active'`,
     );
-    const term = await c.query<{ label: string; ends_on: string; days_left: string }>(
-      `SELECT label, ends_on::text, (ends_on - CURRENT_DATE)::text AS days_left
-       FROM term WHERE CURRENT_DATE BETWEEN starts_on AND ends_on
+    const term = await c.query<{ label: string; starts_on: string; ends_on: string; days_left: string }>(
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
+       SELECT label, starts_on::text, ends_on::text, (ends_on - school_today.day)::text AS days_left
+       FROM term CROSS JOIN school_today
+       WHERE school_today.day BETWEEN starts_on AND ends_on
        ORDER BY starts_on DESC LIMIT 1`,
     );
     const audit = await c.query<{ term: string; d7: string }>(
-      `SELECT
-         COUNT(*) FILTER (WHERE at >= date_trunc('month', CURRENT_DATE))::text AS term,
-         COUNT(*) FILTER (WHERE at >= CURRENT_DATE - INTERVAL '7 days')::text AS d7
-       FROM audit_log`,
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day),
+       active_term AS (
+         SELECT starts_on, ends_on FROM term
+         CROSS JOIN school_today WHERE school_today.day BETWEEN starts_on AND ends_on
+         ORDER BY starts_on DESC LIMIT 1
+       )
+       SELECT COUNT(*) FILTER (
+                WHERE t.starts_on IS NOT NULL
+                  AND a.at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
+                  AND a.at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+              )::text AS term,
+              COUNT(*) FILTER (WHERE a.at >= now() - INTERVAL '7 days')::text AS d7
+       FROM audit_log a LEFT JOIN active_term t ON TRUE`,
     );
     const money = await c.query<{ collected: string; billed: string }>(
-      `SELECT
-         COALESCE((SELECT SUM(p.amount) FROM payments p
-                   WHERE p.state = 'confirmed'
-                     AND p.paid_at >= (SELECT starts_on FROM term WHERE CURRENT_DATE BETWEEN starts_on AND ends_on LIMIT 1)
-                     AND p.paid_at <= (SELECT ends_on   FROM term WHERE CURRENT_DATE BETWEEN starts_on AND ends_on LIMIT 1)), 0)::text AS collected,
-         COALESCE(SUM(fi.amount) FILTER (WHERE fi.is_optional = false), 0)::text AS billed
-       FROM fee_item fi`,
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day),
+       active_term AS (
+         SELECT id, starts_on, ends_on FROM term
+         CROSS JOIN school_today WHERE school_today.day BETWEEN starts_on AND ends_on
+         ORDER BY starts_on DESC LIMIT 1
+       )
+       SELECT COALESCE((
+                SELECT SUM(p.amount) FROM payments p CROSS JOIN active_term t
+                WHERE p.state = 'confirmed'
+                  AND p.paid_at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
+                  AND p.paid_at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+              ), 0)::text AS collected,
+              COALESCE((
+                SELECT SUM(fi.amount) FROM fee_item fi
+                JOIN active_term t ON t.id = fi.term_id
+                WHERE fi.is_optional = false
+              ), 0)::text AS billed`,
     );
-    const guardians = await c.query<{ total: string; wa: string }>(
-      `SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE wa_opt_in)::text AS wa
-       FROM guardian WHERE active`,
-    );
-    const attendance = await c.query<{ present: string; expected: string }>(
-      `SELECT COUNT(*) FILTER (WHERE a.mark = 'present')::text AS present,
-              (SELECT COUNT(*) FROM learner WHERE status = 'active')::text AS expected
-       FROM attendance a WHERE a.day = CURRENT_DATE`,
+    const attendance = await c.query<{ present: string; marked: string; expected: string }>(
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day),
+       daily_marks AS (
+         SELECT DISTINCT ON (learner_id) learner_id, mark
+         FROM attendance CROSS JOIN school_today
+         WHERE attendance.day = school_today.day
+         ORDER BY learner_id, synced_at DESC, id DESC
+       )
+       SELECT COUNT(*) FILTER (WHERE mark = 'present')::text AS present,
+              COUNT(*)::text AS marked,
+              (SELECT COUNT(*) FROM learner WHERE status = 'active' AND class_id IS NOT NULL)::text AS expected
+       FROM daily_marks`,
     );
     const recent = await c.query<{ action: string; entity: string; actor_kind: string; at: string }>(
       `SELECT action, entity, actor_kind, at::text FROM audit_log ORDER BY at DESC LIMIT 5`,
     );
-    // Cashflow — billed (fee items raised) vs collected (confirmed payments),
-    // per calendar month, last 6 months including the current one.
-    const cashflow = await c.query<{ month: string; billed: string; collected: string }>(
-      `SELECT to_char(m, 'Mon') AS month,
-              COALESCE((SELECT SUM(fi.amount) FROM fee_item fi WHERE date_trunc('month', fi.created_at) = m), 0)::text AS billed,
-              COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.state = 'confirmed' AND date_trunc('month', p.paid_at) = m), 0)::text AS collected
-       FROM generate_series(
-         date_trunc('month', CURRENT_DATE) - INTERVAL '5 months',
-         date_trunc('month', CURRENT_DATE),
-         INTERVAL '1 month'
-       ) m`,
-    );
-    const byMethod = await c.query<{ method: string; total_cents: string }>(
-      `SELECT method::text, SUM(amount)::text AS total_cents
-       FROM payments WHERE state = 'confirmed'
-       GROUP BY method ORDER BY SUM(amount) DESC`,
-    );
-    const recentPayments = await c.query<{
-      receipt_no: string;
-      learner: string;
-      amount_cents: string;
-      method: string;
-      state: string;
-      paid_at: string;
-    }>(
-      `SELECT p.receipt_no, l.first_name || ' ' || l.last_name AS learner,
-              p.amount::text AS amount_cents, p.method::text, p.state::text, p.paid_at::text
-       FROM payments p JOIN learner l ON l.id = p.learner_id
-       WHERE p.state = 'confirmed'
-       ORDER BY p.paid_at DESC LIMIT 5`,
-    );
-
     const t = term.rows[0];
     const approvalsV = await c.query<{ pending: string; oldest_days: string | null }>(
       `SELECT COUNT(*)::text AS pending,
@@ -2542,15 +2520,12 @@ export async function adminPulse(dbName: string, principal: Extract<Principal, {
       audit_term: Number(audit.rows[0]!.term),
       audit_7d: Number(audit.rows[0]!.d7),
       money: { collected_term_cents: money.rows[0]!.collected, billed_term_cents: money.rows[0]!.billed },
-      guardians: { total: Number(guardians.rows[0]!.total), whatsapp: Number(guardians.rows[0]!.wa) },
       attendance_today: {
         present: Number(attendance.rows[0]!.present),
+        marked: Number(attendance.rows[0]!.marked),
         expected: Number(attendance.rows[0]!.expected),
       },
       recent_audit: recent.rows,
-      cashflow: cashflow.rows.map((r) => ({ month: r.month, billed_cents: r.billed, collected_cents: r.collected })),
-      by_method: byMethod.rows,
-      recent_payments: recentPayments.rows,
       approvals: {
         pending: Number(approvalsV.rows[0]!.pending),
         oldest_days: approvalsV.rows[0]!.oldest_days === null ? null : Number(approvalsV.rows[0]!.oldest_days),

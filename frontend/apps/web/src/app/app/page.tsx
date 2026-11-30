@@ -11,9 +11,9 @@ import type { PulseApproval, PulseTask } from "@/lib/api";
 import { PrincipalSections } from "./PrincipalSections";
 import { PrincipalHatToggle } from "./PrincipalHatToggle";
 import { OnboardingWizard } from "./OnboardingWizard";
-import { AiAnomalyCard } from "./AiAnomalyCard";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 
 /**
  * /app — the role's world, in comp 02's bento — now alive: numbers count
@@ -95,7 +95,7 @@ export default async function AppHome() {
   const [home, announcements, collections, payments, pulse, onboarding, actions, rolePulse] = await Promise.all([
     isGuardian ? getGuardianHome() : isAdmin || isWave1 || isPrincipalRole ? Promise.resolve(null) : getStaffHome(),
     getAnnouncements(),
-    isGuardian ? Promise.resolve({ collections: [] }) : getCollections(),
+    isGuardian || isAdmin ? Promise.resolve({ collections: [] }) : getCollections(),
     isGuardian || isAdmin ? Promise.resolve({ payments: [] }) : getPayments(),
     isAdmin ? getAdminPulse() : Promise.resolve(null),
     isAdmin ? getOnboardingState() : Promise.resolve(null),
@@ -152,7 +152,6 @@ export default async function AppHome() {
           <>
             <AdminPulse
               pulse={pulse as AdminPulseData | { error: string }}
-              collections={(collections as { collections: { class: string; billed_cents: string; paid_cents: string }[] }).collections}
             />
             {/* C11 — inline approvals/tasks: act from the Pulse, record kept by the same endpoints. */}
             {actions && !("error" in (actions as { error?: string })) ? (
@@ -188,19 +187,11 @@ export default async function AppHome() {
         {/* Latest from the school — announcements feed + anomaly flag (stacked, per the column-mode law) */}
         <Reveal delay={200}>
           <section className="mt-s3h grid gap-s5">
-            {isAdmin ? <AiAnomalyCard /> : null}
             <Card>
               <CardHead
                 title="Latest from the school"
                 sub="Announcements to guardians"
-                action={
-                  !isGuardian ? (
-                    <Link href="/app/broadcast" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
-                      Broadcast
-                      <ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" />
-                    </Link>
-                  ) : undefined
-                }
+                action={!isGuardian ? <ButtonLink href="/app/broadcast" variant="ghost">Broadcast <ArrowRight aria-hidden size={14} /></ButtonLink> : undefined}
               />
               {announcements.announcements.length === 0 ? (
                 <EmptyState title="No announcements yet" body="Messages from the school will appear here." />

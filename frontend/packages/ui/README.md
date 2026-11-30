@@ -1,11 +1,8 @@
-# @mandela/ui — Design System v1.0
+# @mandela/ui
 
-Premium, calm, zero-training UI for all three surfaces (Next.js web, Expo via
-NativeWind, Tauri desktop). Built on **shadcn/ui patterns + Radix primitives +
-Tailwind v4 tokens**. The 3-tap rule is enforced structurally by `RoleShell`.
-
-This package lives at `frontend/packages/ui` and is consumed by the web app,
-the Expo mobile app (via NativeWind), and the Tauri desktop shell.
+Shared visual tokens and reusable components for Mandela web, mobile, and
+desktop clients. Web is responsive: an office workbench on laptops and a
+touch-first layout on phones.
 
 ## Files
 ```
@@ -19,20 +16,24 @@ frontend/packages/ui/
    └─ components/       # shadcn-style primitives (Button, Card, Money, StatusPill...)
 ```
 
-## Principles enforced here
-1. One ink primary action per screen (everything else is quiet).
-2. 48px minimum touch targets; fluid type; AA contrast in both themes.
-3. Skeletons, never spinners; optimistic updates on every money/attendance write.
-4. Every screen states its answer in plain words ("Term 3 balance: KES 29,500 — Pay").
-5. Dark mode from the same tokens — no per-screen theming.
-6. Zero gradients — flat color only; depth from shadow and space.
+## Shared conventions
 
-## v4 — comp-derived surfaces (scripts/design/*.html)
-- `Card` uses 18px radius + ambient shadow. `CardHead` = title + sub + action (the comp header); `CardTitle` remains for uppercase micro-titles.
-- `KpiCard` / `Meter` / `Delta` — the stat unit from the comps (microlabel → fluid numeral → note → meter/delta). One `ink` card per screen is the visual anchor.
-- `SerifHeader` — mono crumb + serif display headline (emphasis via `<em>`).
-- Type: Instrument Serif (display) / Inter (UI) / Geist Mono (micro-labels, numerals). Always `.numeral` for big money so digits align.
-- Buttons are pills (`rounded-pill`); inputs stay 12px radius.
+- Use the package tokens and components instead of per-screen color or shape rules.
+- Cards and KPI cards use the 16px `rounded` token. Buttons and inputs use the
+  10px `rounded-sm` token; chips/status use their own compact shape.
+- `Button` and `buttonClassName` provide the same action variants and sizes for
+  buttons and links. Default controls are 48px high; compact sizes are reserved
+  for dense desktop contexts.
+- Keep one primary action per screen. Other actions use secondary or ghost
+  variants.
+- Respect contrast, keyboard focus, and reduced motion. Give each screen clear
+  loading, empty, error, and success states.
+- Use plain language, and format money through shared components.
+
+`Card` and `KpiCard` share shape and surface tokens. `CardHead` is the shared
+title/subtitle/action row. `Button` exposes the common action family; use
+`buttonClassName` for navigation links that should look and behave like an
+action. `SerifHeader` supplies the shared page heading pattern.
 
 ## Consuming apps MUST register the package as a Tailwind source
 

@@ -16,13 +16,13 @@ export function PrincipalSections({
   pulse,
 }: {
   pulse: {
-    attendance_today: { present: number; expected: number };
+    attendance_today: { present: number; marked: number; expected: number };
     approvals: { pending: number; oldest_days: number | null };
     sections: { events_week: number; kit_low: number; sections_enabled: number };
   };
 }) {
   const att = pulse.attendance_today.expected > 0
-    ? Math.round((pulse.attendance_today.present / pulse.attendance_today.expected) * 100)
+    ? Math.round((pulse.attendance_today.marked / pulse.attendance_today.expected) * 100)
     : null;
 
   return (
@@ -32,7 +32,7 @@ export function PrincipalSections({
         sub="§6.2 — academic health, from the same account"
       />
       <div className="grid grid-cols-2 gap-s3 sm:grid-cols-4">
-        <Kpi label="Attendance today" value={att !== null ? `${att}%` : "—"} tone={att !== null && att < 85 ? "warn" : "ok"} />
+        <Kpi label="Attendance marked" value={att !== null ? `${att}%` : "—"} note={`${pulse.attendance_today.marked} marked · ${pulse.attendance_today.present} present`} tone={att !== null && att < 85 ? "warn" : "ok"} />
         <Kpi
           label="Approvals pending"
           value={String(pulse.approvals.pending)}

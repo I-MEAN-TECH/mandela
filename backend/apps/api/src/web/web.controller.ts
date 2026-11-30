@@ -13,6 +13,7 @@ import * as talkWorker from "../talk/worker.js";
 import * as records from "../records/records.js";
 import * as integrity from "../money/integrity.js";
 import { passwordPolicyError } from "./password.js";
+import { assertAdminPulseAccess } from "./adminAccess.js";
 
 /**
  * Web REST surface — consumed by the Next.js app (frontend/).
@@ -263,8 +264,7 @@ export class WebController {
   async adminPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin only" };
+    assertAdminPulseAccess(principal);
     return web.adminPulse(tenant.dbName, principal);
   }
 
@@ -3673,7 +3673,7 @@ export class WebController {
   async pulseActions(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    assertAdminPulseAccess(principal);
     return web.pulseActions(tenant.dbName, principal);
   }
 
