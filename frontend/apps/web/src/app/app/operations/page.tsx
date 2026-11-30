@@ -3,72 +3,97 @@ import { ArrowRight } from "lucide-react";
 import { SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { AppLiveBar } from "../LiveBar";
 
 /**
- * Operations hub — the non-academic engine's front door. Modules appear
- * here as they land (Sections, Events now; Transport/Library/Store as
- * Phase 3 builds them).
+ * Operations hub — pilot-critical doors first.
+ * Non-pilot specialist modules are listed as coming-soon so the page is
+ * honest about what is built and verified, not a feature catalogue.
  */
-const DOORS = [
+
+/** Doors that are built and verified for the pilot. */
+const PILOT_DOORS = [
   {
-    href: "/app/operations/sections",
-    title: "Sections & Patrons",
-    sub: "The §0.6 lattice: lab, sports, drama, mess, security, infirmary, houses — one engine, sections as rows, patrons appointed by the principal.",
+    href: "/app/operations/library",
+    title: "Library",
+    desc: "Issue and return in two taps. Overdue chase list. Fines become levies — no desk cash.",
   },
   {
-    href: "/app/operations/events",
-    title: "Events & Calendar",
-    sub: "Fixtures, festivals, exam windows, open days — the term calendar that feeds guardian announcements.",
+    href: "/app/operations/consent",
+    title: "Media consent",
+    desc: "One row per guardian and learner — record the decision once, see it everywhere.",
   },
   {
-    href: "/app/operations/rosters",
-    title: "Duty Rosters",
-    sub: "Recurring assigned tasks by section and term — who covers what, every week, without a WhatsApp reminder.",
-  },
-  {
-    href: "/app/operations/facilities",
-    title: "Facilities & Repairs",
-    sub: "Desks, lockers, dorms, windows — anyone reports in two taps; the repair-vs-replace verdict is the <50% rule.",
-  },
-  {
-    href: "/app/operations/transport",
-    title: "Transport",
-    sub: "Routes with stops and term fees, buses, manifests, the AM/PM trip log the driver dashboard reads.",
-  },
-  {
-    href: "/app/operations/archive",
-    title: "Asset Archive",
-    sub: "The accession register for everything the school owns — books, lab equipment, dorm fit-out, desks and chairs — barcode in hand, scan to record or find.",
+    href: "/app/operations/vault",
+    title: "Document vault",
+    desc: "Issue official letters, templates, and certificates. Each issue is audited.",
   },
 ];
 
+/** Specialist doors — built but not verified for the pilot scope. */
+const SPECIALIST_DOORS = [
+  { title: "Sections & Patrons", desc: "Lab, sports, drama, mess — the sections engine." },
+  { title: "Events & Calendar", desc: "Fixtures, term calendar, guardian announcements." },
+  { title: "Duty Rosters", desc: "Recurring assigned tasks by section and term." },
+  { title: "Facilities & Repairs", desc: "Report and track the repair-vs-replace queue." },
+  { title: "Transport", desc: "Routes, buses, trip logs, driver dashboard." },
+  { title: "Asset Archive", desc: "Accession register — books, equipment, furniture." },
+];
+
 export default async function OperationsPage() {
-  const session = await requireSession();
-  if (!session) redirect("/login");
-  await requireBootstrap();
+  const me = await requireSession();
+  if (!me) redirect("/login");
+  const boot = await requireBootstrap();
+  if (me.principal.kind !== "staff") redirect("/app");
 
   return (
     <div className="flex flex-col gap-s6">
-      <AppLiveBar />
       <SerifHeader
-        
+        crumb={`${boot.school.name} / Operations`}
         title="The school beyond the classroom."
-        sub="Transport, library, store, facilities — and the sections engine that carries them all."
+        sub="Library, consent, documents — and the specialist modules the school runs in term."
       />
-      <div className="grid gap-s4 md:grid-cols-2">
-        {DOORS.map((d) => (
+
+      {/* Pilot-ready modules */}
+      <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
+        {PILOT_DOORS.map((d) => (
           <Link
             key={d.href}
             href={d.href}
-            className="flex flex-col gap-s2 rounded-lg border border-border bg-surface p-s5 transition-colors hover:border-fg/30"
+            className="group flex flex-col gap-s2 rounded-card border border-border bg-surface p-s5 transition-colors hover:border-pine-300 hover:bg-paper-50"
           >
-            <span className="text-[15px] font-semibold text-text">{d.title}</span>
-            <span className="text-sm text-muted">{d.sub}</span>
-            <span className="pt-s2 text-xs font-semibold text-primary">Open<ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" /></span>
+            <span className="text-[15px] font-semibold text-ink-950">{d.title}</span>
+            <span className="text-[13px] leading-relaxed text-ink-600">{d.desc}</span>
+            <span className="mt-auto inline-flex items-center gap-1.5 pt-s2 text-[13px] font-semibold text-pine-700">
+              Open{" "}
+              <ArrowRight
+                aria-hidden
+                size={14}
+                strokeWidth={2}
+                className="transition-transform group-hover:translate-x-0.5"
+              />
+            </span>
           </Link>
         ))}
       </div>
+
+      {/* Specialist modules — visible but clearly not yet active */}
+      <section aria-label="Specialist modules">
+        <p className="mb-s3 text-[12px] font-semibold uppercase tracking-wide text-muted">
+          Specialist modules — not yet active for this pilot
+        </p>
+        <div className="grid gap-s2 sm:grid-cols-2 xl:grid-cols-3">
+          {SPECIALIST_DOORS.map((d) => (
+            <div
+              key={d.title}
+              className="flex flex-col gap-1.5 rounded-card border border-border bg-paper-50 p-s4 opacity-60"
+              aria-disabled="true"
+            >
+              <span className="text-[14px] font-semibold text-ink-700">{d.title}</span>
+              <span className="text-[12.5px] leading-relaxed text-muted">{d.desc}</span>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
