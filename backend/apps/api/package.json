@@ -14,7 +14,8 @@
     "seed:branding": "tsx src/scripts/seed-branding.ts",
     "test:rls": "tsx src/scripts/test-rls.ts",
     "test:navigation": "tsx src/scripts/test-navigation.ts",
-    "security:test": "tsx src/scripts/test-security.ts"
+    "security:test": "tsx src/scripts/test-security.ts",
+    "test:tenant-boundary": "tsx src/scripts/test-tenant-boundary.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.18",

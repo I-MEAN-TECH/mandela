@@ -1,0 +1,254 @@
+
+> @mandela/api@0.1.0 test:tenant-boundary C:\Users\lewis\mandela-phase2-import\backend\apps\api
+> tsx src/scripts/test-tenant-boundary.ts
+
+
+Phase 1 tenant-boundary authenticated HTTP checks
+The files belonging to this database system will be owned by user "lewis".
+This user must also own the server process.
+
+
+The database cluster will be initialized with this locale configuration:
+  locale provider:   libc
+  LC_COLLATE:  English_United States.1252
+  LC_CTYPE:    English_United States.1252
+  LC_MESSAGES: en_US.UTF-8
+  LC_MONETARY: English_United States.1252
+  LC_NUMERIC:  English_United States.1252
+  LC_TIME:     English_United States.1252
+
+The default database encoding has accordingly been set to "WIN1252".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+
+
+creating directory C:/Users/lewis/AppData/Local/Temp/mandela-p1tb-test-9e7f0ca886f4 ... 
+ok
+
+creating subdirectories ... 
+ok
+
+selecting dynamic shared memory implementation ... windows
+selecting default "max_connections" ... 
+100
+selecting default "shared_buffers" ... 
+128MB
+selecting default time zone ... 
+Africa/Nairobi
+
+creating configuration files ... 
+ok
+running bootstrap script ... 
+ok
+
+performing post-bootstrap initialization ... 
+ok
+syncing data to disk ... 
+ok
+
+
+Success. You can now start the database server using:
+
+    ^"C^:^\Users^\lewis^\mandela^-phase2^-import^\node^_modules^\^.pnpm^\^@embedded^-postgres^+windows^-x64^@17^.4^.0^-beta^.15^\node^_modules^\^@embedded^-postgres^\windows^-x64^\native^\bin^\pg^_ctl^" -D C:/Users/lewis/AppData/Local/Temp/mandela-p1tb-test-9e7f0ca886f4 -l logfile start
+
+
+2026-11-30 19:02:30.715 EAT [32144] LOG:  starting PostgreSQL 17.4 on x86_64-windows, compiled by msvc-19.42.34436, 64-bit
+
+2026-11-30 19:02:30.720 EAT [32144] LOG:  listening on IPv6 address "::1", port 55445
+
+2026-11-30 19:02:30.720 EAT [32144] LOG:  listening on IPv4 address "127.0.0.1", port 55445
+
+2026-11-30 19:02:30.773 EAT [5912] LOG:  database system was shut down at 2026-11-30 19:02:28 EAT
+
+2026-11-30 19:02:30.808 EAT [32144] LOG:  database system is ready to accept connections
+
+[devpg] Postgres 17 ready on 127.0.0.1:55445 (data: C:/Users/lewis/AppData/Local/Temp/mandela-p1tb-test-9e7f0ca886f4)
+[mandela_p1tb_control_9e7f0ca886f4] applied 001_schema.sql
+[mandela_p1tb_control_9e7f0ca886f4] applied 002_join_code.sql
+[provisioner] registered school ph1a9e7f0ca886f4 (cbbd781d-f34b-4061-a244-697065eaddb8)
+[provisioner] create_db:ph1a9e7f0ca886f4: succeeded
+[mandela_ph1a9e7f0ca886f4] applied 001_schema.sql
+[mandela_ph1a9e7f0ca886f4] applied 002_rls.sql
+[mandela_ph1a9e7f0ca886f4] applied 003_settings.sql
+[mandela_ph1a9e7f0ca886f4] applied 004_audit_partitions.sql
+[mandela_ph1a9e7f0ca886f4] applied 005_modules.sql
+[mandela_ph1a9e7f0ca886f4] applied 006_quote.sql
+[mandela_ph1a9e7f0ca886f4] applied 007_attendance_rls.sql
+[mandela_ph1a9e7f0ca886f4] applied 008_classroom_curriculum.sql
+[mandela_ph1a9e7f0ca886f4] applied 009_curriculum_packs.sql
+[mandela_ph1a9e7f0ca886f4] applied 010_reference_rls.sql
+[mandela_ph1a9e7f0ca886f4] applied 011_admin_ops.sql
+[mandela_ph1a9e7f0ca886f4] applied 012_staff_rls_tighten.sql
+[mandela_ph1a9e7f0ca886f4] applied 013_assessment_upsert.sql
+[mandela_ph1a9e7f0ca886f4] applied 014_assessment_level.sql
+[mandela_ph1a9e7f0ca886f4] applied 015_admin_write_policies.sql
+[mandela_ph1a9e7f0ca886f4] applied 016_fee_rules.sql
+[mandela_ph1a9e7f0ca886f4] applied 017_admissions_curriculum.sql
+[mandela_ph1a9e7f0ca886f4] applied 018_compliance.sql
+[mandela_ph1a9e7f0ca886f4] applied 019_approvals_tasks.sql
+[mandela_ph1a9e7f0ca886f4] applied 020_payroll.sql
+[mandela_ph1a9e7f0ca886f4] applied 021_payroll_fix.sql
+[mandela_ph1a9e7f0ca886f4] applied 022_rails_classroom_governance.sql
+[mandela_ph1a9e7f0ca886f4] applied 023_sections_welfare_calendar.sql
+[mandela_ph1a9e7f0ca886f4] applied 024_board_ops_flags.sql
+[mandela_ph1a9e7f0ca886f4] applied 025_hr_timetable.sql
+[mandela_ph1a9e7f0ca886f4] applied 026_petty_purchases.sql
+[mandela_ph1a9e7f0ca886f4] applied 027_breadth_gaps.sql
+[mandela_ph1a9e7f0ca886f4] applied 027b_section_kit.sql
+[mandela_ph1a9e7f0ca886f4] applied 028_lifecycle_platform.sql
+[mandela_ph1a9e7f0ca886f4] applied 029_payslip_self_read.sql
+[mandela_ph1a9e7f0ca886f4] applied 030_ia_eight_mains.sql
+[mandela_ph1a9e7f0ca886f4] applied 031_hardening_auth_rails.sql
+[mandela_ph1a9e7f0ca886f4] applied 032_flank_closure.sql
+[mandela_ph1a9e7f0ca886f4] applied 033_channels_daily_loop_records.sql
+[mandela_ph1a9e7f0ca886f4] applied 034_message_body.sql
+[mandela_ph1a9e7f0ca886f4] applied 035_doc_templates_theme.sql
+[mandela_ph1a9e7f0ca886f4] applied 036_join_platform.sql
+[mandela_ph1a9e7f0ca886f4] applied 037_join_platform_data.sql
+[mandela_ph1a9e7f0ca886f4] applied 038_claim_adopt_seed.sql
+[mandela_ph1a9e7f0ca886f4] applied 039_claim_v3.sql
+[mandela_ph1a9e7f0ca886f4] applied 040_claim_fix_out_param.sql
+[mandela_ph1a9e7f0ca886f4] applied 041_onboarding_landing.sql
+[mandela_ph1a9e7f0ca886f4] applied 042_role_pulse_landings.sql
+[mandela_ph1a9e7f0ca886f4] applied 043_wave1_landings.sql
+[mandela_ph1a9e7f0ca886f4] applied 044_phase6_roles.sql
+[mandela_ph1a9e7f0ca886f4] applied 045_broadcast_staff.sql
+[mandela_ph1a9e7f0ca886f4] applied 046_perf_indexes.sql
+[mandela_ph1a9e7f0ca886f4] applied 047_role_pulse.sql
+[mandela_ph1a9e7f0ca886f4] applied 048_payment_details.sql
+[mandela_ph1a9e7f0ca886f4] applied 049_wave2_visibility.sql
+[mandela_ph1a9e7f0ca886f4] applied 050_driver_transport_read.sql
+[mandela_ph1a9e7f0ca886f4] applied 051_pulse_cross_role_reads.sql
+[mandela_ph1a9e7f0ca886f4] applied 052_perm_matrix_grants.sql
+[mandela_ph1a9e7f0ca886f4] applied 053_leader_delete_policies.sql
+[mandela_ph1a9e7f0ca886f4] applied 054_report_card_delete.sql
+[mandela_ph1a9e7f0ca886f4] applied 055_timetable_kinds_cbc_subjects.sql
+[mandela_ph1a9e7f0ca886f4] applied 056_asset_archive.sql
+[mandela_ph1a9e7f0ca886f4] applied 057_guardian_read_scope.sql
+[mandela_ph1a9e7f0ca886f4] applied 058_offline_outbox_scope.sql
+[provisioner] run_migrations:ph1a9e7f0ca886f4: succeeded
+[provisioner] apply_grants:ph1a9e7f0ca886f4: succeeded
+[provisioner] seeded principal owner-a@9e7f0ca886f4.mandela.test (93cba76d-e629-4b08-9175-11949a9d1eca)
+[provisioner] seed_admin:ph1a9e7f0ca886f4: succeeded
+[provisioner] seed_settings:ph1a9e7f0ca886f4: succeeded
+[provisioner] verify:ph1a9e7f0ca886f4: succeeded
+[provisioner] registered school ph1b9e7f0ca886f4 (666c279c-7750-4870-8a5c-8815b238a79f)
+[provisioner] create_db:ph1b9e7f0ca886f4: succeeded
+[mandela_ph1b9e7f0ca886f4] applied 001_schema.sql
+[mandela_ph1b9e7f0ca886f4] applied 002_rls.sql
+[mandela_ph1b9e7f0ca886f4] applied 003_settings.sql
+[mandela_ph1b9e7f0ca886f4] applied 004_audit_partitions.sql
+[mandela_ph1b9e7f0ca886f4] applied 005_modules.sql
+[mandela_ph1b9e7f0ca886f4] applied 006_quote.sql
+[mandela_ph1b9e7f0ca886f4] applied 007_attendance_rls.sql
+[mandela_ph1b9e7f0ca886f4] applied 008_classroom_curriculum.sql
+[mandela_ph1b9e7f0ca886f4] applied 009_curriculum_packs.sql
+[mandela_ph1b9e7f0ca886f4] applied 010_reference_rls.sql
+[mandela_ph1b9e7f0ca886f4] applied 011_admin_ops.sql
+[mandela_ph1b9e7f0ca886f4] applied 012_staff_rls_tighten.sql
+[mandela_ph1b9e7f0ca886f4] applied 013_assessment_upsert.sql
+[mandela_ph1b9e7f0ca886f4] applied 014_assessment_level.sql
+[mandela_ph1b9e7f0ca886f4] applied 015_admin_write_policies.sql
+[mandela_ph1b9e7f0ca886f4] applied 016_fee_rules.sql
+[mandela_ph1b9e7f0ca886f4] applied 017_admissions_curriculum.sql
+[mandela_ph1b9e7f0ca886f4] applied 018_compliance.sql
+[mandela_ph1b9e7f0ca886f4] applied 019_approvals_tasks.sql
+[mandela_ph1b9e7f0ca886f4] applied 020_payroll.sql
+[mandela_ph1b9e7f0ca886f4] applied 021_payroll_fix.sql
+[mandela_ph1b9e7f0ca886f4] applied 022_rails_classroom_governance.sql
+[mandela_ph1b9e7f0ca886f4] applied 023_sections_welfare_calendar.sql
+[mandela_ph1b9e7f0ca886f4] applied 024_board_ops_flags.sql
+[mandela_ph1b9e7f0ca886f4] applied 025_hr_timetable.sql
+[mandela_ph1b9e7f0ca886f4] applied 026_petty_purchases.sql
+[mandela_ph1b9e7f0ca886f4] applied 027_breadth_gaps.sql
+[mandela_ph1b9e7f0ca886f4] applied 027b_section_kit.sql
+[mandela_ph1b9e7f0ca886f4] applied 028_lifecycle_platform.sql
+[mandela_ph1b9e7f0ca886f4] applied 029_payslip_self_read.sql
+[mandela_ph1b9e7f0ca886f4] applied 030_ia_eight_mains.sql
+[mandela_ph1b9e7f0ca886f4] applied 031_hardening_auth_rails.sql
+[mandela_ph1b9e7f0ca886f4] applied 032_flank_closure.sql
+[mandela_ph1b9e7f0ca886f4] applied 033_channels_daily_loop_records.sql
+[mandela_ph1b9e7f0ca886f4] applied 034_message_body.sql
+[mandela_ph1b9e7f0ca886f4] applied 035_doc_templates_theme.sql
+[mandela_ph1b9e7f0ca886f4] applied 036_join_platform.sql
+[mandela_ph1b9e7f0ca886f4] applied 037_join_platform_data.sql
+[mandela_ph1b9e7f0ca886f4] applied 038_claim_adopt_seed.sql
+[mandela_ph1b9e7f0ca886f4] applied 039_claim_v3.sql
+[mandela_ph1b9e7f0ca886f4] applied 040_claim_fix_out_param.sql
+[mandela_ph1b9e7f0ca886f4] applied 041_onboarding_landing.sql
+[mandela_ph1b9e7f0ca886f4] applied 042_role_pulse_landings.sql
+[mandela_ph1b9e7f0ca886f4] applied 043_wave1_landings.sql
+[mandela_ph1b9e7f0ca886f4] applied 044_phase6_roles.sql
+[mandela_ph1b9e7f0ca886f4] applied 045_broadcast_staff.sql
+[mandela_ph1b9e7f0ca886f4] applied 046_perf_indexes.sql
+[mandela_ph1b9e7f0ca886f4] applied 047_role_pulse.sql
+[mandela_ph1b9e7f0ca886f4] applied 048_payment_details.sql
+[mandela_ph1b9e7f0ca886f4] applied 049_wave2_visibility.sql
+[mandela_ph1b9e7f0ca886f4] applied 050_driver_transport_read.sql
+[mandela_ph1b9e7f0ca886f4] applied 051_pulse_cross_role_reads.sql
+[mandela_ph1b9e7f0ca886f4] applied 052_perm_matrix_grants.sql
+[mandela_ph1b9e7f0ca886f4] applied 053_leader_delete_policies.sql
+[mandela_ph1b9e7f0ca886f4] applied 054_report_card_delete.sql
+[mandela_ph1b9e7f0ca886f4] applied 055_timetable_kinds_cbc_subjects.sql
+[mandela_ph1b9e7f0ca886f4] applied 056_asset_archive.sql
+[mandela_ph1b9e7f0ca886f4] applied 057_guardian_read_scope.sql
+[mandela_ph1b9e7f0ca886f4] applied 058_offline_outbox_scope.sql
+[provisioner] run_migrations:ph1b9e7f0ca886f4: succeeded
+[provisioner] apply_grants:ph1b9e7f0ca886f4: succeeded
+[provisioner] seeded principal owner-b@9e7f0ca886f4.mandela.test (d0141658-5445-48e1-a0fd-d20890a1e26e)
+[provisioner] seed_admin:ph1b9e7f0ca886f4: succeeded
+[provisioner] seed_settings:ph1b9e7f0ca886f4: succeeded
+[provisioner] verify:ph1b9e7f0ca886f4: succeeded
+  ✓ synthetic staff can sign in through the real login route
+  ✓ teacher reads only their assigned class roster
+  ✓ teacher cannot read another class roster in the same school
+  ✓ school A session is rejected when the request resolves school B
+  ✓ school B session plus a forged school A host still cannot read school A
+  ✓ an unauthenticated request cannot read a roster
+2026-11-30 19:02:35.936 EAT [17024] ERROR:  no partition of relation "attendance" found for row
+2026-11-30 19:02:35.936 EAT [17024] STATEMENT:  INSERT INTO attendance (learner_id, day, mark, marked_by)
+	         VALUES ($1, CURRENT_DATE, $2, $3)
+	         ON CONFLICT (learner_id, day) DO UPDATE
+	         SET mark = EXCLUDED.mark,
+	             marked_by = EXCLUDED.marked_by,
+	             synced_at = now(),
+	             client_id = NULL
+
+  ✓ a school B session cannot write attendance for a school A learner
+    (cross-tenant write response: status=500 error=none marked=n/a)
+2026-11-30 19:02:35.949 EAT [18236] ERROR:  no partition of relation "attendance" found for row
+2026-11-30 19:02:35.949 EAT [18236] STATEMENT:  INSERT INTO attendance (learner_id, day, mark, marked_by)
+	         VALUES ($1, CURRENT_DATE, $2, $3)
+	         ON CONFLICT (learner_id, day) DO UPDATE
+	         SET mark = EXCLUDED.mark,
+	             marked_by = EXCLUDED.marked_by,
+	             synced_at = now(),
+	             client_id = NULL
+
+  ✓ a teacher cannot mark attendance for a learner outside their assigned class
+    (cross-class write response: status=500 marked=n/a)
+2026-11-30 19:02:35.958 EAT [18236] ERROR:  no partition of relation "attendance" found for row
+2026-11-30 19:02:35.958 EAT [18236] STATEMENT:  INSERT INTO attendance (learner_id, day, mark, marked_by)
+	         VALUES ($1, CURRENT_DATE, $2, $3)
+	         ON CONFLICT (learner_id, day) DO UPDATE
+	         SET mark = EXCLUDED.mark,
+	             marked_by = EXCLUDED.marked_by,
+	             synced_at = now(),
+	             client_id = NULL
+
+  ✗ FAIL: the assigned teacher's attendance write still succeeds
+  ✓ an admin session can use an admin-only route
+  ✓ a downgraded session loses an admin-only route on its next request
+  ✓ the downgraded session continues with the current database role
+  ✓ a deactivated staff session is rejected on its next request
+  ✓ a guardian session reads its own profile in its school
+  ✓ a guardian session cannot read a profile in another school
+  ✓ a guardian session cannot use a staff route
+  · removed disposable cluster C:\Users\lewis\AppData\Local\Temp\mandela-p1tb-test-9e7f0ca886f4
+
+1 assertion(s) failed.
+C:\Users\lewis\mandela-phase2-import\backend\apps\api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @mandela/api@0.1.0 test:tenant-boundary: `tsx src/scripts/test-tenant-boundary.ts`
+Exit status 1
