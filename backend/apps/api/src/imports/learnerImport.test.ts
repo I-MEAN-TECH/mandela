@@ -10,7 +10,7 @@ import {
   normalizeKePhone,
   parseCsv,
   partitionForCommit,
-} from "./learnerImport";
+} from "./learnerImport.js";
 
 declare const process: { exit(code: number): never };
 
