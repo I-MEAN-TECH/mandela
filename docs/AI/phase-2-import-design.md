@@ -148,8 +148,14 @@ Both are dependency-free so they can be tested without a database or a tenant. *
 6. Whether UPN/UPI is required for the first pilot.
 7. Who may delete or correct an imported learner after commit.
 
-## 12. Verification (this branch, 30 Nov 2026)
+## 12. Verification and branch state (30 Nov 2026)
 
-- `node node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/cli.mjs backend/apps/api/src/imports/learnerImport.test.ts` → **62 passed, 0 failed** (synthetic fixtures only).
-- `tsc --noEmit --strict` scoped to the two new files → exit 0.
-- Not run: full `pnpm --filter @mandela/api typecheck` (this worktree has no installed dependencies; the scoped check covers the new code only), any database test, any browser test.
+Branch `codex/mandela-phase2-import` on `https://github.com/I-MEAN-TECH/mandela`, after a fresh clone of the assigned branch (`BRANCH-HANDOFF.md` retired the old local worktree checkouts).
+
+- Head at verification: `c923647` — merge of `main` `c459216` into the branch.
+- This draft landed as `d55a1ed` (identical content to the earlier local `2e2cd64`; the hash changed when the branch was re-committed), followed by `19cb99e fix(phase2): use NodeNext test import extension`.
+- Commands run from the clone. The clone has no installed dependencies, so both tools are borrowed from the main workspace checkout:
+  - `node "C:/Users/lewis/Desktop/mandela/node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/cli.mjs" backend/apps/api/src/imports/learnerImport.test.ts` → **62 passed, 0 failed** (synthetic fixtures only).
+  - `tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck` scoped to the two files → exit 0. The `nodenext` resolution is required by `19cb99e`.
+- Not run: full `pnpm --filter @mandela/api typecheck` (no installed dependencies in the clone; the scoped check covers the new code only), any database test, any browser test.
+- Scope confirmed at this head: mapping level only. No endpoint, query, UI, migration or theme change, and nothing serves this module yet.
