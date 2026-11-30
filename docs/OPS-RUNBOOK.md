@@ -1,4 +1,6 @@
-# OPS RUNBOOK - Mandela school management
+# OPS RUNBOOK - Historical Operations Reference
+
+> **Important (25 November 2026):** Commands, environment variables, backup assumptions, and integrations below have not been verified against the current deployment. Validate them in a non-production environment before use. This document is not a passed go-live gate; see [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md) and [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md).
 
 The "a real school can run on this" checklist: deploy, back up, keep secrets
 out of the school database, and know how to restore. ASCII only.

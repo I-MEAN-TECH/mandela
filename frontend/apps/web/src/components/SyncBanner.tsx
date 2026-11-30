@@ -19,6 +19,12 @@ interface QueuedOp {
   created_at: string;
 }
 
+export const OUTBOX_SYNC_EVENT = "mandela:outbox-sync";
+export interface OutboxSyncDetail {
+  applied: string[];
+  rejected: { clientId: string; note?: string }[];
+}
+
 function readQueue(): QueuedOp[] {
   if (typeof window === "undefined") return [];
   try {
@@ -53,20 +59,46 @@ export function SyncBanner() {
     setFlushing(true);
     const remaining: QueuedOp[] = [];
     let rejected = 0;
+    const rejectionNotes: string[] = [];
+    const appliedIds: string[] = [];
+    const rejectedIds: { clientId: string; note?: string }[] = [];
+    let retryableFailure = false;
     for (const item of q) {
       try {
         const r = await flushOutboxAction({ clientId: item.client_id, op: item.op, payload: item.payload });
-        // duplicate == already applied by an earlier flush; treat as applied.
-        if (r.ok && (r.data as { state?: string } | undefined)?.state === "rejected") rejected++;
-        if (!r.ok && (r.error ?? "").includes("session")) remaining.push(item); // auth lost mid-flush: keep
+        if (!r.ok) {
+          remaining.push(item);
+          retryableFailure = true;
+          continue;
+        }
+        const result = r.data as { state?: string; note?: string } | undefined;
+        if (result?.state === "applied" || result?.state === "duplicate") {
+          appliedIds.push(item.client_id);
+        } else if (result?.state === "rejected") {
+          rejected++;
+          rejectedIds.push({ clientId: item.client_id, note: result.note });
+          if (result.note?.trim()) rejectionNotes.push(result.note.trim());
+        } else {
+          remaining.push(item);
+          retryableFailure = true;
+        }
       } catch {
-        remaining.push(item); // network died mid-flush; retry next round
+        remaining.push(item);
+        retryableFailure = true;
       }
     }
     writeQueue(remaining);
     setPending(remaining.length);
     setFlushing(false);
-    setNote(rejected > 0 ? `${rejected} op${rejected === 1 ? "" : "s"} refused — see the sync rules (money never queues).` : null);
+    const uniqueRejectionNotes = [...new Set(rejectionNotes)];
+    setNote(rejected > 0
+      ? `${rejected} op${rejected === 1 ? "" : "s"} refused: ${uniqueRejectionNotes.join("; ") || "review the change and try again."}`
+      : retryableFailure ? "Some changes could not sync. Try again." : null);
+    if (appliedIds.length || rejectedIds.length) {
+      window.dispatchEvent(new CustomEvent<OutboxSyncDetail>(OUTBOX_SYNC_EVENT, {
+        detail: { applied: appliedIds, rejected: rejectedIds },
+      }));
+    }
   }, []);
 
   useEffect(() => {

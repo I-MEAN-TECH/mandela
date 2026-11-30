@@ -8,6 +8,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { getMutationError } from "./apiErrors";
 
 const API_URL = process.env.MANDELA_API_URL ?? "http://localhost:4000";
 const COOKIE = "mandela_session";
@@ -363,38 +364,6 @@ export async function changeJoinerRoleAction(input: { staffId?: string; role: st
 // Mutations (server actions) — login/logout + all write paths
 // ---------------------------------------------------------------------------
 
-export async function loginStaff(email: string): Promise<{ ok: boolean; error?: string }> {
-  const r = await fetch(`${API_URL}/web/login/staff`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email }),
-    cache: "no-store",
-  });
-  const body = (await r.json()) as { ok: boolean; error?: string; token?: string };
-  if (body.ok && body.token) {
-    const jar = await cookies();
-    jar.set(COOKIE, body.token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 30 * 24 * 3600 });
-    return { ok: true };
-  }
-  return { ok: false, error: body.error ?? "Sign-in failed." };
-}
-
-export async function loginGuardian(phone: string): Promise<{ ok: boolean; error?: string }> {
-  const r = await fetch(`${API_URL}/web/login/guardian`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ phone }),
-    cache: "no-store",
-  });
-  const body = (await r.json()) as { ok: boolean; error?: string; token?: string };
-  if (body.ok && body.token) {
-    const jar = await cookies();
-    jar.set(COOKIE, body.token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 30 * 24 * 3600 });
-    return { ok: true };
-  }
-  return { ok: false, error: body.error ?? "Sign-in failed." };
-}
-
 export async function logout(): Promise<void> {
   (await cookies()).delete(COOKIE);
   redirect("/login");
@@ -402,8 +371,10 @@ export async function logout(): Promise<void> {
 
 async function mutate(path: string, payload: unknown): Promise<{ ok: boolean; error?: string; data?: unknown }> {
   const r = await apiFetch(path, { method: "POST", body: JSON.stringify(payload) });
-  if (!r.ok) return { ok: false, error: `Request failed (${r.status})` };
-  const body = (await r.json()) as Record<string, unknown>;
+  const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) {
+    return { ok: false, error: getMutationError(r.status, body) };
+  }
   if (body.error) return { ok: false, error: String(body.error) };
   if (body.ok === false) return { ok: false, error: String(body.error ?? "Request failed") };
   return { ok: true, data: body };

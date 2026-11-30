@@ -44,8 +44,9 @@ export function StartClient({
     start(async () => {
       const r = await confirmRoleAndLandAction();
       if (r.ok) {
-        router.replace(r.landing || landing);
-        router.refresh();
+        // This action changes the server-side first-sign-in gate. A full
+        // navigation ensures the next request reads the acknowledged state.
+        window.location.assign(r.landing || landing);
       } else {
         setMsg(r.error ?? "Could not confirm — try again.");
       }
@@ -121,7 +122,7 @@ function UndoRole({ onDone }: { onDone: () => void }) {
   if (!open) {
     return (
       <button
-        className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary"
+        className="inline-flex min-h-12 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary"
         onClick={() => setOpen(true)}
       >
         Wrong role? Undo
@@ -135,7 +136,7 @@ function UndoRole({ onDone }: { onDone: () => void }) {
         id="joiner-role"
         value={role}
         onChange={(e) => setRole(e.target.value)}
-        className="h-11 rounded-sm border border-border bg-surface px-3 text-[13px] text-ink-950"
+        className="min-h-12 rounded-sm border border-border bg-surface px-3 text-[13px] text-ink-950"
       >
         {JOIN_ROLE_OPTIONS.map((r) => (
           <option key={r} value={r}>{r.replace(/_/g, " ")}</option>
@@ -178,7 +179,7 @@ function GuardianLinkCard({ onDone }: { onDone: (learner: string) => void }) {
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="ML-XXXXXXXX"
           autoComplete="off"
-          className="h-11 w-48 rounded-sm border border-border bg-surface px-3 font-mono text-[13px] uppercase tracking-wider text-ink-950 placeholder:text-muted"
+          className="min-h-12 w-48 rounded-sm border border-border bg-surface px-3 font-mono text-[13px] uppercase tracking-wider text-ink-950 placeholder:text-muted"
         />
         <Button onClick={redeem} disabled={pending || code.trim().length < 4}>
           {pending ? "Checking…" : "Link my child"}

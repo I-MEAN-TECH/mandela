@@ -303,7 +303,7 @@ function nairobiDateOnly(): string {
 // 3) SEND — queued messages move through the real channel
 // ---------------------------------------------------------------------------
 
-async function sendQueued(dbName: string): Promise<void> {
+export async function sendQueued(dbName: string): Promise<void> {
   const db = getSchoolPool(dbName);
   const queued = await db.query<{
     id: number;
@@ -352,31 +352,39 @@ async function sendQueued(dbName: string): Promise<void> {
         delivery = await sendMessage({ to: phone, body: m.body ?? "", dbName });
       }
     }
+    let outcome: "sent" | "failed";
+    let update: { rowCount: number | null };
     if (delivery.ok) {
-      await db.query(
+      update = await db.query(
         `UPDATE message SET state = 'sent', sent_at = now(),
            body_hash = md5(coalesce($2, 'receipt')),
            provider_id = $3, provider_note = $4
          WHERE id = $1 AND state = 'queued'`,
         [m.id, m.body, delivery.providerId ?? null, `${m.channel}/${providerName()}${delivery.note ? `: ${delivery.note}` : ""}`],
       );
-      sent++;
+      outcome = "sent";
     } else {
-      await db.query(
+      update = await db.query(
         `UPDATE message SET state = 'failed', error = $2, provider_note = $3 WHERE id = $1 AND state = 'queued'`,
         [m.id, delivery.note ?? "provider send failed", `${m.channel}: error`],
       );
-      failed++;
+      outcome = "failed";
+    }
+    // A competing worker may have already claimed this row. Only audit and
+    // count the outcome if this worker performed the queued → terminal change.
+    if (update.rowCount === 1) {
+      await db.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+         VALUES (NULL, 'system', 'talk.send', 'message', $1::text,
+                 jsonb_build_object('state', 'queued'),
+                 jsonb_build_object('state', $2::text, 'channel', $3::text, 'provider', $4::text))`,
+        [m.id, outcome, m.channel, providerName()],
+      );
+      if (outcome === "sent") sent++;
+      else failed++;
     }
   }
   if (sent > 0 || failed > 0) {
-    await db.query(
-      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
-       SELECT NULL, 'system', 'talk.send', 'message', NULL,
-              jsonb_build_object('sent', $1, 'failed', $2, 'provider', $3)
-       WHERE $1 > 0 OR $2 > 0`,
-      [sent, failed, providerName()],
-    );
     console.log(`[talk:${dbName}] sent ${sent}, failed ${failed}`);
   }
 }

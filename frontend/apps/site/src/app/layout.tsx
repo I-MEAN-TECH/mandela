@@ -17,17 +17,17 @@ const mono = Geist_Mono({ subsets: ["latin"], variable: "--mandela-mono", displa
 export const metadata: Metadata = {
   metadataBase: new URL("https://mandela.school"),
   title: {
-    default: "Mandela — Run the school. See everything.",
+    default: "Mandela — school records for a supported pilot",
     template: "%s · Mandela",
   },
   description:
-    "The school platform built for Kenyan schools: fees, attendance, messages and operations in one calm place. Set up in a morning, learned in a day.",
+    "Mandela is preparing a small, founder-assisted school pilot focused on learner records, teacher attendance, and fee records.",
   openGraph: {
     type: "website",
     siteName: "Mandela",
-    title: "Mandela — Run the school. See everything.",
+    title: "Mandela — school records for a supported pilot",
     description:
-      "Fees, attendance, messages and operations in one calm place. Set up in a morning, learned in a day.",
+      "A small, founder-assisted school pilot focused on learner records, teacher attendance, and fee records.",
   },
   twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true },
@@ -43,9 +43,8 @@ const ORG_JSON_LD = {
   name: "Mandela",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
-  offers: { "@type": "Offer", price: "0", priceCurrency: "KES", description: "Per-learner monthly pricing" },
   description:
-    "School management for Kenyan schools: fees, attendance, parent messaging on WhatsApp, and operations — one platform, learned in a day.",
+    "Mandela is preparing a founder-assisted school pilot focused on learner records, teacher attendance, and fee records.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

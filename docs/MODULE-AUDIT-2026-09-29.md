@@ -1,5 +1,7 @@
 # Module Audit — 2026-09-29
 
+> **Historical audit:** Source/route-contract evidence only, dated 29 September 2026. It is not a current runtime, release, security, or customer acceptance audit. Re-run relevant checks against the current commit before using the findings.
+
 ## Scope and confidence
 
 This is a source and route-contract audit of every visible sidebar module and

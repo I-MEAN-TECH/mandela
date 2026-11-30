@@ -1,6 +1,8 @@
-# Mandela Admin — The Complete Blueprint
+# Mandela Admin — Historical Module Blueprint
 
-> **The owner's command center.** Every sector of the school — people, money,
+> **Authority/status warning (25 November 2026):** This is a broad design inventory, not the current product scope, build order, or proof of shipped capabilities. Its market claims and status markers are historical/aspirational and have not been independently re-verified for this reset. Follow [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md), [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md), and [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md). Do not resume its “47 modules” or phase checklist without a new, evidence-backed queue decision.
+
+> **Historical design concept:** the owner's command center. Every sector of the school — people, money,
 > academics, operations, communication, compliance — visible on one pulse and
 > manageable through dedicated sub-module screens. This document is the master
 > map: what the Admin dashboard **entails**, every module it will carry, and
@@ -11,8 +13,7 @@
 > escape clause), taken because sub-modules are now independent screens and
 > the owner asked for whole-sector coverage, not a checklist trimmed to fit.
 >
-> Status: ✅ built end-to-end · 🟡 partial (data or UI exists, not both) ·
-> ⚪ next — specified here, build queue · 🔮 future — parked with a home.
+> Historical status vocabulary only: ✅/🟡/⚪/🔮 values are not current release evidence or an active queue.
 >
 > Product laws every module inherits (from `docs/MODULES.md` and
 > `docs/FORM-NAV-STANDARDS.md`): **no hardcoding** (everything from the school

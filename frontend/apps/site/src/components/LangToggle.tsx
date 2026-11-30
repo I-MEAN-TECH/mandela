@@ -30,7 +30,7 @@ export function LangToggle({ compact = false }: { compact?: boolean }) {
           type="button"
           aria-pressed={lang === l.code}
           onClick={() => pick(l.code)}
-          className={`min-h-[32px] rounded-pill px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] transition-colors ${
+          className={`${compact ? "min-h-8 px-3" : "min-h-12 px-4"} rounded-pill font-mono text-[11px] font-semibold uppercase tracking-[0.1em] transition-colors ${
             lang === l.code ? "bg-paper-100 text-ink-950" : "text-muted hover:text-ink-700"
           }`}
         >

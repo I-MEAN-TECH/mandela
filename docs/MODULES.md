@@ -1,14 +1,16 @@
-# Mandela — Module Specification & Build Status
+# Mandela — Module Reference (Historical Status)
 
-> The single source of truth for what every module **is**, **entails**,
-> **does today**, and **still needs**. Status markers:
+> **Status warning (25 November 2026):** This file is a module inventory and design reference. Its checkmarks and “works today” claims are historical and conflict with other project records; they have not been re-certified against the current commit. For active scope use [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md) and [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md). For readiness claims use [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md). Do not treat this file as a build queue or release sign-off.
+
+> A reference for what modules **are intended to do** and what prior audits
+> recorded. Status markers in this historical snapshot:
 > ✅ working end-to-end · 🟡 partial (works, missing depth) · ⚪ specified, not started · 🔮 future.
 >
 > Two hard product rules every module must obey:
 > 1. **No hardcoding** — every label, tab, module card, fee, roster and number comes from the school database (`school_settings` + school tables).
 > 2. **Ink & paper only** — color carries meaning (green=paid/present, amber=attention, red=overdue/absent), never decoration. Zero gradients.
 
-> **Module map note:** the Admin dashboard's complete sector coverage — all 35 modules with statuses, cards/forms/charts specs and the phased build order — now lives in `docs/ADMIN-BLUEPRINT.md`. That document supersedes the module map in `ADMIN-DASHBOARD.md` §2.7 (5-tab rule amended to 7 nav groups).
+> **Authority note:** `docs/ADMIN-BLUEPRINT.md` is also a historical technical blueprint. Neither document supersedes the active product target or delivery queue.
 
 **Demo DB reality check (2026-09):** 3 staff (bursar, teacher, principal — no admin row yet), 6 learners, 1 class, 5 guardians, 1 term. Every dashboard reads real data; the small dataset is why screens look minimal, not missing code.
 

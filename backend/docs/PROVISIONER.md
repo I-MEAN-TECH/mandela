@@ -1,4 +1,6 @@
-# MANDELA — Provisioner Service Specification v1.0
+# MANDELA — Historical Provisioner Service Specification v1.0
+
+> **Implementation warning (25 November 2026):** This is an intended pipeline specification, not proof that each step exists. The current service has documented no-op infrastructure steps. Compare with `backend/apps/api/src/provisioner/provisioner.service.ts` and the current deployment before relying on it. Provisioning work is governed by [`../../docs/DELIVERY-PHASES.md`](../../docs/DELIVERY-PHASES.md).
 
 **Purpose:** turn "one school onboarding" into a single, idempotent, resumable
 pipeline that creates a school database, TLS subdomain, credential vault,

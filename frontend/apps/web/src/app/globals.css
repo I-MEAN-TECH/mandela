@@ -192,16 +192,16 @@ body {
   .rise { animation: none; }
 }
 
-/* Route transitions — cinematic fade-through, once per navigation */
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+/* Route transition — opacity only; transforms on this wrapper capture fixed app controls. */
+@keyframes route-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.animate-fade-up {
-  animation: fade-up .35s var(--ease-mandela) both;
+.animate-route-fade {
+  animation: route-fade .22s var(--ease-mandela) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up { animation: none; }
+  .animate-route-fade { animation: none; }
 }
 
 /* Bottom sheet — the mobile "More" modules tray */

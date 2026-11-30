@@ -30,7 +30,7 @@ export interface WizardStep {
 export interface WizardProps {
   steps: WizardStep[];
   /** Called on the final Continue — return the success artifact. */
-  onConfirm: () => Promise<string | null>;
+  onConfirm: () => Promise<string | null | { error: string }>;
   /** Headline of the done state. `receipt` shows in the big mono box. */
   doneTitle: string;
   doneHint?: string;
@@ -128,7 +128,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
               setIndex(index - 1);
               focusHeading();
             }}
-            className="h-11 rounded-pill border border-border px-5 text-sm font-semibold hover:bg-paper-100"
+              className="h-12 rounded-pill border border-border px-5 text-sm font-semibold hover:bg-paper-100"
           >
             ‹ Back
           </button>
@@ -146,7 +146,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
               setIndex(index + 1);
               focusHeading();
             }}
-            className="h-11 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90"
+            className="h-12 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90"
           >
             Continue
           </button>
@@ -157,11 +157,17 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
             onClick={() => {
               setBusy(true);
               setError(null);
-              onConfirm()
-                .then((r) => (r === null ? setError("Could not save — check the details and try again") : setReceipt(r)))
+              Promise.resolve()
+                .then(onConfirm)
+                .then((result) => {
+                  if (result === null) setError("Could not save — check the details and try again");
+                  else if (typeof result === "string") setReceipt(result);
+                  else setError(result.error);
+                })
+                .catch(() => setError("Could not confirm the save. Check the record before trying again."))
                 .finally(() => setBusy(false));
             }}
-            className="h-11 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90 disabled:opacity-60"
+            className="h-12 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90 disabled:opacity-60"
           >
             {busy ? "Saving…" : "Yes — save it"}
           </button>

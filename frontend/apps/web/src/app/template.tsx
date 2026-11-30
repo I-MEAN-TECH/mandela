@@ -1,8 +1,8 @@
 /**
- * Route template — every navigation re-mounts this wrapper, so the fade-up
- * plays once per route change (the "cinematic fade-through" motion cue).
+ * Route template — every navigation re-mounts this wrapper, so the fade
+ * plays once per route change without transforming fixed app controls.
  * Reduced-motion users get content immediately.
  */
 export default function Template({ children }: { children: React.ReactNode }) {
-  return <div className="animate-fade-up motion-reduce:animate-none">{children}</div>;
+  return <div className="animate-route-fade motion-reduce:animate-none">{children}</div>;
 }

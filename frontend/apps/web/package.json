@@ -8,6 +8,8 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test:navigation": "tsx src/app/app/navModules.test.ts",
+    "test:api-errors": "tsx src/lib/apiErrors.test.ts",
+    "test:auth-boundary": "tsx src/lib/authBoundary.test.ts",
     "test:role-pulses": "tsx src/app/app/RolePulses.test.ts",
     "test:payments": "tsx src/app/app/money/PayForm.test.ts",
     "test:view-mode": "tsx ../../packages/ui/src/components/ViewMode.test.ts",

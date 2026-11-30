@@ -9,10 +9,10 @@ export function SiteFooter() {
         <div>
           <p className="display text-[17px] text-ink-950">Mandela</p>
           <p className="mt-2 max-w-[34ch] text-[13px] leading-relaxed text-muted">
-            The school platform for Kenyan schools. Fees, attendance, messages and operations — one calm place.
+            Mandela is preparing a small, founder-assisted school pilot focused on learner, attendance, and fee records.
           </p>
           <p className="mt-4 font-mono text-[11.5px] uppercase tracking-[0.14em] text-muted">
-            Nairobi, Kenya
+            Pilot enrollment is not open yet
           </p>
         </div>
 
@@ -20,7 +20,7 @@ export function SiteFooter() {
           title="Product"
           links={[
             { href: "/product", label: "What's inside" },
-            { href: "/pricing", label: "Pricing" },
+            { href: "/pricing", label: "Pilot programme" },
             { href: "/for-schools", label: "For schools" },
             { href: "/for-teachers", label: "For teachers" },
             { href: "/for-parents", label: "For parents" },
@@ -32,22 +32,20 @@ export function SiteFooter() {
             { href: "/about", label: "About us" },
             { href: "/stories", label: "Stories" },
             { href: "/contact", label: "Contact" },
-            { href: "/start", label: "Get started" },
+            { href: "/start", label: "Pilot information" },
           ]}
         />
         <FooterCol
           title="Trust"
           links={[
-            { href: "/legal#privacy", label: "Privacy" },
-            { href: "/legal#terms", label: "Terms" },
-            { href: "/legal#child-data", label: "Learner data" },
+            { href: "/legal", label: "Pilot data preparation" },
             { href: appLinks.login, label: "Sign in" },
           ]}
         />
       </div>
       <div className="border-t border-paper-300">
         <p className="mx-auto max-w-6xl px-s5 py-4 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-          © {new Date().getFullYear()} Mandela · Learned in a day
+          © {new Date().getFullYear()} Mandela · School records people can check together
         </p>
       </div>
     </footer>

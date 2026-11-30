@@ -77,6 +77,8 @@ export const SCHOOL_MIGRATIONS: MigrationFile[] = [
   { name: "054_report_card_delete.sql", fullPath: SQL_PATHS.schoolReportCardDelete },
   { name: "055_timetable_kinds_cbc_subjects.sql", fullPath: SQL_PATHS.schoolTimetableKindsCbc },
   { name: "056_asset_archive.sql", fullPath: SQL_PATHS.schoolAssetArchive },
+  { name: "057_guardian_read_scope.sql", fullPath: SQL_PATHS.schoolGuardianReadScope },
+  { name: "058_offline_outbox_scope.sql", fullPath: SQL_PATHS.schoolOfflineOutboxScope },
 ].map(load);
 
 export const CONTROL_MIGRATIONS: MigrationFile[] = [

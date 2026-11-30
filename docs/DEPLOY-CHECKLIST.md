@@ -1,4 +1,6 @@
-# DEPLOY CHECKLIST - Mandela school platform
+# DEPLOY CHECKLIST - Historical Deployment Reference
+
+> **Important (25 November 2026):** Every item below must be re-checked against the current code, provider configuration, hosting, and pilot contract. This checklist is not evidence that production is deployed or ready. The January pilot is conditional on [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md); track fresh evidence in [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md).
 
 The ordered pre-flight for standing up a real school. Deep details live in
 OPS-RUNBOOK.md - this is the launch sequence, in order, with the gates that

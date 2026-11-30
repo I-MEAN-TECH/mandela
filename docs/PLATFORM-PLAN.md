@@ -1,4 +1,6 @@
-# MANDELA — Platform Plan: Auth, Onboarding, Role Dashboards, Mobile & Architecture
+# MANDELA — Historical Platform Design Plan
+
+> **Authority/status warning (25 November 2026):** This document contains design decisions, proposed capabilities, research notes, and historical build status from September 2026. It is not an active roadmap or certification; some statements conflict with `MODULES.md` and current implementation evidence. Use [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md), [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md), and [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md). Re-validate every dependency, market statement, and capability before acting on it.
 
 > **The single working document for the next build phase.** It covers: the brand
 > website (multi-page), the auth flow with join codes, the role-picker onboarding, every role
@@ -12,7 +14,7 @@
 > New screens assemble existing components; the few new components listed in §8
 > are styled with the same tokens.
 >
-> Status: 📐 plan · built per phase in the build order (§11).
+> Status: historical plan from September 2026; do not use its phase order as the active queue.
 > Research sources are cited inline (§3) so decisions are traceable.
 
 ---

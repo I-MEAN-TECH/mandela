@@ -1,14 +1,16 @@
-# Mandela — School Management, Rebuilt Simple
+# Mandela — Product and Architecture Overview (Historical)
 
-**A complete platform for running a Kenyan school — money, people, academics, operations, care and governance — in one calm place.**
+> **Status warning (25 November 2026):** Much of this overview describes the intended end state or records a September 2026 demo, not a current production release. It contains unverified claims about live roles, integrations, PWA/offline behavior, and module completeness. Do not use it as a customer promise, security assessment, or release sign-off. Current intent: [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md); active queue: [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md); current evidence: [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md).
+
+**A school platform under development, being narrowed toward a small, supported pilot.**
 
 | | |
 |---|---|
 | Document | System overview for stakeholders, staff, investors and technical partners |
-| Status | Live system (production-track, multi-tenant) |
+| Status | Historical architecture/product overview; current release status is not certified here |
 | Repository | `github.com/lewisking2016/mandela` |
 | Audience | Anyone who wants to understand what Mandela is, what it does today, and where it is going |
-| Last updated | September 2026 |
+| Last updated | September 2026 (historical; review against current implementation before use) |
 
 ---
 
@@ -555,52 +557,18 @@ Sign in as each in turn and the whole product presents itself — that is the fa
 
 ---
 
-## 12. Where the project stands today
+## 12. Current product target and delivery
 
-Shipped and verified (September 2026):
-
-- **All 12 roles live with real dashboards** — every role's pulse computes from the school database, with rollup caching for the eight school-wide roles.
-- **The full money rail** — fees, optional-levy consent, invoices/statements (print + PDF), payment confirmations, M-Pesa/Daraja callback, bank-statement rails matching, payroll runs with payslips, petty cash, purchases, store, pocket money and laundry custody.
-- **The academic spine** — CBE curriculum packs, timetable, attendance (class + oversight), assessments with AL grading, exams & entries, report cards (generate → approve → print → PDF), homework.
-- **Operations complete** — sections/patrons engine, events, duty rosters, facilities, transport, library, hostel (exeats + nightly rollcall), mess, infirmary (locked), visitor desk, houses/points, consent, vault.
-- **Governance complete** — users & roles, join codes, the permissions matrix driving navigation, the hat/duty registry, approvals engine, audit trail with partitions, retention & compliance, feature flags, integrations config, switching import.
-- **The support-staff wave** — dorm parent, janitor, librarian, patron, HOD, counter and driver each have a live world: their own navigation (grant-driven), their own dashboards filled with their own data, and RLS policies making their access exactly right — verified role by role in the browser.
-- **Infrastructure** — multi-tenant provisioning with 52 checksum-tracked migrations, rollup + outbox workers, WhatsApp (simulate/meta), Daraja validation, PWA/offline, print isolation, and a demo tenant rich enough to demo the entire product in one sitting.
+This document's former status board and roadmap are retired. The current
+customer hypothesis, assisted-pilot model, and scope are in
+[`PRODUCT-TARGET.md`](PRODUCT-TARGET.md). The only active delivery phases are in
+[`DELIVERY-PHASES.md`](DELIVERY-PHASES.md). Current implementation and release
+evidence belong in [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md); historical test
+results below or elsewhere in this document are not current certification.
 
 ---
 
-## 13. Roadmap — from here to the end state
-
-### Now (approved and next)
-**Primary action + tools grid on the seven support dashboards.** Each support role's dashboard gets one unmistakable primary action and a grid of their daily tools, wired to the real endpoints:
-
-- **Dorm parent** — primary: *Take rollcall*; tools: exeat recommend/return, laundry move (out/in), incident note, dorm occupancy.
-- **Driver** — primary: *Run the route / mark done*; tools: stop ticks, not-picked-up escalation, relief-pickup note on breakdown.
-- **Librarian** — primary: *Issue / Return*; tools: overdue chase list, catalogue add, reservations (FIFO), fine notes.
-- **Counter** — primary: *Log a visitor*; tools: visitor checkout, call register, inquiry capture + stage moves, today's calendar.
-- **Janitor** — primary: *Report a repair*; tools: supply request, my zones checklist, done-log.
-- **Patron** — primary: *Award house points*; tools: hold a session, kit request, section event, register mark.
-- **HOD** — primary: *Assign a department task* (with acknowledgement); tools: marking progress by teacher, coverage gaps, department inventory view.
-
-### Next term (near)
-- **M-Pesa STK push** — the parent pays *from* their dashboard; confirmation is automatic.
-- **WhatsApp templates** — branded fee statements and report cards delivered to guardians directly.
-- **KEMIS-ready exports** — ministry returns generated from live data.
-- **Offline hardening** — attendance and rollcall queues locally when the network drops, drains on return.
-- **BOM pack scheduler** — the quarterly pack compiles and delivers itself.
-
-### The horizon (far)
-- **Multi-school groups** — one proprietor, many schools, a group dashboard.
-- **Timetable intelligence** — clash detection and auto-suggestions from coverage data.
-- **Deeper AI insight** — fee-default risk flags, attendance-pattern alerts, all draft-and-approve.
-- **Guardian app polish** — native-feeling PWA with push notifications.
-- **Government reporting integrations** — as KEMIS/NEMIS-KPSET APIs open.
-
-The principle that governs the roadmap: **every addition must keep the prime question on top and the three-tap law intact.** The system grows by making each role's screen more capable — never by making it bigger.
-
----
-
-## 14. Glossary
+## 13. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -625,4 +593,4 @@ The principle that governs the roadmap: **every addition must keep the prime que
 
 ---
 
-*This document describes the system as built and verified as of September 2026. The codebase (`github.com/lewisking2016/mandela`), its 52 database migrations, and its live demo tenant are the source of truth; this document is their map.*
+*Historical design notes, last reviewed for this document reset on 25 November 2026. Current product intent, delivery scope, and release evidence are in the three linked canonical documents above. Verify implementation against current code and fresh checks.*

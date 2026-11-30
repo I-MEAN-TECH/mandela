@@ -1,6 +1,7 @@
 import { requireBootstrap } from "@/lib/api";
 import { MandelaMark } from "@mandela/ui";
 import { LoginTabs } from "./LoginTabs";
+import { showDemoSignInHints } from "./loginEnvironment";
 
 /** Login — comp 04: ink half carries the school's serif quote; paper half the form. */
 export default async function LoginPage() {
@@ -37,9 +38,8 @@ export default async function LoginPage() {
         </div>
 
         <div className="flex gap-s6 font-mono text-[12.5px] text-ink-400">
-          <span>Per-school database</span>
-          <span>Audit-logged writes</span>
-          <span>Offline-first</span>
+          <span>Mandela for schools</span>
+          <span>School workspace</span>
         </div>
       </div>
 
@@ -69,11 +69,11 @@ export default async function LoginPage() {
 
           <LoginTabs />
 
-          <div className="mt-s6 rounded-sm border border-dashed border-border bg-paper-100 px-4 py-3 font-mono text-[11.5px] leading-relaxed text-muted">
-            DEMO STAFF — bursar@ · teacher@ · principal@ · admin@demo.mandela.school
-            <br />
-            DEMO GUARDIAN — 0733 000 001
-          </div>
+          {showDemoSignInHints(process.env.NODE_ENV) ? (
+            <div className="mt-s6 rounded-sm border border-dashed border-border bg-paper-100 px-4 py-3 font-mono text-[11.5px] leading-relaxed text-muted">
+              Local demo accounts are available only in development.
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

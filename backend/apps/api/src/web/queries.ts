@@ -14,19 +14,26 @@ import { verifyPassword, hashPassword } from "./password.js";
 // Tenancy: host subdomain -> school db (dev fallback: WEB_DEFAULT_TENANT)
 // ---------------------------------------------------------------------------
 
+export function defaultTenantFallbackAllowed(nodeEnv: string): boolean {
+  return nodeEnv !== "production";
+}
+
+export function otpDeliveryUnavailable(nodeEnv: string): boolean {
+  return nodeEnv === "production";
+}
+
 /**
  * Resolve the tenant (school database) for a request host.
- * `opts.fallback` (default TRUE for the product paths — single-tenant dev
- * and the WEB_DEFAULT_TENANT convenience) falls back to the configured
- * default tenant. TLS issuance and any caller that must not guess pass
- * `{ fallback: false }` — an unknown host then returns null, never a school.
+ * `opts.fallback` defaults on outside production for the single-tenant dev
+ * convenience. Production and any caller that must not guess fail closed;
+ * an unknown or absent host then returns null, never a default school.
  */
 export async function resolveTenant(
   host: string | undefined,
   opts: { fallback?: boolean } = {},
 ): Promise<{ dbName: string; slug: string } | null> {
   const control = await getControlPool();
-  const allowFallback = opts.fallback ?? true; // dev/no-host convenience stays the default
+  const allowFallback = opts.fallback ?? defaultTenantFallbackAllowed(config.NODE_ENV);
   if (host) {
     const bare = host.split(":")[0]!.toLowerCase();
     // 1) EXACT host match — enterprise custom domains (portal.stmarys.ac.ke)
@@ -65,6 +72,18 @@ export async function resolveTenant(
 export type Principal =
   | { kind: "staff"; userId: string; role: string }
   | { kind: "guardian"; guardianId: string };
+
+/** Apply the principal state read from the tenant database to a signed claim. */
+export function refreshPrincipal(
+  principal: Principal | null,
+  current: { active: boolean; role?: string | null } | undefined,
+): Principal | null {
+  if (!principal || !current?.active) return null;
+  if (principal.kind === "staff") {
+    return current.role ? { ...principal, role: current.role } : null;
+  }
+  return principal;
+}
 
 type SessionClaims = Principal & { tenant: string; exp: number };
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
@@ -9365,7 +9384,10 @@ export async function requestLoginCode(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }> | null,
   input: { identifier: string; purpose: "staff" | "guardian" },
-): Promise<{ ok: true; sent: boolean; devCode?: string }> {
+): Promise<{ ok: true; sent: boolean; devCode?: string } | { ok: false; sent: false; error: string }> {
+  if (otpDeliveryUnavailable(config.NODE_ENV)) {
+    return { ok: false, sent: false, error: "One-time code delivery is not configured. Contact your school." };
+  }
   const db = getSchoolPool(dbName);
   const identifier = input.identifier.trim().toLowerCase();
   // Throttle: one code per 45s per identifier.
@@ -9382,8 +9404,7 @@ export async function requestLoginCode(
   // Delivery: queued into Talk for guardians with WhatsApp; staff codes are
   // emailed/sms'd by the platform worker when credentials land. In dev we
   // surface the code so the flow is testable end-to-end.
-  const isDev = process.env.NODE_ENV !== "production";
-  return { ok: true, sent: true, ...(isDev ? { devCode: code } : {}) };
+  return { ok: true, sent: true, devCode: code };
 }
 
 export async function verifyLoginCode(
@@ -9659,16 +9680,16 @@ export async function flushOutboxOp(
     if (dup.rowCount) return { state: "duplicate" as const };
     if (OUTBOX_MONEY.has(input.op)) {
       await c.query(
-        `INSERT INTO sync_outbox (client_id, endpoint, payload, state, applied_by, reject_note)
-         VALUES ($1, $2, $3::jsonb, 'rejected', $4, 'money never queues — key it online')`,
+        `INSERT INTO sync_outbox (client_id, owner_id, endpoint, payload, state, applied_by, reject_note)
+         VALUES ($1, $4, $2, $3::jsonb, 'rejected', $4, 'money never queues — key it online')`,
         [input.clientId, input.op, JSON.stringify(input.payload), principal.userId],
       );
       return { state: "rejected" as const, note: "Money is keyed online, never replayed from a queue." };
     }
     if (!OUTBOX_ALLOWED.has(input.op)) {
       await c.query(
-        `INSERT INTO sync_outbox (client_id, endpoint, payload, state, applied_by, reject_note)
-         VALUES ($1, $2, $3::jsonb, 'rejected', $4, 'op not allowlisted for offline')`,
+        `INSERT INTO sync_outbox (client_id, owner_id, endpoint, payload, state, applied_by, reject_note)
+         VALUES ($1, $4, $2, $3::jsonb, 'rejected', $4, 'op not allowlisted for offline')`,
         [input.clientId, input.op, JSON.stringify(input.payload), principal.userId],
       );
       return { state: "rejected" as const, note: "This kind of write is not allowed offline yet." };
@@ -9680,8 +9701,8 @@ export async function flushOutboxOp(
         : [];
       if (marks.length === 0) {
         await c.query(
-          `INSERT INTO sync_outbox (client_id, endpoint, payload, state, applied_by, reject_note)
-           VALUES ($1, $2, $3::jsonb, 'rejected', $4, 'empty marks payload')`,
+          `INSERT INTO sync_outbox (client_id, owner_id, endpoint, payload, state, applied_by, reject_note)
+           VALUES ($1, $4, $2, $3::jsonb, 'rejected', $4, 'empty marks payload')`,
           [input.clientId, input.op, JSON.stringify(input.payload), principal.userId],
         );
         return { state: "rejected" as const, note: "empty marks payload" };
@@ -9696,8 +9717,8 @@ export async function flushOutboxOp(
       }
     }
     await c.query(
-      `INSERT INTO sync_outbox (client_id, endpoint, payload, state, applied_by, applied_at)
-       VALUES ($1, $2, $3::jsonb, 'applied', $4, now())`,
+      `INSERT INTO sync_outbox (client_id, owner_id, endpoint, payload, state, applied_by, applied_at)
+       VALUES ($1, $4, $2, $3::jsonb, 'applied', $4, now())`,
       [input.clientId, input.op, JSON.stringify(input.payload), principal.userId],
     );
     await c.query(

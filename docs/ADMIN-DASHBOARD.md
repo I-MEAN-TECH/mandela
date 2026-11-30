@@ -1,10 +1,10 @@
-# Mandela — Admin Dashboard & School System (Developer Guide)
+# Mandela — Admin Dashboard & School System (Historical Developer Guide)
 
-> **Send this to a developer.** It explains what the system is, who uses it,
-> where the code lives, the laws every change must obey, and the exact recipe
-> for adding the next module — because **there will be more we will add.**
+> **Authority/status warning (25 November 2026):** This file describes earlier dashboard laws and module plans. Its “what’s next” references are retired. Use [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md) for intent, [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md) for sequencing, and [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md) for current evidence. Verify technical and UI claims against current code.
+
+> Historical implementation and dashboard reference. It is not current product scope or a build request. Before making changes, follow `AGENTS.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, and `docs/PRODUCT-STATUS.md`.
 >
-> **Companion docs (read after this one):**
+> **Technical references (verify against current code):**
 > - `docs/ADMIN-BLUEPRINT.md` — the master module map: all 44 modules, statuses,
 >   phases, sale-readiness gap analysis, the two-leaders model, calm-IA nav map
 > - `docs/MODULES.md` — per-module build status across all six role dashboards
@@ -198,9 +198,7 @@ desk.
 
 ## 8. Where the roadmap lives
 
-`docs/ADMIN-BLUEPRINT.md` is the single source of truth for **what's next**:
-44 numbered modules with statuses, seven nav groups, the calm-IA fold,
-phases 1–3, sale-readiness gaps (§6), and the exclusions list with reversal
-triggers. Update it **before** building anything new — the rule is:
-document, then build. New modules must name which of the three buyer numbers
-(fees in · enrolment · compliance) they feed, in writing, first.
+The only active product target and delivery queue are `docs/PRODUCT-TARGET.md`
+and `docs/DELIVERY-PHASES.md`. This guide and `ADMIN-BLUEPRINT.md` are
+technical/historical references; their modules and phase checkboxes do not
+authorize work. Current readiness claims belong in `docs/PRODUCT-STATUS.md`.

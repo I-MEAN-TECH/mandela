@@ -12,6 +12,7 @@ import { SyncBanner } from "@/components/SyncBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { Sparkles, LogOut } from "lucide-react";
 import { SubChips } from "./SubChips";
+import { MobileNav } from "./MobileNav";
 
 /** Per-section view (Cards ⇄ List): re-apply the user's stored choice on
     client navigations — the <main> element survives route changes, so the
@@ -38,8 +39,8 @@ function useViewMode() {
  * AppShell — the reference frame: full-bleed white shell, edge to edge.
  * INSIDE it a sage sidebar (logo card, labeled nav with the active frame,
  * "Get Pro"-style card pinned at the bottom) and the content column with a
- * topbar (page title, search field, bell with dot, user chip). The profile
- * avatar shows at every width — on phones it is the only account control.
+ * topbar (page title, search field, bell with dot, user chip). On phones the
+ * desktop sidebar is replaced by a five-slot bottom bar and an all-sections menu.
  */
 
 function initials(name: string): string {
@@ -94,7 +95,7 @@ export function AppShell({
           away with the page. */}
       <div className="flex min-h-dvh bg-surface">
         {/* SIDEBAR — sage panel, full height, sticky */}
-        <aside className="sticky top-0 flex h-dvh w-[68px] shrink-0 flex-col overflow-y-auto bg-ambient-panel px-3 py-6 md:w-[240px] md:px-4">
+        <aside className="sticky top-0 hidden h-dvh w-[240px] shrink-0 flex-col overflow-y-auto bg-ambient-panel px-4 py-6 md:flex">
           <div className="mb-6 flex items-center justify-center gap-2.5 px-1 md:justify-start md:px-2">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-sm bg-brand-deep text-white">
               {logoPath ? (
@@ -170,7 +171,7 @@ export function AppShell({
             </h1>
             <div className="ml-auto flex min-w-0 items-center justify-end gap-2.5">
               {/* Per-section view mode — the user's Cards ⇄ List choice. */}
-              <ViewToggle scope={viewScopeOf(pathname)} />
+              <span className="hidden sm:block"><ViewToggle scope={viewScopeOf(pathname)} /></span>
               {/* LIVE search + LIVE bell — real DB-backed components */}
               <SearchBox />
               <BellMenu />
@@ -197,10 +198,11 @@ export function AppShell({
               external-state pattern as ThemeVars on <html>. */}
           <main
             suppressHydrationWarning
-            className="mx-auto w-full max-w-7xl flex-1 px-4 pb-6 pt-2 md:px-10 md:pb-9"
+            className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-2 md:px-10 md:pb-9"
           >{children}</main>
         </div>
       </div>
+      <MobileNav tabs={shown} />
     </div>
   );
 }

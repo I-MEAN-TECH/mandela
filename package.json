@@ -10,6 +10,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "check:theme": "node scripts/check-theme-colors.mjs",
+    "test:security-headers": "pnpm --filter @mandela/web exec tsx ../../securityHeaders.test.ts",
     "dev": "turbo run dev",
     "bootstrap:db": "pnpm --filter @mandela/api bootstrap:cluster",
     "provision:school": "pnpm --filter @mandela/api provision:school",

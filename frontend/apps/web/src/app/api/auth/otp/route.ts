@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
   });
   const data = (await r.json().catch(() => ({}))) as {
     ok?: boolean;
+    sent?: boolean;
     error?: string;
     devCode?: string;
   };
@@ -58,8 +59,8 @@ export async function POST(req: NextRequest) {
   // request
   return NextResponse.json({
     ok: Boolean(data.ok),
-    sent: data.ok,
+    sent: Boolean(data.sent),
     devCode: data.devCode,
-    error: data.ok ? undefined : "Could not send a code — check the identifier",
+    error: data.ok ? undefined : data.error ?? "Could not send a code — check the identifier",
   });
 }

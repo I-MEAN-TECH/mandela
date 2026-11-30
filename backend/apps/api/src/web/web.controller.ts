@@ -50,7 +50,10 @@ function parseInput<T>(schema: z.ZodType<T>, body: unknown): T {
   return result.data;
 }
 
-type TenantRequest = Request & { mandelaTenant?: { dbName: string; slug: string } };
+type TenantRequest = Request & {
+  mandelaTenant?: { dbName: string; slug: string };
+  mandelaPrincipal?: Promise<web.Principal | null>;
+};
 
 function tenantFromReq(req: Request): Promise<{ dbName: string; slug: string }> {
   return (async () => {
@@ -65,9 +68,30 @@ function tenantFromReq(req: Request): Promise<{ dbName: string; slug: string }> 
   })();
 }
 
-function principalFromReq(req: Request): web.Principal | null {
-  const tenant = (req as TenantRequest).mandelaTenant;
-  return tenant ? web.verifyToken(parseCookies(req)[SESSION_COOKIE], tenant.slug) : null;
+function principalFromReq(req: Request): Promise<web.Principal | null> {
+  const request = req as TenantRequest;
+  if (request.mandelaPrincipal) return request.mandelaPrincipal;
+  const tenant = request.mandelaTenant;
+  if (!tenant) return Promise.resolve(null);
+  const claim = web.verifyToken(parseCookies(req)[SESSION_COOKIE], tenant.slug);
+  if (!claim) return Promise.resolve(null);
+
+  request.mandelaPrincipal = (async () => {
+    const db = getSchoolPool(tenant.dbName);
+    if (claim.kind === "staff") {
+      const current = await db.query<{ active: boolean; role: string }>(
+        "SELECT active, role::text AS role FROM staff WHERE id = $1",
+        [claim.userId],
+      );
+      return web.refreshPrincipal(claim, current.rows[0]);
+    }
+    const current = await db.query<{ active: boolean }>(
+      "SELECT active FROM guardian WHERE id = $1",
+      [claim.guardianId],
+    );
+    return web.refreshPrincipal(claim, current.rows[0]);
+  })();
+  return request.mandelaPrincipal;
 }
 
 // Tiny cookie parse/serialize (avoids a dependency; better-auth replaces later)
@@ -142,7 +166,7 @@ export class WebController {
   @Get("whoami")
   async whoami(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { authenticated: false as const, tenant: tenant.slug };
     if (principal.kind === "staff") {
       const db = getSchoolPool(tenant.dbName);
@@ -199,7 +223,7 @@ export class WebController {
   @Get("watch/staff")
   async watchStaff(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { hash: await web.pulseHash(tenant.dbName) };
   }
@@ -207,7 +231,7 @@ export class WebController {
   @Get("watch/guardian")
   async watchGuardian(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     return { hash: await web.guardianHash(tenant.dbName, principal.guardianId) };
   }
@@ -217,7 +241,7 @@ export class WebController {
   @Get("home/guardian")
   async guardianHome(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     return web.guardianHome(tenant.dbName, principal.guardianId);
   }
@@ -225,7 +249,7 @@ export class WebController {
   @Get("home/staff")
   async staffHome(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.staffHome(tenant.dbName, principal);
   }
@@ -238,7 +262,7 @@ export class WebController {
   @Get("admin/pulse")
   async adminPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin only" };
     return web.adminPulse(tenant.dbName, principal);
@@ -248,7 +272,7 @@ export class WebController {
   @Get("search")
   async search(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const q = String(req.query.q ?? "");
     return { hits: await web.schoolSearch(tenant.dbName, principal, q) };
@@ -258,7 +282,7 @@ export class WebController {
   @Get("bell")
   async bell(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.bellState(tenant.dbName, principal);
   }
@@ -271,7 +295,7 @@ export class WebController {
   @Get("admin/terms")
   async termsCalendar(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.termsCalendar(tenant.dbName, principal);
   }
@@ -289,7 +313,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin" && principal.role !== "principal") {
       return { ok: false, error: "Only admin or principal can change the calendar" };
@@ -301,7 +325,7 @@ export class WebController {
   @Get("admin/guardians")
   async guardianDirectory(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.guardianDirectory(tenant.dbName, principal);
   }
@@ -321,7 +345,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin" && principal.role !== "principal") {
       return { ok: false, error: "Only admin or principal can edit the guardian register" };
@@ -335,7 +359,7 @@ export class WebController {
   @Get("admin/fees/structures")
   async feeStructures(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listFeeStructures(tenant.dbName, principal);
   }
@@ -354,7 +378,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or bursar can edit fee structures" };
@@ -368,7 +392,7 @@ export class WebController {
   async applyFeeStructure(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ structureId: z.string() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or bursar can apply fee structures" };
@@ -380,7 +404,7 @@ export class WebController {
   @Get("admin/fees/discounts")
   async feeDiscounts(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listDiscounts(tenant.dbName, principal);
   }
@@ -399,7 +423,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or bursar can edit discounts" };
@@ -411,7 +435,7 @@ export class WebController {
   @Get("admin/fees/plans")
   async feePlans(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listPlans(tenant.dbName, principal);
   }
@@ -436,7 +460,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or bursar can create plans" };
@@ -450,7 +474,7 @@ export class WebController {
   @Get("admin/invoices")
   async invoices(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
       return { error: "money roles only" };
@@ -462,7 +486,7 @@ export class WebController {
   @Get("admin/invoices/statement/:learnerId")
   async invoiceStatement(@Req() req: Request, @Param("learnerId") learnerId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
       return { error: "money roles only" };
@@ -487,7 +511,7 @@ export class WebController {
   async printReceipt(@Req() req: Request, @Query("receiptNo") receiptNo?: string) {
     if (!receiptNo) return { error: "receiptNo required" };
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     return web.paymentReceipt(tenant.dbName, principal, receiptNo);
   }
@@ -500,7 +524,7 @@ export class WebController {
   ) {
     if (!cardId && !learnerId) return { error: "cardId or learnerId required" };
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     return web.reportCardPrint(
       tenant.dbName,
@@ -514,7 +538,7 @@ export class WebController {
   @Get("print/statement/:learnerId")
   async printStatement(@Req() req: Request, @Param("learnerId") learnerId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     const termId = await web.currentTermId(tenant.dbName);
     if (!termId) return { error: "no term exists" };
@@ -540,7 +564,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or bursar can bill items" };
@@ -553,7 +577,7 @@ export class WebController {
   @Get("admin/curriculum")
   async curriculumSetup(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listCurriculumPacks(tenant.dbName, principal);
   }
@@ -562,7 +586,7 @@ export class WebController {
   @Get("admin/curriculum/context/:classId")
   async curriculumContextProbe(@Req() req: Request, @Param("classId") classId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { context: await web.curriculumContext(tenant.dbName, Number(classId)) };
   }
@@ -578,7 +602,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can change curriculum packs" };
@@ -593,7 +617,7 @@ export class WebController {
       .object({ classId: z.coerce.number().int().positive(), levelId: z.coerce.number().int().positive() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can move classes between grades" };
@@ -606,7 +630,7 @@ export class WebController {
   @Get("admin/admissions")
   async admissionsBoard(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listInquiries(tenant.dbName, principal);
   }
@@ -632,7 +656,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "counter", "dorm_parent", "janitor", "librarian", "patron", "hod"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or counter can log admissions" };
@@ -647,7 +671,7 @@ export class WebController {
       .object({ id: z.string().uuid(), stage: z.enum(["inquiry", "visit", "assessment", "offered", "enrolled", "lost"]) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "counter", "dorm_parent", "janitor", "librarian", "patron", "hod"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or counter can move the funnel" };
@@ -662,7 +686,7 @@ export class WebController {
       .object({ id: z.string().uuid(), classId: z.coerce.number().int().positive().nullable(), boarding: z.boolean() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "counter"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin, principal or counter can enrol a learner" };
@@ -675,7 +699,7 @@ export class WebController {
   @Get("admin/compliance")
   async compliance(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.complianceRollup(tenant.dbName, principal);
   }
@@ -691,7 +715,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can update the compliance checklist" };
@@ -704,7 +728,7 @@ export class WebController {
   @Get("admin/retention")
   async retention(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getRetentionPolicy(tenant.dbName);
   }
@@ -716,7 +740,7 @@ export class WebController {
       .object({ backups: z.string().trim().min(4).max(300), exportWindowDays: z.coerce.number().int().min(30).max(36500) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can change the retention policy" };
@@ -729,7 +753,7 @@ export class WebController {
   @Get("admin/approvals")
   async approvals(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listApprovals(tenant.dbName, principal);
   }
@@ -746,7 +770,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.raiseApproval(tenant.dbName, principal, input);
   }
@@ -762,7 +786,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can decide requests" };
@@ -773,7 +797,7 @@ export class WebController {
   @Get("admin/tasks")
   async tasks(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listTasks(tenant.dbName, principal);
   }
@@ -792,7 +816,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.createTask(tenant.dbName, principal, input);
   }
@@ -804,7 +828,7 @@ export class WebController {
       .object({ id: z.string().uuid(), state: z.enum(["done", "cancelled"]) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or principal can close tasks" };
@@ -817,7 +841,7 @@ export class WebController {
   @Get("admin/payroll/contracts")
   async payrollContracts(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) return { error: "payroll is admin/bursar" };
     return web.listContracts(tenant.dbName, principal);
@@ -837,7 +861,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar can manage contracts" };
@@ -848,7 +872,7 @@ export class WebController {
   @Get("admin/payroll/runs")
   async payrollRuns(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) return { error: "payroll is admin/bursar" };
     return web.listPayrollRuns(tenant.dbName, principal);
@@ -857,7 +881,7 @@ export class WebController {
   @Get("admin/payroll/runs/:runId")
   async payrollRun(@Req() req: Request, @Param("runId") runId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) return { error: "payroll is admin/bursar" };
     return web.getPayrollRun(tenant.dbName, principal, runId);
@@ -870,7 +894,7 @@ export class WebController {
       .object({ period: z.string().regex(/^\d{4}-\d{2}$/), workingDays: z.coerce.number().int().min(1).max(31).optional() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar can run payroll" };
@@ -885,7 +909,7 @@ export class WebController {
       .object({ runId: z.string().uuid(), reason: z.string().trim().min(4).max(500) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") {
       return { ok: false, error: "Only the admin signs off payroll" };
@@ -900,7 +924,7 @@ export class WebController {
       .object({ runId: z.string().uuid(), how: z.enum(["bank-file", "manual", "mpesa"]) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar disburse" };
@@ -912,7 +936,7 @@ export class WebController {
   @Get("guardian/statement/:learnerId")
   async guardianStatement(@Req() req: Request, @Param("learnerId") learnerId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     const termId = await web.currentTermId(tenant.dbName);
     if (!termId) return { error: "no term exists" };
@@ -944,7 +968,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin" && principal.role !== "principal") {
       return { ok: false, error: "Only admin or principal can import guardians" };
@@ -955,7 +979,7 @@ export class WebController {
   @Get("admin/audit")
   async auditTrail(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin only" };
     const { action, actor, limit } = req.query as { action?: string; actor?: string; limit?: string };
@@ -971,7 +995,7 @@ export class WebController {
   @Get("admin/kemis")
   async kemisReadiness(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin only" };
     return web.kemisReadiness(tenant.dbName, principal);
@@ -982,7 +1006,7 @@ export class WebController {
   @Get("learners")
   async learners(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { learners: await web.listLearners(tenant.dbName, principal) };
   }
@@ -990,7 +1014,7 @@ export class WebController {
   @Get("classes")
   async classes(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { classes: await web.listClasses(tenant.dbName, principal) };
   }
@@ -1000,7 +1024,7 @@ export class WebController {
   @Get("roster/:classId")
   async roster(@Req() req: Request, @Param("classId") classId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { roster: await web.rosterForToday(tenant.dbName, principal, Number(classId)) };
   }
@@ -1014,7 +1038,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const marked = await web.markAttendance(tenant.dbName, principal, input.marks);
     return { ok: true, marked };
@@ -1023,7 +1047,7 @@ export class WebController {
   @Get("homework")
   async homework(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { homework: await web.listHomework(tenant.dbName, principal) };
   }
@@ -1041,7 +1065,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const id = await web.createHomework(tenant.dbName, principal, input);
     return { ok: true, id };
@@ -1052,7 +1076,7 @@ export class WebController {
   @Get("money/collections")
   async collections(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { collections: await web.collectionByClass(tenant.dbName, principal) };
   }
@@ -1060,7 +1084,7 @@ export class WebController {
   @Get("money/payments")
   async payments(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { payments: await web.recentPayments(tenant.dbName, principal) };
   }
@@ -1091,7 +1115,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     const result = await web.recordPayment(tenant.dbName, principal, input);
     return { ok: true, ...result };
@@ -1124,7 +1148,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar can edit payments" };
@@ -1137,7 +1161,7 @@ export class WebController {
   @Get("messages")
   async messages(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { messages: await web.listMessages(tenant.dbName, principal) };
   }
@@ -1145,7 +1169,7 @@ export class WebController {
   @Get("announcements")
   async announcements(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     return { announcements: await web.listAnnouncements(tenant.dbName, principal) };
   }
@@ -1162,7 +1186,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const id = await web.createAnnouncement(tenant.dbName, principal, input);
     return { ok: true, id };
@@ -1173,7 +1197,7 @@ export class WebController {
   @Get("insights")
   async insights(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.insights(tenant.dbName, principal);
   }
@@ -1183,7 +1207,7 @@ export class WebController {
   @Get("staff")
   async staff(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { staff: await web.listStaff(tenant.dbName, principal) };
   }
@@ -1203,7 +1227,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin" && principal.role !== "principal") {
       return { ok: false, error: "Only admin or principal can add staff" };
@@ -1216,7 +1240,7 @@ export class WebController {
   @Get("class/:classId/areas")
   async classAreas(@Req() req: Request, @Param("classId") classId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { areas: await web.classLearningAreas(tenant.dbName, principal, Number(classId)) };
   }
@@ -1224,7 +1248,7 @@ export class WebController {
   @Get("class/:classId/assessments")
   async classAssessments(@Req() req: Request, @Param("classId") classId: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { assessments: await web.listAssessments(tenant.dbName, principal, Number(classId)) };
   }
@@ -1248,7 +1272,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.recordAssessment(tenant.dbName, principal, input);
   }
@@ -1269,7 +1293,7 @@ export class WebController {
       .refine((v) => Object.keys(v).length > 1, { message: "Nothing to update" })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin" && principal.role !== "principal") {
       return { ok: false, error: "Only admin or principal can edit staff" };
@@ -1282,7 +1306,7 @@ export class WebController {
   @Get("money/levies")
   async levies(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { levies: await web.listLevies(tenant.dbName, principal) };
   }
@@ -1290,7 +1314,7 @@ export class WebController {
   @Get("money/pending")
   async pending(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { pending: await web.listPendingPayments(tenant.dbName, principal) };
   }
@@ -1300,7 +1324,7 @@ export class WebController {
   async confirmPayment(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ receiptNo: z.string().min(3).max(40) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const result = await web.confirmPayment(tenant.dbName, principal, input.receiptNo);
     return { ok: true, ...result };
@@ -1311,7 +1335,7 @@ export class WebController {
   @Get("settings")
   async settings(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getSettings(tenant.dbName);
   }
@@ -1337,7 +1361,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     try {
       await web.updateSettings(tenant.dbName, principal, input);
@@ -1352,7 +1376,7 @@ export class WebController {
   @Get("guardian/profile")
   async guardianProfile(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     return web.guardianProfile(tenant.dbName, principal.guardianId);
   }
@@ -1360,7 +1384,7 @@ export class WebController {
   @Get("guardian/messages")
   async guardianMessages(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     return { messages: await web.guardianMessages(tenant.dbName, principal.guardianId) };
   }
@@ -1376,7 +1400,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     try {
       await web.updateGuardianChannel(tenant.dbName, principal.guardianId, input);
@@ -1390,7 +1414,7 @@ export class WebController {
   @Get("admin/rails")
   async railsOverview(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) return { error: "money rails is admin/bursar" };
     return web.listRailsSuggestions(tenant.dbName, principal);
@@ -1411,7 +1435,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar import bank statements" };
@@ -1426,7 +1450,7 @@ export class WebController {
       .object({ id: z.string().uuid(), learnerId: z.string().uuid(), method: z.enum(["bank", "cash", "cheque", "mpesa"]) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only admin or bursar confirm rails entries" };
@@ -1439,7 +1463,7 @@ export class WebController {
   async railsDismiss(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "bursar"].includes(principal.role ?? "")) return { ok: false, error: "admin/bursar only" };
     return web.dismissRailsSuggestion(tenant.dbName, principal, input.id);
@@ -1449,7 +1473,7 @@ export class WebController {
   @Get("admin/attendance-oversight")
   async attendanceOversight(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "leadership view" };
     return web.attendanceOversight(tenant.dbName, principal);
@@ -1458,7 +1482,7 @@ export class WebController {
   @Get("admin/exam-coverage")
   async examCoverage(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     // Teachers run their own classes' card desk (draft + manage); the query
     // scopes them to the classes on their timetable. Approval is separate.
@@ -1471,7 +1495,7 @@ export class WebController {
   async reportCardGenerate(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ learnerId: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "teacher"].includes(principal.role ?? "")) {
       return { ok: false, error: "teachers and leadership generate report cards" };
@@ -1484,7 +1508,7 @@ export class WebController {
   async reportCardApprove(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ cardId: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only principal or admin approve" };
@@ -1498,7 +1522,7 @@ export class WebController {
   async reportCardCancel(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ cardId: z.string().uuid(), reason: z.string().min(4).max(500) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "teacher"].includes(principal.role ?? "")) {
       return { ok: false, error: "Only the card's owner or leadership can cancel it" };
@@ -1510,7 +1534,7 @@ export class WebController {
   @Get("admin/users-roles")
   async usersRoles(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") return { error: "users & roles is admin-only" };
     return web.usersAndRoles(tenant.dbName, principal);
@@ -1523,7 +1547,7 @@ export class WebController {
       .object({ staffId: z.string().uuid(), role: z.enum(["admin", "principal", "teacher", "bursar", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"]) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") return { ok: false, error: "Only the admin changes roles" };
     return web.changeUserRole(tenant.dbName, principal, input);
@@ -1532,7 +1556,7 @@ export class WebController {
   @Get("admin/perm-matrix")
   async permMatrix(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.permMatrix(tenant.dbName, principal);
   }
@@ -1550,7 +1574,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") return { ok: false, error: "Only the admin edits the matrix" };
     return web.setPermCell(tenant.dbName, principal, input);
@@ -1559,7 +1583,7 @@ export class WebController {
   @Get("admin/duties")
   async duties(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listDuties(tenant.dbName, principal);
   }
@@ -1571,7 +1595,7 @@ export class WebController {
       .object({ staffId: z.string().uuid(), dutyKey: z.string().min(1).max(80), label: z.string().min(1).max(120), scopeId: z.string().max(80).optional() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) {
       return { ok: false, error: "Principal or admin appoint duties" };
@@ -1584,7 +1608,7 @@ export class WebController {
   async dutyEnd(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { ok: false, error: "Principal or admin end duties" };
     return web.endDuty(tenant.dbName, principal, input.id);
@@ -1593,7 +1617,7 @@ export class WebController {
   @Get("admin/integrations")
   async integrations(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.integrationsHealth(tenant.dbName, principal);
   }
@@ -1603,7 +1627,7 @@ export class WebController {
   async integrationsToggle(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ key: z.string().min(1).max(40), connected: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") return { ok: false, error: "Only the admin toggles integrations" };
     return web.toggleIntegration(tenant.dbName, principal, input);
@@ -1613,7 +1637,7 @@ export class WebController {
   @Get("admin/sections")
   async sections(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listSections(tenant.dbName, principal);
   }
@@ -1621,7 +1645,7 @@ export class WebController {
   @Get("admin/sections/:id")
   async sectionDetail(@Req() req: Request, @Param("id") id: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getSectionDetail(tenant.dbName, principal, id);
   }
@@ -1629,7 +1653,7 @@ export class WebController {
   @Get("admin/my-section")
   async mySection(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.mySection(tenant.dbName, principal);
   }
@@ -1643,7 +1667,7 @@ export class WebController {
       notes: z.string().max(400).nullable().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.upsertSection(tenant.dbName, principal, input);
   }
@@ -1653,7 +1677,7 @@ export class WebController {
   async sectionToggle(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid(), enabled: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.toggleSection(tenant.dbName, principal, input);
   }
@@ -1663,7 +1687,7 @@ export class WebController {
   async sectionDelete(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.deleteSection(tenant.dbName, principal, input);
   }
@@ -1673,7 +1697,7 @@ export class WebController {
   async sectionMembersAdd(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ sectionId: z.string().uuid(), learnerIds: z.array(z.string().uuid()).min(1).max(200) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addSectionMembers(tenant.dbName, principal, input);
   }
@@ -1683,7 +1707,7 @@ export class WebController {
   async sectionMembersRemove(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ sectionId: z.string().uuid(), learnerId: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.removeSectionMember(tenant.dbName, principal, input);
   }
@@ -1696,7 +1720,7 @@ export class WebController {
       present: z.array(z.string().uuid()), absent: z.array(z.string().uuid()),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.holdSectionSession(tenant.dbName, principal, input);
   }
@@ -1706,7 +1730,7 @@ export class WebController {
   async sectionKitTag(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ sectionId: z.string().uuid(), itemId: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.tagKitItem(tenant.dbName, principal, input);
   }
@@ -1715,7 +1739,7 @@ export class WebController {
   @Get("admin/discipline")
   async discipline(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.disciplineOverview(tenant.dbName, principal);
   }
@@ -1730,7 +1754,7 @@ export class WebController {
       notifyParent: z.boolean(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.recordIncident(tenant.dbName, principal, input);
   }
@@ -1738,7 +1762,7 @@ export class WebController {
   @Get("admin/counselling")
   async counselling(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.counsellingOverview(tenant.dbName, principal);
   }
@@ -1751,7 +1775,7 @@ export class WebController {
       referral: z.string().max(300).nullable().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.openCase(tenant.dbName, principal, input);
   }
@@ -1761,7 +1785,7 @@ export class WebController {
   async counsellingNote(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid(), note: z.string().min(2).max(2000) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.appendCaseNote(tenant.dbName, principal, input);
   }
@@ -1774,7 +1798,7 @@ export class WebController {
       referral: z.string().max(300).nullable().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.closeCase(tenant.dbName, principal, input);
   }
@@ -1783,7 +1807,7 @@ export class WebController {
   @Get("admin/events")
   async events(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listEvents(tenant.dbName, principal);
   }
@@ -1797,7 +1821,7 @@ export class WebController {
       notes: z.string().max(400).nullable().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.createEvent(tenant.dbName, principal, input);
   }
@@ -1806,7 +1830,7 @@ export class WebController {
   @Get("admin/learners/:id/360")
   async learner360(@Req() req: Request, @Param("id") id: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.learner360(tenant.dbName, principal, id);
   }
@@ -1816,7 +1840,7 @@ export class WebController {
   async learnersImportCsv(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ csv: z.string().min(10).max(500_000), filename: z.string().max(255).nullish() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.importLearnersCsv(tenant.dbName, principal, input.csv, input.filename ?? null);
   }
@@ -1825,7 +1849,7 @@ export class WebController {
   @Get("admin/facilities")
   async facilities(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listRepairs(tenant.dbName, principal);
   }
@@ -1841,7 +1865,7 @@ export class WebController {
       replaceValueCents: z.number().int().min(0).optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.reportRepair(tenant.dbName, principal, input);
   }
@@ -1851,7 +1875,7 @@ export class WebController {
   async facilitiesState(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid(), state: z.enum(["open", "in-repair", "done", "out-of-service"]) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.setRepairState(tenant.dbName, principal, input);
   }
@@ -1860,7 +1884,7 @@ export class WebController {
   @Get("admin/hostel")
   async hostel(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.hostelOverview(tenant.dbName, principal);
   }
@@ -1870,7 +1894,7 @@ export class WebController {
   async hostelDorm(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ name: z.string().min(2).max(60), kind: z.enum(["boys", "girls", "mixed"]), capacity: z.number().int().min(0).max(500) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.upsertDorm(tenant.dbName, principal, input);
   }
@@ -1880,7 +1904,7 @@ export class WebController {
   async hostelAllocate(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ dormId: z.string().uuid(), learnerId: z.string().uuid(), bedLabel: z.string().max(20).nullable().optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.allocateDorm(tenant.dbName, principal, input);
   }
@@ -1890,7 +1914,7 @@ export class WebController {
   async hostelExeatRequest(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ learnerId: z.string().uuid(), reason: z.string().min(3).max(300) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.requestExeat(tenant.dbName, principal, input);
   }
@@ -1903,7 +1927,7 @@ export class WebController {
       out: z.boolean().optional(), returned: z.boolean().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.decideExeat(tenant.dbName, principal, input);
   }
@@ -1913,7 +1937,7 @@ export class WebController {
   async hostelRollcall(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ dormId: z.string().uuid(), present: z.array(z.string().uuid()), absent: z.array(z.string().uuid()) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.rollcallDorm(tenant.dbName, principal, input);
   }
@@ -1922,7 +1946,7 @@ export class WebController {
   @Get("admin/infirmary")
   async infirmary(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.infirmaryOverview(tenant.dbName, principal);
   }
@@ -1935,7 +1959,7 @@ export class WebController {
       detail: z.string().min(2).max(300), parentDeclared: z.boolean(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addHealthRecord(tenant.dbName, principal, input);
   }
@@ -1950,7 +1974,7 @@ export class WebController {
       parentNotified: z.boolean(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.logClinicVisit(tenant.dbName, principal, input);
   }
@@ -1959,7 +1983,7 @@ export class WebController {
   @Get("admin/transport")
   async transport(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.transportOverview(tenant.dbName, principal);
   }
@@ -1969,7 +1993,7 @@ export class WebController {
   async transportRoute(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid().optional(), name: z.string().min(2).max(60), feeTermCents: z.number().int().min(0) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.upsertRoute(tenant.dbName, principal, input);
   }
@@ -1979,7 +2003,7 @@ export class WebController {
   async transportBus(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid().optional(), regNo: z.string().min(3).max(20), capacity: z.number().int().min(1).max(100), routeId: z.string().uuid().nullable().optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.upsertBus(tenant.dbName, principal, input);
   }
@@ -1989,7 +2013,7 @@ export class WebController {
   async transportStop(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ routeId: z.string().uuid(), name: z.string().min(2).max(80), pickupAt: z.string().max(10).nullable().optional(), sort: z.number().int().min(0).optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addStopToRoute(tenant.dbName, principal, input);
   }
@@ -1999,7 +2023,7 @@ export class WebController {
   async transportRouteDelete(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.deleteRoute(tenant.dbName, principal, input);
   }
@@ -2009,7 +2033,7 @@ export class WebController {
   async transportBusDelete(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.deleteBus(tenant.dbName, principal, input);
   }
@@ -2019,7 +2043,7 @@ export class WebController {
   async transportTrip(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ busId: z.string().uuid(), routeId: z.string().uuid(), direction: z.enum(["am", "pm"]), done: z.boolean().optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.runTrip(tenant.dbName, principal, input);
   }
@@ -2028,7 +2052,7 @@ export class WebController {
   @Get("admin/library")
   async library(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.libraryOverview(tenant.dbName, principal);
   }
@@ -2038,7 +2062,7 @@ export class WebController {
   async libraryTitle(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ title: z.string().min(2).max(160), author: z.string().max(120).nullable().optional(), isbn: z.string().max(20).nullable().optional(), copies: z.number().int().min(1).max(50) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addLibraryTitle(tenant.dbName, principal, input);
   }
@@ -2048,7 +2072,7 @@ export class WebController {
   async libraryIssue(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ barcode: z.string().min(3).max(40), learnerId: z.string().uuid(), days: z.number().int().min(1).max(60) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.issueCopy(tenant.dbName, principal, input);
   }
@@ -2058,7 +2082,7 @@ export class WebController {
   async libraryReturn(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ barcode: z.string().min(3).max(40) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.returnCopy(tenant.dbName, principal, input);
   }
@@ -2066,7 +2090,7 @@ export class WebController {
   @Get("admin/store")
   async store(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.storeOverview(tenant.dbName, principal);
   }
@@ -2076,7 +2100,7 @@ export class WebController {
   @Get("admin/assets")
   async assets(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.assetArchive(tenant.dbName, principal);
   }
@@ -2104,7 +2128,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertAsset(tenant.dbName, principal, input);
   }
@@ -2113,7 +2137,7 @@ export class WebController {
   async assetLookup(@Req() req: Request, @Query("barcode") barcode: string) {
     if (!barcode) return { found: false };
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { found: false };
     return web.lookupAssetByBarcode(tenant.dbName, principal, barcode);
   }
@@ -2123,7 +2147,7 @@ export class WebController {
   async assetDelete(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.deleteAsset(tenant.dbName, principal, input);
   }
@@ -2133,7 +2157,7 @@ export class WebController {
   async storeAdjust(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ itemId: z.string().uuid(), delta: z.number().int().min(-1000).max(1000), note: z.string().max(200).nullable().optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.adjustStock(tenant.dbName, principal, input);
   }
@@ -2142,7 +2166,7 @@ export class WebController {
   @Get("admin/board")
   async board(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "leaders only" };
     return web.boardOverview(tenant.dbName, principal);
@@ -2153,7 +2177,7 @@ export class WebController {
   async boardMember(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ fullName: z.string().min(2).max(80), office: z.enum(["chair", "treasurer", "secretary", "member", "bom-rep"]), phone: z.string().max(20).nullable().optional(), termEnd: z.string().max(10).nullable().optional() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addBoardMember(tenant.dbName, principal, input);
   }
@@ -2170,7 +2194,7 @@ export class WebController {
       })).max(30),
     }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.recordMeeting(tenant.dbName, principal, input);
   }
@@ -2179,7 +2203,7 @@ export class WebController {
   @Get("admin/flags")
   async flags(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listFeatureFlags(tenant.dbName, principal);
   }  @Post("admin/flags/set")
@@ -2187,7 +2211,7 @@ export class WebController {
   async flagsSet(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ key: z.string().min(2).max(40), enabled: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.setFeatureFlag(tenant.dbName, principal, input);
   }
@@ -2215,7 +2239,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertLearner(tenant.dbName, principal, input);
   }
@@ -2234,7 +2258,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.updateEvent(tenant.dbName, principal, input);
   }
@@ -2244,7 +2268,7 @@ export class WebController {
   async cancelEvent(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.cancelEvent(tenant.dbName, principal, input.id);
   }
@@ -2254,7 +2278,7 @@ export class WebController {
   async routeState(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string(), active: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setRouteActive(tenant.dbName, principal, input);
   }
@@ -2264,7 +2288,7 @@ export class WebController {
   @Get("admin/hr")
   async hr(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.hrOverview(tenant.dbName, principal);
   }
@@ -2282,7 +2306,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.raiseLeave(tenant.dbName, principal, input);
   }
@@ -2294,7 +2318,7 @@ export class WebController {
       .object({ id: z.string().uuid(), approve: z.boolean(), reason: z.string().min(4) })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.decideLeave(tenant.dbName, principal, input);
   }
@@ -2302,7 +2326,7 @@ export class WebController {
   @Get("admin/timetable")
   async timetable(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.timetable(tenant.dbName, principal);
   }
@@ -2326,7 +2350,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertSlot(tenant.dbName, principal, input);
   }
@@ -2336,7 +2360,7 @@ export class WebController {
   async slotClear(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.clearSlot(tenant.dbName, principal, input);
   }
@@ -2346,7 +2370,7 @@ export class WebController {
   @Get("admin/petty")
   async petty(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.pettyOverview(tenant.dbName, principal);
   }
@@ -2364,7 +2388,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.recordPetty(tenant.dbName, principal, input);
   }
@@ -2376,7 +2400,7 @@ export class WebController {
       .object({ id: z.string().uuid(), approve: z.boolean(), reason: z.string().default("") })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.decidePetty(tenant.dbName, principal, input);
   }
@@ -2388,7 +2412,7 @@ export class WebController {
       .object({ costCenter: z.string().min(1), budgetCents: z.coerce.number().int().min(0), note: z.string().optional() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertBudget(tenant.dbName, principal, input);
   }
@@ -2396,7 +2420,7 @@ export class WebController {
   @Get("admin/purchases")
   async purchases(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.purchasesOverview(tenant.dbName, principal);
   }
@@ -2415,7 +2439,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertSupplier(tenant.dbName, principal, input);
   }
@@ -2425,7 +2449,7 @@ export class WebController {
   async supplierState(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid(), active: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.toggleSupplier(tenant.dbName, principal, input);
   }
@@ -2444,7 +2468,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.raisePurchase(tenant.dbName, principal, input);
   }
@@ -2460,7 +2484,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.movePurchase(tenant.dbName, principal, input);
   }
@@ -2472,7 +2496,7 @@ export class WebController {
   async feeConsent(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.coerce.number().int(), isOptional: z.boolean() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setFeeItemConsent(tenant.dbName, principal, input);
   }
@@ -2488,7 +2512,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.answerOptionalLevy(tenant.dbName, principal, input);
   }
@@ -2496,7 +2520,7 @@ export class WebController {
   @Get("admin/fees/extras")
   async feeExtras(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.feeExtras(tenant.dbName, principal);
   }
@@ -2504,7 +2528,7 @@ export class WebController {
   @Get("admin/payroll/dashboard")
   async payrollDash(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.payrollDashboard(tenant.dbName, principal);
   }
@@ -2514,7 +2538,7 @@ export class WebController {
   async payrollExport(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ period: z.string().min(4).max(7) }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.payrollExport(tenant.dbName, principal, input.period);
   }
@@ -2522,7 +2546,7 @@ export class WebController {
   @Get("admin/admissions/analytics")
   async admAnalytics(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.admissionsAnalytics(tenant.dbName, principal);
   }
@@ -2530,7 +2554,7 @@ export class WebController {
   @Get("admin/exam-entries")
   async examEntries(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listExamEntries(tenant.dbName, principal);
   }
@@ -2550,7 +2574,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertExamEntry(tenant.dbName, principal, input);
   }
@@ -2567,7 +2591,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.moveLearnerClass(tenant.dbName, principal, input);
   }
@@ -2575,7 +2599,7 @@ export class WebController {
   @Get("admin/learners/moves")
   async learnerMoves(@Req() req: Request, @Query() q: { learnerId?: string }) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!q.learnerId) return { error: "learnerId required" };
     return web.learnerMoveHistory(tenant.dbName, principal, q.learnerId);
@@ -2593,7 +2617,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.linkGuardianToLearner(tenant.dbName, principal, input);
   }
@@ -2605,7 +2629,7 @@ export class WebController {
       .object({ learnerId: z.string().uuid(), guardianId: z.string().uuid() })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.unlinkGuardianFromLearner(tenant.dbName, principal, input);
   }
@@ -2622,7 +2646,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setGuardianLink(tenant.dbName, principal, input);
   }
@@ -2630,7 +2654,7 @@ export class WebController {
   @Get("admin/campaigns")
   async campaigns(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listCampaigns(tenant.dbName, principal);
   }
@@ -2647,7 +2671,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.createCampaignAction(tenant.dbName, principal, input);
   }
@@ -2657,7 +2681,7 @@ export class WebController {
   async campaignSend(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.sendCampaign(tenant.dbName, principal, input);
   }
@@ -2665,7 +2689,7 @@ export class WebController {
   @Get("admin/mess")
   async mess(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.messWeek(tenant.dbName, principal);
   }
@@ -2682,7 +2706,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setMeal(tenant.dbName, principal, input);
   }
@@ -2699,7 +2723,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.takeHeadCount(tenant.dbName, principal, input);
   }
@@ -2707,7 +2731,7 @@ export class WebController {
   @Get("admin/visitors")
   async visitors(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listVisitors(tenant.dbName, principal);
   }
@@ -2725,7 +2749,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.logVisitor(tenant.dbName, principal, input);
   }
@@ -2735,7 +2759,7 @@ export class WebController {
   async visitorOut(@Req() req: Request, @Body() body: unknown) {
     const input = z.object({ id: z.string().uuid() }).parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.checkoutVisitor(tenant.dbName, principal, input);
   }
@@ -2743,7 +2767,7 @@ export class WebController {
   @Get("admin/sections/mine-full")
   async mySectionsFull(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.mySectionFull(tenant.dbName, principal);
   }
@@ -2754,7 +2778,7 @@ export class WebController {
   @Get("admin/houses")
   async houses(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listHouses(tenant.dbName, principal);
   }
@@ -2764,7 +2788,7 @@ export class WebController {
   async awardHouse(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ houseId: z.string().min(1), points: z.number().int(), reason: z.string().min(1), learnerId: z.string().uuid().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.awardHousePoints(tenant.dbName, principal, input);
   }
@@ -2772,7 +2796,7 @@ export class WebController {
   @Get("admin/cocurricular")
   async cocurricular(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listCoCurricular(tenant.dbName, principal);
   }
@@ -2782,7 +2806,7 @@ export class WebController {
   async cocurricularFee(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ sectionId: z.string().min(1), termId: z.number().int(), name: z.string().min(1), amountCents: z.number().int().min(0) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.chargeActivityFee(tenant.dbName, principal, input);
   }
@@ -2792,7 +2816,7 @@ export class WebController {
   async cocurricularEvent(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ eventId: z.string().min(1), sectionId: z.string().min(1) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.linkSectionEvent(tenant.dbName, principal, input);
   }
@@ -2800,7 +2824,7 @@ export class WebController {
   @Get("admin/houses/competitions")
   async houseCompetitions(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listHouseCompetitions(tenant.dbName, principal);
   }
@@ -2810,7 +2834,7 @@ export class WebController {
   async houseCompetitionCreate(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ houseId: z.string().min(1), title: z.string().min(3), startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), notes: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.createHouseCompetition(tenant.dbName, principal, input);
   }
@@ -2818,7 +2842,7 @@ export class WebController {
   @Get("admin/laundry")
   async laundry(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getLaundryCustody(tenant.dbName, principal);
   }
@@ -2828,7 +2852,7 @@ export class WebController {
   async laundryMove(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ learnerId: z.string().min(1), direction: z.enum(["out", "in"]), items: z.string().optional().nullable(), bagRef: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.recordLaundryMove(tenant.dbName, principal, input);
   }
@@ -2836,7 +2860,7 @@ export class WebController {
   @Get("admin/offline/state")
   async offlineState(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.outboxState(tenant.dbName, principal);
   }
@@ -2846,7 +2870,7 @@ export class WebController {
   async offlineFlush(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ clientId: z.string().uuid(), op: z.string().min(3), payload: z.record(z.unknown()) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { state: "rejected", note: "staff session required" };
     return web.flushOutboxOp(tenant.dbName, principal, input as { clientId: string; op: string; payload: Record<string, unknown> });
   }
@@ -2854,7 +2878,7 @@ export class WebController {
   @Get("admin/ai/anomaly")
   async aiAnomaly(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.detectAnomaly(tenant.dbName, principal);
   }
@@ -2864,7 +2888,7 @@ export class WebController {
   async aiAnomalyRecord(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ learnerId: z.string().min(1), subject: z.string().min(1), body: z.string().min(1), params: z.record(z.unknown()).default({}) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.recordAnomalyDraft(tenant.dbName, principal, input as { learnerId: string; subject: string; body: string; params: Record<string, unknown> });
   }
@@ -2874,7 +2898,7 @@ export class WebController {
   async aiParentMessage(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ subject: z.string().min(1), intent: z.string().min(3), tone: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.draftParentMessage(tenant.dbName, principal, input);
   }
@@ -2882,7 +2906,7 @@ export class WebController {
   @Get("admin/rosters")
   async rosters(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listDutyRosterWithTasks(tenant.dbName, principal);
   }
@@ -2891,7 +2915,7 @@ export class WebController {
   @HttpCode(200)
   async rosterEmit(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.emitRosterTasks(tenant.dbName, principal);
   }
@@ -2901,7 +2925,7 @@ export class WebController {
   async rosterUpsert(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ staffId: z.string().min(1), weekday: z.number().int().min(0).max(6), slot: z.string().min(1), duty: z.string().min(1), place: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertDutyRoster(tenant.dbName, principal, input);
   }
@@ -2911,7 +2935,7 @@ export class WebController {
   async rosterRemove(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ id: z.string().min(1) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.removeDutyRoster(tenant.dbName, principal, input);
   }
@@ -2919,7 +2943,7 @@ export class WebController {
   @Get("admin/documents")
   async documents(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listDocuments(tenant.dbName, principal);
   }
@@ -2927,7 +2951,7 @@ export class WebController {
   @Get("admin/documents/templates")
   async docTemplates(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listDocTemplates(tenant.dbName, principal);
   }
@@ -2937,7 +2961,7 @@ export class WebController {
   async documentIssue(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ templateCode: z.string().min(1), entityType: z.string().min(1), entityId: z.string().uuid().optional().nullable(), title: z.string().optional().nullable(), placeholders: z.record(z.string()) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.issueDocument(tenant.dbName, principal, input);
   }
@@ -2947,7 +2971,7 @@ export class WebController {
   async docTemplateUpsert(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ code: z.string().min(1), name: z.string().min(1), bodyMd: z.string().min(1), docKind: z.string().min(1).optional(), styleJson: z.record(z.unknown()).optional() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertDocTemplate(tenant.dbName, principal, input as { code: string; name: string; bodyMd: string; docKind?: string; styleJson?: Record<string, unknown> });
   }
@@ -2960,7 +2984,7 @@ export class WebController {
   @Get("admin/documents/:id/render")
   async docRender(@Req() req: Request, @Param("id") id: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.renderDocument(tenant.dbName, principal, id);
   }
@@ -2968,7 +2992,7 @@ export class WebController {
   @Get("admin/pocket")
   async pocket(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getPocketWallets(tenant.dbName, principal);
   }
@@ -2978,7 +3002,7 @@ export class WebController {
   async pocketTxn(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ learnerId: z.string().min(1), direction: z.enum(["topup", "spend"]), amountCents: z.number().int().min(1), note: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.recordPocketTxn(tenant.dbName, principal, input);
   }
@@ -2986,7 +3010,7 @@ export class WebController {
   @Get("admin/alumni")
   async alumni(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listAlumni(tenant.dbName, principal);
   }
@@ -2996,7 +3020,7 @@ export class WebController {
   async alumniMark(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ learnerId: z.string().min(1), graduatedOn: z.string().min(4), finalClass: z.string().optional().nullable(), mentorAvailable: z.boolean().optional(), notes: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.markAlumni(tenant.dbName, principal, input);
   }
@@ -3004,7 +3028,7 @@ export class WebController {
   @Get("admin/media-consent")
   async mediaConsent(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getMediaConsent(tenant.dbName, principal);
   }
@@ -3014,7 +3038,7 @@ export class WebController {
   async mediaConsentSet(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ guardianId: z.string().min(1), learnerId: z.string().uuid().optional().nullable(), choice: z.enum(["granted", "declined", "revoked"]) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setMediaConsent(tenant.dbName, principal, input);
   }
@@ -3022,7 +3046,7 @@ export class WebController {
   @Get("admin/switching")
   async switching(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.listSwitchingImports(tenant.dbName, principal);
   }
@@ -3032,7 +3056,7 @@ export class WebController {
   async switchingCreate(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ provider: z.string().min(1), filename: z.string().optional().nullable(), rows: z.array(z.record(z.unknown())) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.createSwitchingImport(tenant.dbName, principal, input);
   }
@@ -3042,7 +3066,7 @@ export class WebController {
   async switchingCommit(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ id: z.string().min(1) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.commitSwitchingImport(tenant.dbName, principal, input);
   }
@@ -3054,7 +3078,7 @@ export class WebController {
   async payslipConfirm(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ payslipId: z.string().min(1), note: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.confirmPayslip(tenant.dbName, principal, input);
   }
@@ -3064,7 +3088,7 @@ export class WebController {
   async payrollReconcile(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ runId: z.string().min(1), note: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.reconcilePayrollRun(tenant.dbName, principal, input);
   }
@@ -3072,7 +3096,7 @@ export class WebController {
   @Get("admin/payroll/vs-collections")
   async payrollVsCollections(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getPayrollVsCollections(tenant.dbName, principal);
   }
@@ -3082,7 +3106,7 @@ export class WebController {
   async leaveProrate(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ period: z.string().min(4) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.applyLeaveProration(tenant.dbName, principal, input);
   }
@@ -3096,7 +3120,7 @@ export class WebController {
     const identifier = input.purpose === "guardian" ? normalizeKenyanPhone(input.identifier) : input.identifier.trim().toLowerCase();
     if (!identifier) return { ok: false as const, error: "Enter a valid Kenyan phone number." };
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     const staffPrincipal = principal && principal.kind === "staff" ? principal : null;
     return web.requestLoginCode(tenant.dbName, staffPrincipal, { ...input, identifier });
   }
@@ -3125,7 +3149,7 @@ export class WebController {
   @Get("me/payslips")
   async myPayslips(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getMyPayslips(tenant.dbName, principal);
   }
@@ -3135,7 +3159,7 @@ export class WebController {
   async myPayslipConfirm(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ payslipId: z.string().min(1) }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.confirmMyPayslip(tenant.dbName, principal, input);
   }
@@ -3145,7 +3169,7 @@ export class WebController {
   async remarkDraft(@Req() req: Request, @Body() body: unknown) {
     const input = parseInput(z.object({ learnerName: z.string().min(1), className: z.string().min(1), termName: z.string().min(1), meanScore: z.number(), attendancePct: z.number(), strongest: z.string(), weakest: z.string() }), body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.draftReportRemark(tenant.dbName, principal, input);
   }
@@ -3153,7 +3177,7 @@ export class WebController {
   @Get("admin/onboarding")
   async onboarding(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.getOnboardingState(tenant.dbName, principal);
   }
@@ -3247,7 +3271,7 @@ export class WebController {
   @HttpCode(200)
   async regenerateJoinCode(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (this.registerBlocked(`regen|${principal.userId}`, 10, 60 * 60_000)) {
       return { ok: false as const, error: "Too many regenerations — wait an hour." };
@@ -3306,7 +3330,7 @@ export class WebController {
       body,
     );
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.setStaffPassword(tenant.dbName, principal, input);
   }
@@ -3363,7 +3387,7 @@ export class WebController {
   @Get("admin/reports/:dataset")
   async reportDataset(@Req() req: Request, @Param("dataset") dataset: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.reportData(tenant.dbName, principal, dataset);
   }
@@ -3377,7 +3401,7 @@ export class WebController {
   @Get("admin/channels")
   async channelStatus(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin/principal only" };
     return channels.toStatus(await channels.getChannelConfig(tenant.dbName));
@@ -3400,7 +3424,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin/principal only" };
     try {
@@ -3422,7 +3446,7 @@ export class WebController {
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal"].includes(principal.role ?? "")) return { error: "admin/principal only" };
     try {
@@ -3462,7 +3486,7 @@ export class WebController {
       return { error: "termId must be a positive integer" };
     }
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     try {
       const result = await records.buildRecord(tenant.dbName, principal, {
@@ -3484,7 +3508,7 @@ export class WebController {
   @Get("admin/integrity")
   async integrity(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
       return { error: "admin/principal/bursar only" };
@@ -3505,7 +3529,7 @@ export class WebController {
   @Get("me/start")
   async meStart(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) return { error: "session required" };
     return web.getStartState(tenant.dbName, principal);
   }
@@ -3515,7 +3539,7 @@ export class WebController {
   @HttpCode(200)
   async meLand(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.confirmRoleAndLand(tenant.dbName, principal);
   }
@@ -3525,7 +3549,7 @@ export class WebController {
   @HttpCode(200)
   async joinerRole(@Req() req: Request, @Body() body: unknown) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const input = parseInput(z.object({ staffId: z.string().uuid().optional(), role: z.string().min(3).max(20) }), body);
     return web.changeJoinerRole(tenant.dbName, principal, input);
@@ -3536,7 +3560,7 @@ export class WebController {
   @HttpCode(200)
   async guardianLinkCode(@Req() req: Request, @Body() body: unknown) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "guardian") return { error: "guardian session required" };
     const input = parseInput(z.object({ code: z.string().min(4).max(24) }), body);
     return web.redeemLinkCode(tenant.dbName, principal, input.code);
@@ -3547,7 +3571,7 @@ export class WebController {
   @HttpCode(200)
   async admitWithLink(@Req() req: Request, @Body() body: unknown) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const input = parseInput(
       z.object({
@@ -3571,7 +3595,7 @@ export class WebController {
   @Get("me/principal-hat")
   async mePrincipalHat(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return { hasHat: await web.getMyPrincipalHat(tenant.dbName, principal) };
   }
@@ -3581,7 +3605,7 @@ export class WebController {
   @HttpCode(200)
   async togglePrincipalHat(@Req() req: Request, @Body() body: unknown) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     const input = parseInput(z.object({ on: z.boolean() }), body);
     return web.setPrincipalHat(tenant.dbName, principal, input);
@@ -3597,7 +3621,7 @@ export class WebController {
   @Get("admin/team")
   async adminTeam(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.teamOverview(tenant.dbName, principal);
   }
@@ -3605,7 +3629,7 @@ export class WebController {
   @Get("pulse/teacher")
   async teacherPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "teacher") return { error: "teacher only" };
     return rolePulse.teacherPulse(tenant.dbName, principal);
@@ -3614,7 +3638,7 @@ export class WebController {
   @Get("pulse/bursar")
   async bursarPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "bursar") return { error: "bursar only" };
     const rollup = await freshRollup(tenant.dbName, "bursar");
@@ -3625,7 +3649,7 @@ export class WebController {
   @Get("pulse/principal")
   async principalPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "principal") return { error: "principal only" };
     const rollup = await freshRollup(tenant.dbName, "principal");
@@ -3636,7 +3660,7 @@ export class WebController {
   @Get("pulse/counter")
   async counterPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "counter") return { error: "counter only" };
     const rollup = await freshRollup(tenant.dbName, "counter");
@@ -3648,7 +3672,7 @@ export class WebController {
   @Get("admin/pulse/actions")
   async pulseActions(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.pulseActions(tenant.dbName, principal);
   }
@@ -3657,7 +3681,7 @@ export class WebController {
   @Get("admin/health")
   async schoolHealth(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "admin") return { error: "admin only" };
     return web.schoolHealth(tenant.dbName, principal);
@@ -3668,7 +3692,7 @@ export class WebController {
   @HttpCode(200)
   async timetableAutolayout(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.autolayoutTimetable(tenant.dbName, principal);
   }
@@ -3676,7 +3700,7 @@ export class WebController {
   @Get("pulse/driver")
   async driverPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "driver") return { error: "driver only" };
     const rollup = await freshRollup(tenant.dbName, "driver");
@@ -3692,7 +3716,7 @@ export class WebController {
   @Get("pulse/dorm_parent")
   async dormParentPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "dorm_parent") return { error: "dorm_parent only" };
     const rollup = await freshRollup(tenant.dbName, "dorm_parent");
@@ -3703,7 +3727,7 @@ export class WebController {
   @Get("pulse/janitor")
   async janitorPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "janitor") return { error: "janitor only" };
     const rollup = await freshRollup(tenant.dbName, "janitor");
@@ -3714,7 +3738,7 @@ export class WebController {
   @Get("pulse/librarian")
   async librarianPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "librarian") return { error: "librarian only" };
     const rollup = await freshRollup(tenant.dbName, "librarian");
@@ -3725,7 +3749,7 @@ export class WebController {
   @Get("pulse/patron")
   async patronPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "patron") return { error: "patron only" };
     const rollup = await freshRollup(tenant.dbName, "patron");
@@ -3736,7 +3760,7 @@ export class WebController {
   @Get("pulse/hod")
   async hodPulse(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (principal.role !== "hod") return { error: "hod only" };
     return rolePulse.hodPulse(tenant.dbName, principal);
@@ -3750,7 +3774,7 @@ export class WebController {
   @Get("print/pdf/report-card/:learnerId")
   async reportCardPdf(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") {
       res.status(401).json({ error: "staff session required" });
       return;
@@ -3763,7 +3787,7 @@ export class WebController {
   @Get("print/pdf/statement/:learnerId")
   async statementPdf(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") {
       res.status(401).json({ error: "staff session required" });
       return;
@@ -3780,7 +3804,7 @@ export class WebController {
   @Get("print/pdf/fee-report")
   async feeReportPdf(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") {
       res.status(401).json({ error: "staff session required" });
       return;
@@ -3796,7 +3820,7 @@ export class WebController {
   @Get("print/pdf/board-pack")
   async boardPackPdf(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") {
       res.status(401).json({ error: "staff session required" });
       return;
@@ -3818,7 +3842,7 @@ export class WebController {
   @Get("admin/export")
   async fullExport(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") {
       res.status(401).json({ error: "staff session required" });
       return;
@@ -3871,7 +3895,7 @@ export class WebController {
   @Get("search")
   async schoolSearch(@Req() req: Request, @Res() res: Response, @Query("q") q: string) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) { res.status(401).json({ error: "session required" }); return; }
     const term = (q ?? "").trim();
     if (term.length < 2) { res.json({ hits: [] }); return; }
@@ -3937,7 +3961,7 @@ export class WebController {
   @Get("bell")
   async bellState(@Req() req: Request, @Res() res: Response) {
     const tenant = await tenantFromReq(req);
-    const principal = principalFromReq(req);
+    const principal = await principalFromReq(req);
     if (!principal) { res.status(401).json({ error: "session required" }); return; }
     const db = getSchoolPool(tenant.dbName);
     const role = principal.kind === "staff" ? (principal.role ?? "") : "";

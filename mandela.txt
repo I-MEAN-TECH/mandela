@@ -10,3 +10,5 @@ Janitor	janitor@demo.mandela.school	Janitor Today (repairs)
 Librarian	librarian@demo.mandela.school	Librarian Today (issues/returns)
 Patron	patron@demo.mandela.school	Patron Today (house standings)
 HOD	hod@demo.mandela.school	HOD Today (teacher base + dept overlay)
+
+Mkurugenzi Merch Platform Rebranding & Gamified Community Proposal

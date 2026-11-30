@@ -3,12 +3,20 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 
-import { useState, useTransition } from "react";
-import { Button, Wizard } from "@mandela/ui";
+import { useState } from "react";
+import { Button, EmptyState, Wizard } from "@mandela/ui";
 import type { LearnerRow, PaymentDetails } from "@/lib/api";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
+type PaymentMethod = (typeof METHODS)[number];
 const INITIAL_LEARNER_LIMIT = 5;
+
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  mpesa: "M-Pesa",
+  cash: "Cash",
+  bank: "Bank",
+  cheque: "Cheque",
+};
 
 export function paymentLearnerChoices<T extends { name: string; class: string | null; admission_no: string }>(
   learners: readonly T[],
@@ -41,7 +49,7 @@ export function PayForm({
     details?: PaymentDetails; paidAt?: string;
   }) => Promise<{ ok: boolean; error?: string; data?: unknown }>;
 }) {
-  const [method, setMethod] = useState<string>("mpesa");
+  const [method, setMethod] = useState<PaymentMethod>("mpesa");
   const [reference, setReference] = useState("");
   // Method-specific details — what the method demands, captured here so the
   // receipt and ledger can answer "show me the proof" for every shilling.
@@ -52,11 +60,10 @@ export function PayForm({
   const [bankName, setBankName] = useState("");
   const [chequeNo, setChequeNo] = useState("");
   const [chequeDate, setChequeDate] = useState("");
-  const [learnerId, setLearnerId] = useState(learners[0]?.id ?? "");
+  const [learnerId, setLearnerId] = useState("");
   const [learnerQuery, setLearnerQuery] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [amount, setAmount] = useState("");
-  const [pending, start] = useTransition();
   const [resetKey, setResetKey] = useState(0);
 
   const details = (): PaymentDetails | undefined => {
@@ -77,6 +84,23 @@ export function PayForm({
   const amountValid = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= 10_000_000;
   const sh = (c: number) => `Ksh ${c.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
 
+  if (learners.length === 0) {
+    return (
+      <EmptyState
+        title="No learners to select"
+        body="Add or import the learner before recording a payment. No payment can be recorded without selecting a learner."
+        action={
+          <Link
+            href={paymentLearnerWorkspaceHref()}
+            className="inline-flex min-h-12 items-center rounded-sm border border-border bg-surface px-4 text-sm font-semibold text-primary hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            Open learners
+          </Link>
+        }
+      />
+    );
+  }
+
   return (
     <Wizard
       key={resetKey}
@@ -91,18 +115,18 @@ export function PayForm({
                   Search learner
                   <input
                     value={learnerQuery}
-                    onChange={(event) => setLearnerQuery(event.target.value)}
+                    onChange={(event) => { setLearnerQuery(event.target.value); setLearnerId(""); }}
                     type="search"
                     placeholder="Name or admission number"
-                    className="h-10 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </label>
                 <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
                   Class
                   <select
                     value={classFilter}
-                    onChange={(event) => setClassFilter(event.target.value)}
-                    className="h-10 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onChange={(event) => { setClassFilter(event.target.value); setLearnerId(""); }}
+                    className="h-12 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <option value="">All classes</option>
                     {classNames.map((className) => <option key={className} value={className}>{className}</option>)}
@@ -129,7 +153,7 @@ export function PayForm({
               {filteredLearnerCount > INITIAL_LEARNER_LIMIT ? (
                 <Link
                   href={paymentLearnerWorkspaceHref()}
-                  className="inline-flex h-10 items-center rounded-sm border border-border bg-surface px-3 text-sm font-semibold text-primary hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="inline-flex h-12 items-center rounded-sm border border-border bg-surface px-3 text-sm font-semibold text-primary hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {`View all ${filteredLearnerCount} learners`}
                 </Link>
@@ -174,11 +198,11 @@ export function PayForm({
                     type="button"
                     onClick={() => setMethod(m)}
                     aria-pressed={method === m}
-                    className={`h-10 rounded-pill px-4 text-[13px] font-semibold capitalize ${
+                    className={`min-h-12 rounded-pill px-4 text-[13px] font-semibold ${
                       method === m ? "bg-primary text-on-primary" : "border border-border bg-surface text-text hover:bg-paper-100"
                     }`}
                   >
-                    {m}
+                    {METHOD_LABELS[m]}
                   </button>
                 ))}
               </div>
@@ -195,7 +219,7 @@ export function PayForm({
                     onChange={(e) => setMpesaCode(e.target.value)}
                     autoComplete="off"
                     placeholder="QGH7KL2M9P"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-mpesa-phone" className="block text-[13px] font-semibold">
                     Phone used
@@ -207,7 +231,7 @@ export function PayForm({
                     inputMode="tel"
                     autoComplete="off"
                     placeholder="07XX XXX XXX"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-mpesa-time" className="block text-[13px] font-semibold">
                     Time received
@@ -217,7 +241,7 @@ export function PayForm({
                     type="datetime-local"
                     value={mpesaTime}
                     onChange={(e) => setMpesaTime(e.target.value)}
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <p className="text-[11.5px] text-muted">The payment posts at this time — the moment the SMS says the money landed.</p>
                 </div>
@@ -234,7 +258,7 @@ export function PayForm({
                     value={slipNo}
                     onChange={(e) => setSlipNo(e.target.value)}
                     autoComplete="off"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-bank" className="block text-[13px] font-semibold">
                     Bank
@@ -245,7 +269,7 @@ export function PayForm({
                     onChange={(e) => setBankName(e.target.value)}
                     autoComplete="off"
                     placeholder="Equity · KCB · Co-op"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
               ) : null}
@@ -261,7 +285,7 @@ export function PayForm({
                     value={chequeNo}
                     onChange={(e) => setChequeNo(e.target.value)}
                     autoComplete="off"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-cheque-date" className="block text-[13px] font-semibold">
                     Cheque date
@@ -271,7 +295,7 @@ export function PayForm({
                     type="date"
                     value={chequeDate}
                     onChange={(e) => setChequeDate(e.target.value)}
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-cheque-bank" className="block text-[13px] font-semibold">
                     Bank
@@ -281,7 +305,7 @@ export function PayForm({
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
                     autoComplete="off"
-                    className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
               ) : null}
@@ -331,9 +355,10 @@ export function PayForm({
         },
       ]}
       onConfirm={() =>
-        new Promise((resolve) => {
-          start(async () => {
-            const res = await action({
+        (async () => {
+          let res: { ok: boolean; error?: string; data?: unknown };
+          try {
+            res = await action({
               learnerId,
               amountCents: Math.round(amountNum * 100),
               method,
@@ -341,26 +366,27 @@ export function PayForm({
               details: details(),
               paidAt: method === "mpesa" && mpesaTime ? new Date(mpesaTime).toISOString() : undefined,
             });
-            if (res.ok) {
-              const receipt = (res.data as { receipt_no?: string } | undefined)?.receipt_no;
-              resolve(receipt ?? "Receipt issued");
-              setAmount("");
-              setReference("");
-              setMpesaCode("");
-              setMpesaPhone("");
-              setMpesaTime("");
-              setSlipNo("");
-              setBankName("");
-              setChequeNo("");
-              setChequeDate("");
-            } else {
-              resolve(null);
-            }
-          });
-        })
+          } catch {
+            return { error: "We couldn’t confirm whether this payment was saved. Check Recent payments before trying again." };
+          }
+          if (!res.ok) return { error: res.error || "Payment could not be saved. Check the details and try again." };
+          const receipt = (res.data as { receipt_no?: string } | undefined)?.receipt_no;
+          setAmount("");
+          setReference("");
+          setMpesaCode("");
+          setMpesaPhone("");
+          setMpesaTime("");
+          setSlipNo("");
+          setBankName("");
+          setChequeNo("");
+          setChequeDate("");
+          setLearnerId("");
+          setLearnerQuery("");
+          return receipt || "Payment recorded — check Recent payments for the receipt number.";
+        })()
       }
       doneTitle="Payment recorded"
-      doneHint="The receipt is in the ledger and the audit log. Show this number if anyone asks."
+      doneHint="Use the receipt number with the payer. If no number appears, check Recent payments before recording again."
       renderDoneActions={() => (
         <Button
           variant="primary"

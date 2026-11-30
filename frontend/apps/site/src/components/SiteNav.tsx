@@ -4,7 +4,6 @@ import { appLinks } from "@/lib/appLinks";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LangToggle } from "./LangToggle";
 
 /**
  * Site nav — ≤6 items (Hick's Law applies to the front door too), a persistent
@@ -13,7 +12,7 @@ import { LangToggle } from "./LangToggle";
 const ITEMS = [
   { href: "/product", label: "Product" },
   { href: "/for-schools", label: "Schools" },
-  { href: "/pricing", label: "Pricing" },
+  { href: "/pricing", label: "Pilot" },
   { href: "/stories", label: "Stories" },
   { href: "/about", label: "About" },
 ] as const;
@@ -43,7 +42,6 @@ export function SiteNav() {
               {it.label}
             </Link>
           ))}
-          <span className="ml-2"><LangToggle compact /></span>
           <Link href={appLinks.login} className="rounded-pill px-3.5 py-2 text-[13.5px] font-semibold text-ink-700 hover:bg-paper-50">
             Sign in
           </Link>
@@ -51,13 +49,13 @@ export function SiteNav() {
             href="/start"
             className="ml-1 inline-flex h-10 items-center rounded-pill bg-primary px-4.5 text-[13.5px] font-semibold text-on-primary transition-colors hover:bg-primary-hover"
           >
-            Get started
+            Pilot info
           </Link>
         </div>
 
         <button
           type="button"
-          className="ml-auto grid h-11 w-11 place-items-center rounded-sm border border-paper-300 md:hidden"
+          className="ml-auto grid h-12 w-12 place-items-center rounded-sm border border-paper-300 md:hidden"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen((v) => !v)}
@@ -82,10 +80,9 @@ export function SiteNav() {
               {it.label}
             </Link>
           ))}
-          <div className="mt-4 flex justify-center"><LangToggle /></div>
           <div className="mt-3 grid gap-2">
             <Link href="/start" onClick={() => setOpen(false)} className="flex h-12 items-center justify-center rounded-pill bg-primary font-semibold text-on-primary">
-              Get started
+              Pilot information
             </Link>
             <Link href={appLinks.login} onClick={() => setOpen(false)} className="flex h-12 items-center justify-center rounded-pill border border-paper-300 font-semibold text-ink-900">
               Sign in

@@ -1,4 +1,6 @@
-# MANDELA — Ecosystem Strategy
+# MANDELA — Historical Ecosystem Strategy
+
+> **Authority/status warning (25 November 2026):** The “Microsoft Office” thesis, growth loops, competitor gaps, and sequencing below are strategic hypotheses, not validated outcomes or active work. The strategy predates the narrowed pilot target. Use [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md) and [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md); only make current capability claims from [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md).
 ### How a school platform becomes the "Microsoft Office of Kenyan schools"
 
 > Companion to `docs/MODULES.md` (what is built) and `docs/RECORD-FORMAT.md`
