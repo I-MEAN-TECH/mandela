@@ -30,19 +30,28 @@ These are guardrails, not proof that every current code path already satisfies t
 
 ### Isolation
 
-- One agent, one branch, one worktree, one named task. Never have two tools edit the same checkout or branch concurrently.
-- Use names such as `codex/mandela-phase2-import-prep` and `codex/mandela-phase3-test-prep`; worktrees should be sibling folders outside the repository (for example `../mandela-worktrees/phase2-import-prep`).
+- One agent, one GitHub branch, one named task. Never have two tools edit the same checkout or branch concurrently.
 - The integration owner maintains the base branch, queue, migration numbering, shared schemas/contracts, and final merge order.
-- This repo may have uncommitted changes. Before creating worktrees, the owner must checkpoint the intended baseline and confirm the working tree/commit so agents do not branch from stale code. Never stage or commit another contributor's changes without the owner.
+- Agents must push each small, verified commit to their assigned GitHub branch. A commit on a local disk is not a backup.
+- A working copy still uses disk on whichever machine or cloud workspace runs the coding tool. GitHub branches store the shared history remotely; they do not remove the need for a checkout while editing.
 
-After that checkpoint is committed and `git status --short` is clean, create one worktree per contributor from the agreed base (PowerShell examples):
+For a fresh checkout, clone the assigned branch directly:
 
-```powershell
-git worktree add ..\mandela-worktrees\phase2-import-prep -b codex/mandela-phase2-import-prep main
-git worktree add ..\mandela-worktrees\phase3-test-prep -b codex/mandela-phase3-test-prep main
+```sh
+git clone --branch codex/mandela-phase2-import https://github.com/I-MEAN-TECH/mandela.git
+# or
+git clone --branch codex/mandela-phase3-pilot-qa https://github.com/I-MEAN-TECH/mandela.git
 ```
 
-Give each tool only its matching preparation file and worktree. Each agent commits its own branch and reports the base commit. Review diffs, run the required checks, then merge/cherry-pick into `main` deliberately. `git worktree list` shows active checkouts; `git worktree remove <path>` removes a worktree only after its branch work is safely retained. Do not run two agents in the same worktree.
+For an existing clone, sync only the assigned branch before continuing:
+
+```sh
+git fetch origin
+git switch codex/mandela-phase2-import # use the assigned branch
+git pull --rebase origin codex/mandela-phase2-import
+```
+
+After each verified unit, commit and push to that branch. Fetch other branches to review their work; do not merge another branch or push directly to `main`. The integration owner reviews and integrates work when the phase gate permits it. Do not run two agents in the same checkout. Remove a local checkout only after confirming its commits exist on GitHub.
 
 ### Scope and merge rules
 
@@ -70,15 +79,16 @@ Do not say “done” from code presence alone. Record fresh evidence in `docs/P
 - Phase 3 branch: `codex/mandela-phase3-pilot-qa` — synthetic workflow verification scripts.
 - Primary integration owner: continue Phase 0/1 only, keep the formal gates open until evidence passes, and own migration numbering/integration.
 
-### Current worktree handoff (30 Nov 2026)
+### Current GitHub branches (30 Nov 2026)
 
-- Phase 2 checkout: `C:\Users\lewis\.codex\worktrees\mandela-phase2-import\mandela` on `codex/mandela-phase2-import`.
-- Phase 3 checkout: `C:\Users\lewis\.codex\worktrees\mandela-phase3-pilot-qa\mandela` on `codex/mandela-phase3-pilot-qa`.
-- Both code branches start at commit `736232c`. Current authority docs, task briefs, and migrations 057–058 were copied into each checkout for reading because they are not in that commit. These appear as local modifications/untracked files: do not commit them from these branches; commit only the assigned task/code files.
-- The current Phase 0/1 source changes in the primary `main` worktree were not copied. Inspect and reconcile differences before integrating; do not merge these draft branches until a current Phase 0/1 checkpoint exists, the appropriate phase is activated, and the branch is rebased/reviewed against it.
+- Repository: `https://github.com/I-MEAN-TECH/mandela` (`origin`).
+- `main` contains checkpoint `2f12583` and is pushed.
+- `codex/mandela-phase2-import` contains the staged import mapping draft and synthetic unit cases, rebased on `main`; 62 assertions and a focused strict TypeScript check passed. The code is not wired to the API/UI and is not approved for real records.
+- `codex/mandela-phase3-pilot-qa` is pushed at the current `main` checkpoint; test scripts have not been added yet.
+- Both branches are proposals. No merge, real data, production, school setup, or live provider activity is authorized while Phase 0/1 gates remain open.
 
 The exact active queue remains authoritative if these assignments are changed.
 
 ## Shareable branch assignments
 
-Use [BRANCH-HANDOFF.md](./BRANCH-HANDOFF.md) for the current branch paths, specific Freebuf/Antigravity assignments, constraints, and handoff evidence requirements.
+Use [BRANCH-HANDOFF.md](./BRANCH-HANDOFF.md) for current GitHub branch names, Freebuf/Antigravity assignments, push cadence, constraints, and handoff evidence requirements.
