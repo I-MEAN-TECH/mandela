@@ -6,7 +6,7 @@
 
 ## Rules for this queue
 
-- Work only on Phase 0/1 until both gates are verified. The owner has authorized parallel, non-overlapping Phase 0/1 tasks across contributors; parallel work does not pass a gate or authorize Phase 2/3. Preserve the Phase 0 then Phase 1 gate sequence, and require current evidence against the current commit.
+- Current contributor work is the Admin dashboard redesign in `docs/AI/ADMIN-DASHBOARD-HANDOFF.md`, per the owner decision dated 30 Nov 2026. This owner-directed task supersedes prior Phase 0/1 parallel lane assignments for current work. Phase 0/1 readiness gates remain open unless their own evidence is independently verified; Admin UI work does not pass them. Require current evidence against the resulting commit.
 - A checked box means the exact evidence is linked or recorded. Old logs, schemas, route presence, mock data, and “works on my machine” do not pass a current gate.
 - Any new feature, code change, migration, public claim, or deployment must have a line in this queue before work begins. Add the line and reason first.
 - Fix trust, data safety, privacy, import correctness, and pilot-critical workflows before adding breadth.
@@ -20,7 +20,11 @@ The owner clarified that Mandela must be built and made pilot-ready before appro
 
 ## Owner decision — 30 November 2026
 
-All AI contributors are to focus on Phase 0/1 until both gates are verified. Two non-overlapping GitHub work lanes are assigned: Phase 0 teacher/bursar browser acceptance and Phase 1 tenant/RLS regression coverage. Phase 2 import and Phase 3 workflow branches are parked; do not continue implementation or merge their proposals until Phase 0 and Phase 1 gates pass and the owner activates the next phase. The integration owner remains responsible for shared documents, migration numbering, review, and gate evidence.
+The owner redirected parallel AI work to the Admin dashboard: a consistent, minimal desktop and touch-first phone experience, with frontend and backend behavior reviewed together. Codex owns the shared shell, Admin home, shared contracts, and integration; Freebuf owns People/Directory; Antigravity owns Academics/Operations. Branches, file boundaries, acceptance evidence, and merge order are in `docs/AI/ADMIN-DASHBOARD-HANDOFF.md`. This does not close or pass the Phase 0/1 pilot-readiness gates. Phase 2/3 remain parked. Only the integration owner reviews branches and pushes the accepted combined work to `main`.
+
+## Owner-directed Admin dashboard queue item — 30 November 2026
+
+- [ ] **Redesign the Admin dashboard end to end:** the current modules need a consistent visual system and task-focused workflows. Audit existing Admin home, People/Directory, Academics/Operations, and shared shell. Improve each assigned surface and its backend behavior together, preserve roles/tenant boundaries/audit/money semantics, use existing `@mandela/ui` tokens, and verify desktop and phone states. Acceptance: scoped branch changes reviewed and integrated; unit/API/typecheck/build/theme checks pass as applicable; synthetic authenticated browser checks at 320px, 390px, tablet, and 1440px show no overflow, consistent controls, keyboard/focus access, and explicit loading/empty/error/success states. Report remaining modules and limitations honestly. No real school data, live providers, deployment, migrations without integration-owner approval, or pilot-readiness claim.
 
 ## Phase 0 — Product and evidence lock
 
