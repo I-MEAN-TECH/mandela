@@ -152,7 +152,7 @@ export function StaffRowActions({
         <button
           onClick={toggle}
           disabled={pending}
-          className="rounded-pill border border-border px-3 py-1.5 text-xs font-semibold hover:bg-paper-100 disabled:opacity-50"
+          className="min-h-12 rounded-pill border border-border px-3 py-1.5 text-xs font-semibold hover:bg-paper-100 disabled:opacity-50"
         >
           {active ? "Deactivate" : "Reactivate"}
         </button>

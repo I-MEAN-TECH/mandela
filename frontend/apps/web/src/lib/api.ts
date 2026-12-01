@@ -1008,10 +1008,16 @@ export interface LearnerRow {
 export async function getLearners() {
   return read<{ learners: LearnerRow[] }>("/web/learners", { learners: [] });
 }
+export async function getLearnersResult() {
+  return read<{ learners: LearnerRow[] } | { error: string }>("/web/learners", { error: "unavailable" });
+}
 
 export interface ClassRow { id: number; code: string; name: string; learners: string }
 export async function getClasses() {
   return read<{ classes: ClassRow[] }>("/web/classes", { classes: [] });
+}
+export async function getClassesResult() {
+  return read<{ classes: ClassRow[] } | { error: string }>("/web/classes", { error: "unavailable" });
 }
 
 export interface RosterRow { id: string; name: string; admission_no: string; mark: string | null }
@@ -1115,6 +1121,9 @@ export interface StaffRow {
 }
 export async function getStaffDirectory() {
   return read<{ staff: StaffRow[] }>("/web/staff", { staff: [] });
+}
+export async function getStaffDirectoryResult() {
+  return read<{ staff: StaffRow[] } | { error: string }>("/web/staff", { error: "unavailable" });
 }
 
 export interface LevyRow { id: string; name: string; class: string | null; amount_cents: string; is_optional: boolean }

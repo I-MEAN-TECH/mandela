@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getStaffDirectory } from "@/lib/api";
+import { requireSession, requireBootstrap, getStaffDirectoryResult } from "@/lib/api";
 import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, StatusPill } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../LiveBar";
@@ -17,7 +17,16 @@ export default async function DirectoryPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
-  const { staff } = await getStaffDirectory();
+  const result = await getStaffDirectoryResult();
+  if ("error" in result) {
+    return (
+      <>
+        <SerifHeader crumb={`${boot.school.name} / People`} title="Staff directory" sub="The staff list could not be loaded." actions={<AppLiveBar />} />
+        <div className="mt-s7"><EmptyState title="Directory unavailable" body="We could not load the staff directory. Try again shortly." /></div>
+      </>
+    );
+  }
+  const { staff } = result;
 
   const active = staff.filter((s) => s.active).length;
 

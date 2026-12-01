@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import * as z from "zod";
 import { config } from "../config.js";
@@ -327,6 +327,7 @@ export class WebController {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!web.canReadGuardianDirectory(principal.role)) throw new ForbiddenException("Only admin or principal can read the guardian register");
     return web.guardianDirectory(tenant.dbName, principal);
   }
 

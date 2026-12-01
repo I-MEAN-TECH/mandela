@@ -123,7 +123,7 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
       {data.guardians.length === 0 ? (
         <EmptyState
           title="No guardians yet"
-          body="Add the first parent below, or import your admission file — fee chasing and WhatsApp live off this register."
+          body="Add a family contact or import a CSV. WhatsApp opt-in is recorded separately from message delivery."
         />
       ) : (
         <div className="overflow-hidden rounded border border-border bg-surface shadow-1">
@@ -164,7 +164,7 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
                     <td className="px-s5 py-s3 text-right"><StatusPill tone={g.wa_opt_in ? "ok" : "neutral"}>{g.wa_opt_in ? "opted in" : "—"}</StatusPill></td>
                     <td className="px-s5 py-s3 text-right"><StatusPill tone={g.active ? "ok" : "neutral"}>{g.active ? "active" : "inactive"}</StatusPill></td>
                     <td className="px-s5 py-s3 text-right">
-                      <Button size="sm2" variant="ghost" onClick={() => setEditing(g)}>Edit</Button>
+                      <Button size="md" variant="ghost" className="min-h-12" onClick={() => setEditing(g)}>Edit</Button>
                     </td>
                   </tr>
                 ))}
@@ -269,27 +269,27 @@ function EditGuardianDialog({ guardian, onClose, onSaved }: {
   };
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${guardian.full_name}`}>
-      <div className="w-full max-w-[480px] rounded bg-surface p-s6 shadow-2">
+    <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink-950/40 p-4 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]" role="dialog" aria-modal="true" aria-label={`Edit ${guardian.full_name}`}>
+      <div className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-[480px] overflow-y-auto rounded bg-surface p-s5 shadow-2 sm:p-s6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="microlabel">Edit guardian</p>
             <p className="font-display text-xl font-bold text-ink-950">{guardian.full_name}</p>
           </div>
-          <Button variant="ghost" size="sm2" onClick={onClose}>Close</Button>
+          <Button variant="ghost" size="md" className="min-h-12" onClick={onClose}>Close</Button>
         </div>
         <form className="mt-s4 grid gap-s3" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-name">Full name *</label>
-            <input id="eg-name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="eg-name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-phone">Phone * <span className="font-normal text-ink-500">(07…, 01… or +2547…)</span></label>
-            <input id="eg-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="eg-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-email">Email (optional)</label>
-            <input id="eg-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="eg-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <fieldset>
             <legend className="text-[13px] font-semibold">Relationship</legend>
@@ -299,7 +299,7 @@ function EditGuardianDialog({ guardian, onClose, onSaved }: {
                   key={v}
                   type="button"
                   onClick={() => setRelationship(v)}
-                  className={`inline-flex h-10 items-center rounded-pill px-4 text-[12.5px] font-semibold capitalize ${relationship === v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
+                  className={`inline-flex min-h-12 items-center rounded-pill px-4 text-[12.5px] font-semibold capitalize ${relationship === v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
                 >
                   {v}
                 </button>
@@ -307,13 +307,13 @@ function EditGuardianDialog({ guardian, onClose, onSaved }: {
             </div>
           </fieldset>
           <label className="flex items-center gap-2 text-[13px] text-ink-700">
-            <input type="checkbox" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} className="h-4 w-4" />
+            <input type="checkbox" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} className="h-5 w-5" />
             Opted into WhatsApp announcements
           </label>
-          {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+          {err ? <p role="alert" className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
           <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" loading={pending}>Save changes</Button>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" className="min-h-12" loading={pending}>Save changes</Button>
+            <Button type="button" variant="ghost" className="min-h-12" onClick={onClose}>Cancel</Button>
           </div>
         </form>
       </div>

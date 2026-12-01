@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getLearners, getClasses } from "@/lib/api";
+import { requireSession, requireBootstrap, getLearnersResult, getClassesResult } from "@/lib/api";
 import { ArrowRight, GraduationCap, Venus, Mars, DoorOpen } from "lucide-react";
 import { Card, CardHead, KpiCard, EmptyState, SerifHeader, CountUp } from "@mandela/ui";
 import { redirect } from "next/navigation";
@@ -15,10 +15,19 @@ export default async function LearnersPage() {
   await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
 
-  const [learners, classes] = await Promise.all([getLearners(), getClasses()]);
+  const [learners, classes] = await Promise.all([getLearnersResult(), getClassesResult()]);
+  if ("error" in learners) {
+    return (
+      <>
+        <SerifHeader crumb="People / Learners" title="Learners" sub="The learner register could not be loaded." />
+        <div className="mt-s7"><EmptyState title="Learner register unavailable" body="We could not load learner records. Try again shortly." /></div>
+      </>
+    );
+  }
   const rows = learners.learners;
   const active = rows.filter((l) => l.status === "active");
-  const canEdit = me.principal.role === "admin" || me.principal.role === "principal";
+  const classRows = "error" in classes ? [] : classes.classes;
+  const canEdit = (me.principal.role === "admin" || me.principal.role === "principal") && !("error" in classes);
   const girls = active.filter((l) => l.gender === "F").length;
   const boys = active.filter((l) => l.gender === "M").length;
 
@@ -42,17 +51,21 @@ export default async function LearnersPage() {
           <KpiCard icon={<GraduationCap size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={active.length} />} label="On roll" note={`${rows.length - active.length} inactive`} />
           <KpiCard icon={<Venus size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={girls} />} label="Girls" note={active.length ? `${Math.round((girls / active.length) * 100)}% of the roll` : undefined} />
           <KpiCard icon={<Mars size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={boys} />} label="Boys" note={active.length ? `${Math.round((boys / active.length) * 100)}% of the roll` : undefined} />
-          <KpiCard icon={<DoorOpen size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={classes.classes.length} />} label="Classes" note={`${classes.classes.reduce((s, c) => s + (Number(c.learners) || 0), 0)} seats filled`} />
+          <KpiCard icon={<DoorOpen size={20} strokeWidth={1.75} aria-hidden />} value={"error" in classes ? "—" : <CountUp value={classes.classes.length} />} label="Classes" note={"error" in classes ? "class list unavailable" : `${classes.classes.reduce((s, c) => s + (Number(c.learners) || 0), 0)} active learners`} />
         </div>
+
+        {"error" in classes ? <p className="rounded-sm border border-warn/30 bg-warn-bg p-s3 text-[13px] text-warn" role="status">Class options are unavailable. Add and edit actions are paused until the list loads.</p> : null}
 
         <div className="grid gap-s3h xl:grid-cols-[1fr_340px]">
           {/* The roster — search, filter, edit, status: the roll you can actually work */}
-          <LearnerRoster rows={rows} classes={classes.classes} canEdit={canEdit} />
+          <LearnerRoster rows={rows} classes={classRows} canEdit={canEdit} />
 
           {/* Classes side card */}
           <Card>
-            <CardHead title="Classes" sub={`${classes.classes.length} running`} />
-            {classes.classes.length === 0 ? (
+            <CardHead title="Classes" sub={"error" in classes ? "Unavailable" : `${classes.classes.length} running`} />
+            {"error" in classes ? (
+              <EmptyState title="Class list unavailable" body="Try again shortly. Learner records remain visible." />
+            ) : classes.classes.length === 0 ? (
               <EmptyState title="No classes yet" body="Add classes to start enrolling learners." />
             ) : (
               <ul className="grid gap-s2.5">

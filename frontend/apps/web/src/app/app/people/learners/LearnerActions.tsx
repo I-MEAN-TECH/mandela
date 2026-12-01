@@ -64,31 +64,30 @@ export function LearnerRoster({ rows, classes, canEdit }: {
   function resetPage() { setPage(0); }
 
   return (
+    <>
     <Card>
       <CardHead
         title="Learners"
         sub={`${filtered.length} of ${rows.length} shown${canEdit ? " · click Edit to correct a record" : ""}`}
-        action={
-          <div className="flex max-w-full min-w-0 items-center gap-2">
-            <input
-              type="search"
-              value={q}
-            onChange={(e) => { setQ(e.target.value); resetPage(); }}
-              placeholder="Name, adm no or class…"
-              aria-label="Filter the roll"
-              className="h-9 w-36 rounded-pill border border-paper-300 bg-surface px-3.5 text-[12.5px] text-ink-950 outline-none focus:border-pine-400 sm:w-44"
-            />
-            {canEdit ? <Button size="sm2" variant="secondary" onClick={() => setAdding(true)}>Add learner</Button> : null}
-          </div>
-        }
       />
-      <div className="flex items-center gap-2 px-s5 pb-s3">
+      <div className="mb-s4 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => { setQ(e.target.value); resetPage(); }}
+          placeholder="Name, adm no or class…"
+          aria-label="Filter the roll"
+          className="h-12 min-w-0 w-full rounded-pill border border-paper-300 bg-surface px-3.5 text-[12.5px] text-ink-950 outline-none focus:border-pine-400 sm:w-56"
+        />
+        {canEdit ? <Button className="min-h-12 w-full sm:w-auto" size="sm" variant="secondary" onClick={() => setAdding(true)}>Add learner</Button> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 px-s5 pb-s3">
         {(["all", "active", "inactive"] as const).map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => { setStatus(s); resetPage(); }}
-            className={`h-8 rounded-pill px-3.5 text-[12px] font-semibold transition-colors ${
+            className={`min-h-12 rounded-pill px-3.5 text-[12px] font-semibold transition-colors ${
               status === s ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"
             }`}
           >
@@ -98,12 +97,12 @@ export function LearnerRoster({ rows, classes, canEdit }: {
       </div>
       <div className="grid gap-2 px-s5 pb-s4 sm:grid-cols-2" aria-label="Learner filters">
         <label className="text-[12px] font-semibold text-ink-700">Class
-          <select value={className} onChange={(e) => { setClassName(e.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]">
+          <select value={className} onChange={(e) => { setClassName(e.target.value); resetPage(); }} className="mt-1 h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[12.5px]">
             <option value="">All classes</option>{classNames.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
         <label className="text-[12px] font-semibold text-ink-700">Gender
-          <select value={gender} onChange={(e) => { setGender(e.target.value as typeof gender); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]">
+          <select value={gender} onChange={(e) => { setGender(e.target.value as typeof gender); resetPage(); }} className="mt-1 h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[12.5px]">
             <option value="all">All genders</option><option value="F">Female</option><option value="M">Male</option>
           </select>
         </label>
@@ -116,7 +115,27 @@ export function LearnerRoster({ rows, classes, canEdit }: {
           {rows.length === 0 ? "No learners yet — enrol from Admissions or import a CSV below." : "No learner matches that filter."}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        <div className="grid gap-2 px-s5 pb-s4 sm:hidden">
+          {visibleRows.map((learner) => (
+            <article key={learner.id} className="rounded-sm border border-border bg-surface p-s3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-semibold text-ink-950">{learner.name}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted">{learner.admission_no}</p>
+                  <p className="mt-1 text-[12px] text-ink-600">{learner.class ?? "No class assigned"} · {learner.gender ?? "Gender not recorded"}</p>
+                </div>
+                <StatusPill tone={learner.status === "active" ? "ok" : "neutral"}>{learner.status}</StatusPill>
+              </div>
+              <div className="mt-s3 flex flex-wrap gap-2 border-t border-border pt-s3">
+                <Link href={`/app/people/learners/${learner.id}`} className="inline-flex min-h-12 items-center rounded-pill px-3 text-[12px] font-semibold text-pine-700 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View</Link>
+                {canEdit ? <Button className="min-h-12" size="sm" variant="ghost" onClick={() => setEditing(learner)}>Edit</Button> : null}
+                {canEdit ? <LearnerStatusToggle learnerId={learner.id} name={learner.name} status={learner.status} compact /> : null}
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-border">
@@ -139,8 +158,8 @@ export function LearnerRoster({ rows, classes, canEdit }: {
                   <td className="px-s3 py-s3"><StatusPill tone={l.status === "active" ? "ok" : "neutral"}>{l.status}</StatusPill></td>
                   <td className="px-s3 py-s3">
                     <div className="flex justify-end gap-1.5 whitespace-nowrap">
-                      <Link href={`/app/people/learners/${l.id}`} className="inline-flex h-8 items-center rounded-pill px-2.5 text-[12px] font-semibold text-pine-700 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">View</Link>
-                      {canEdit ? <Button size="sm2" variant="ghost" onClick={() => setEditing(l)}>Edit</Button> : null}
+                      <Link href={`/app/people/learners/${l.id}`} className="inline-flex min-h-12 items-center rounded-pill px-2.5 text-[12px] font-semibold text-pine-700 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">View</Link>
+                      {canEdit ? <Button className="min-h-12" size="sm" variant="ghost" onClick={() => setEditing(l)}>Edit</Button> : null}
                       {canEdit ? <LearnerStatusToggle learnerId={l.id} name={l.name} status={l.status} compact /> : null}
                     </div>
                   </td>
@@ -149,29 +168,31 @@ export function LearnerRoster({ rows, classes, canEdit }: {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {filtered.length > PAGE_SIZE ? (
         <div className="flex items-center justify-between gap-3 border-t border-paper-200 px-s5 py-s3 text-[12.5px] text-ink-600">
           <span>{Math.min(page * PAGE_SIZE + 1, filtered.length)}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span>
-          <span className="flex gap-2"><Button size="sm2" variant="ghost" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button><Button size="sm2" variant="ghost" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button></span>
+          <span className="flex gap-2"><Button className="min-h-12" size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button><Button className="min-h-12" size="sm" variant="ghost" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button></span>
         </div>
       ) : null}
-      {editing ? (
-        <EditLearnerDialog
-          learner={editing}
-          classes={classes}
-          onClose={() => setEditing(null)}
-          onSaved={(text) => { setMsg({ ok: true, text }); setEditing(null); router.refresh(); }}
-        />
-      ) : null}
-      {adding ? (
-        <AddLearnerDialog
-          classes={classes}
-          onClose={() => setAdding(false)}
-          onSaved={(text) => { setMsg({ ok: true, text }); setAdding(false); router.refresh(); }}
-        />
-      ) : null}
     </Card>
+    {editing ? (
+      <EditLearnerDialog
+        learner={editing}
+        classes={classes}
+        onClose={() => setEditing(null)}
+        onSaved={(text) => { setMsg({ ok: true, text }); setEditing(null); router.refresh(); }}
+      />
+    ) : null}
+    {adding ? (
+      <AddLearnerDialog
+        classes={classes}
+        onClose={() => setAdding(false)}
+        onSaved={(text) => { setMsg({ ok: true, text }); setAdding(false); router.refresh(); }}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -212,15 +233,15 @@ function AddLearnerDialog({ classes, onClose, onSaved }: {
   };
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label="Add learner">
-      <div className="w-full max-w-[520px] rounded bg-surface p-s6 shadow-2">
+    <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink-950/40 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:p-4" role="dialog" aria-modal="true" aria-label="Add learner">
+      <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[520px] overflow-y-auto rounded bg-surface p-s4 shadow-2 sm:max-h-[calc(100dvh-2rem)] sm:p-s6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="microlabel">Add learner</p>
             <p className="font-display text-xl font-bold text-ink-950">New on the roll</p>
             <p className="text-[12px] text-ink-500">Leave the admission number empty and the system mints the next one.</p>
           </div>
-          <Button variant="ghost" size="sm2" onClick={onClose}>Close</Button>
+          <Button className="min-h-12" variant="ghost" size="sm" onClick={onClose}>Close</Button>
         </div>
         <form
           className="mt-s4 grid gap-s3"
@@ -229,11 +250,11 @@ function AddLearnerDialog({ classes, onClose, onSaved }: {
         >
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="af">First name *</label>
-            <input id="af" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="af" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="al">Last name *</label>
-            <input id="al" value={lastName} onChange={(e) => setLastName(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="al" value={lastName} onChange={(e) => setLastName(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <span className="mb-1 block text-[12px] font-semibold text-ink-700">Gender</span>
@@ -243,7 +264,7 @@ function AddLearnerDialog({ classes, onClose, onSaved }: {
                   key={o.v}
                   type="button"
                   onClick={() => setGender(o.v as "M" | "F" | "")}
-                  className={`h-10 rounded-pill px-4 text-[12.5px] font-semibold ${gender === o.v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
+                  className={`min-h-12 rounded-pill px-4 text-[12.5px] font-semibold ${gender === o.v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
                 >
                   {o.l}
                 </button>
@@ -252,7 +273,7 @@ function AddLearnerDialog({ classes, onClose, onSaved }: {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ac">Class</label>
-            <select id="ac" value={classId} onChange={(e) => setClassId(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
+            <select id="ac" value={classId} onChange={(e) => setClassId(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
               <option value="">Not assigned yet</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
@@ -261,16 +282,16 @@ function AddLearnerDialog({ classes, onClose, onSaved }: {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="aa">Admission number <span className="font-normal text-ink-500">(optional — auto-minted)</span></label>
-            <input id="aa" value={adm} onChange={(e) => setAdm(e.target.value)} placeholder="e.g. ADM-010" className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" />
+            <input id="aa" value={adm} onChange={(e) => setAdm(e.target.value)} placeholder="e.g. ADM-010" className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" />
           </div>
           <label className="flex items-center gap-2 text-[13px] text-ink-700">
-            <input type="checkbox" checked={boarding} onChange={(e) => setBoarding(e.target.checked)} className="h-4 w-4" />
+            <input type="checkbox" checked={boarding} onChange={(e) => setBoarding(e.target.checked)} className="h-5 w-5" />
             Boarder
           </label>
           {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
           <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" disabled={pending}>{pending ? "Adding…" : "Add to roll"}</Button>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button className="min-h-12" type="submit" variant="primary" disabled={pending}>{pending ? "Adding…" : "Add to roll"}</Button>
+            <Button className="min-h-12" type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           </div>
         </form>
       </div>
@@ -316,15 +337,15 @@ function EditLearnerDialog({ learner, classes, onClose, onSaved }: {
   };
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${learner.name}`}>
-      <div className="w-full max-w-[520px] rounded bg-surface p-s6 shadow-2">
+    <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink-950/40 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:p-4" role="dialog" aria-modal="true" aria-label={`Edit ${learner.name}`}>
+      <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[520px] overflow-y-auto rounded bg-surface p-s4 shadow-2 sm:max-h-[calc(100dvh-2rem)] sm:p-s6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="microlabel">Edit learner</p>
             <p className="font-display text-xl font-bold text-ink-950">{learner.name}</p>
             <p className="font-mono text-[11.5px] text-ink-500">{learner.admission_no} · the admission number never changes — the ledger keys on it</p>
           </div>
-          <Button variant="ghost" size="sm2" onClick={onClose}>Close</Button>
+          <Button className="min-h-12" variant="ghost" size="sm" onClick={onClose}>Close</Button>
         </div>
 
         <form
@@ -334,11 +355,11 @@ function EditLearnerDialog({ learner, classes, onClose, onSaved }: {
         >
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="lf">First name *</label>
-            <input id="lf" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="lf" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ll">Last name *</label>
-            <input id="ll" value={lastName} onChange={(e) => setLastName(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="ll" value={lastName} onChange={(e) => setLastName(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <div>
             <span className="mb-1 block text-[12px] font-semibold text-ink-700">Gender</span>
@@ -348,7 +369,7 @@ function EditLearnerDialog({ learner, classes, onClose, onSaved }: {
                   key={o.v}
                   type="button"
                   onClick={() => setGender(o.v as "M" | "F" | "")}
-                  className={`h-10 rounded-pill px-4 text-[12.5px] font-semibold ${gender === o.v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
+                  className={`min-h-12 rounded-pill px-4 text-[12.5px] font-semibold ${gender === o.v ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"}`}
                 >
                   {o.l}
                 </button>
@@ -357,7 +378,7 @@ function EditLearnerDialog({ learner, classes, onClose, onSaved }: {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="lc">Class</label>
-            <select id="lc" value={classId} onChange={(e) => setClassId(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
+            <select id="lc" value={classId} onChange={(e) => setClassId(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
               <option value="">Leave as-is ({learner.class ?? "none"})</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
@@ -366,25 +387,25 @@ function EditLearnerDialog({ learner, classes, onClose, onSaved }: {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ld">Date of birth</label>
-            <input id="ld" type="date" value={dob} onChange={(e) => setDob(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+            <input id="ld" type="date" value={dob} onChange={(e) => setDob(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           <label className="flex items-center gap-2 text-[13px] text-ink-700">
-            <input type="checkbox" checked={boarding} onChange={(e) => setBoarding(e.target.checked)} className="h-4 w-4" />
+            <input type="checkbox" checked={boarding} onChange={(e) => setBoarding(e.target.checked)} className="h-5 w-5" />
             Boarder
           </label>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="lu">UPI <span className="font-normal text-ink-500">(KEMIS — no UPI means no national exam entry)</span></label>
-            <input id="lu" value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="Leave empty to keep the current value" className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" />
+            <input id="lu" value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="Leave empty to keep the current value" className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="lb">Birth certificate entry no <span className="font-normal text-ink-500">(entry number, not serial)</span></label>
-            <input id="lb" value={birthCertNo} onChange={(e) => setBirthCertNo(e.target.value)} placeholder="Leave empty to keep the current value" className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" />
+            <input id="lb" value={birthCertNo} onChange={(e) => setBirthCertNo(e.target.value)} className="h-12 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13px]" placeholder="Leave empty to keep the current value" />
           </div>
 
           {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
           <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button className="min-h-12" type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button>
+            <Button className="min-h-12" type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           </div>
         </form>
       </div>
@@ -405,6 +426,7 @@ export function LearnerStatusToggle({ learnerId, name, status, compact = false }
   return (
     <div className={compact ? "contents" : "flex flex-col gap-1"}>
       <Button
+        className="min-h-12"
         size="sm"
         variant={status === "active" ? "ghost" : "secondary"}
         disabled={pending}

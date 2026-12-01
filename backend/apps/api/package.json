@@ -14,6 +14,7 @@
     "seed:branding": "tsx src/scripts/seed-branding.ts",
     "test:rls": "tsx src/scripts/test-rls.ts",
     "test:approval-access": "tsx src/web/approvalAccess.test.ts",
+    "test:people-access": "tsx src/web/peopleAccess.test.ts",
     "test:navigation": "tsx src/scripts/test-navigation.ts",
     "security:test": "tsx src/scripts/test-security.ts"
   },

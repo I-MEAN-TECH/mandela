@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getStaffDirectory, getClasses } from "@/lib/api";
+import { requireSession, requireBootstrap, getStaffDirectoryResult, getClassesResult } from "@/lib/api";
 import { ArrowRight, UsersRound, GraduationCap, ShieldCheck, IdCard } from "lucide-react";
 import { Card, CardHead, KpiCard, DataTable, StatusPill, EmptyState, SerifHeader, CountUp } from "@mandela/ui";
 import { AddStaffForm, StaffRowActions } from "../StaffRegister";
@@ -16,7 +16,15 @@ export default async function StaffRegisterPage() {
   const role = me.principal.role;
   if (!(role === "admin" || role === "principal")) redirect("/app/people");
 
-  const [staff, classes] = await Promise.all([getStaffDirectory(), getClasses()]);
+  const [staff, classes] = await Promise.all([getStaffDirectoryResult(), getClassesResult()]);
+  if ("error" in staff) {
+    return (
+      <>
+        <SerifHeader crumb="People / Staff Register" title="Staff register" sub="The staff list could not be loaded." />
+        <div className="mt-s7"><EmptyState title="Staff register unavailable" body="We could not load staff records. Try again shortly." /></div>
+      </>
+    );
+  }
   const rows = staff.staff;
   const active = rows.filter((s) => s.active).length;
   const principalsActive = rows.filter((s) => s.role === "principal" && s.active).length;
@@ -46,6 +54,7 @@ export default async function StaffRegisterPage() {
 
         {/* The register */}
         <Card>
+          {"error" in classes ? <p className="mb-s3 rounded-sm border border-warn/30 bg-warn-bg p-s3 text-[13px] text-warn" role="status">Class options are unavailable. Staff records are still visible, but staff creation is paused.</p> : null}
           <CardHead title="Staff Register" sub={`${rows.length} staff · ${active} active`} />
           {rows.length === 0 ? (
             <EmptyState title="No staff yet" body="Add your first staff member below." />
@@ -92,10 +101,12 @@ export default async function StaffRegisterPage() {
         </Card>
 
         {/* The form */}
-        <Card>
-          <CardHead title="Add staff" sub="New staff appear in the register instantly — the write is audit-logged" />
-          <AddStaffForm classCodes={classes.classes.map((c) => ({ code: c.code, name: c.name }))} />
-        </Card>
+        {"error" in classes ? null : (
+          <Card>
+            <CardHead title="Add staff" sub="New staff appear in the register after an audit-logged save." />
+            <AddStaffForm classCodes={classes.classes.map((c) => ({ code: c.code, name: c.name }))} />
+          </Card>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { config } from "../config.js";
 import { getControlPool, getSchoolPool, withRlsSession, type PoolClient } from "../db/pool.js";
 import { verifyPassword, hashPassword } from "./password.js";
+import { canManagePeople, peopleStaffDirectoryColumns } from "./peopleAccess.js";
+export { canReadGuardianDirectory } from "./peopleAccess.js";
 import {
   approvalDecisionError,
   approvalVisibilityClause,
@@ -1508,8 +1510,7 @@ export interface StaffRow {
 export async function listStaff(dbName: string, principal: Extract<Principal, { kind: "staff" }>): Promise<StaffRow[]> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<StaffRow>(
-      `SELECT id::text, full_name, role::text, email::text, phone, active, tsc_no, national_id,
-              CASE WHEN classes IS NULL THEN NULL ELSE array_to_string(classes, ', ') END AS classes
+      `SELECT ${peopleStaffDirectoryColumns(principal.role)}
        FROM staff ORDER BY active DESC, role, full_name`,
     );
     return r.rows;
@@ -2823,6 +2824,7 @@ export interface GuardianDirectory {
 }
 
 export async function guardianDirectory(dbName: string, principal: Extract<Principal, { kind: "staff" }>): Promise<GuardianDirectory> {
+  if (!canManagePeople(principal.role)) throw new Error("only admin or principal can read the guardian register");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const rows = await c.query<GuardianDirectory["guardians"][number]>(
       `SELECT g.id, g.full_name, g.phone, g.email, g.relationship, g.wa_opt_in, g.active,

@@ -8,7 +8,7 @@ import { getControlPool, getSchoolPool, closeAllPools, withRlsSession, type Pool
 import { applyMigrations, CONTROL_MIGRATIONS } from "../provisioner/migrator.js";
 import { provisionSchool } from "../provisioner/provisioner.service.js";
 import { sendQueued } from "../talk/worker.js";
-import { flushOutboxOp } from "../web/queries.js";
+import { flushOutboxOp, guardianDirectory, listStaff } from "../web/queries.js";
 
 /**
  * test:rls — behavioral proof of defense-in-depth layer 2.
@@ -360,6 +360,11 @@ async function main() {
     const school = getSchoolPool(DB);
     const owner = await school.connect();
     const ids = await seedFixture(owner);
+    await owner.query(
+      `UPDATE staff SET national_id = 'SYNTHETIC-ADMIN-ID', tsc_no = 'SYNTHETIC-TSC'
+       WHERE id = $1`,
+      [ids.adminId],
+    );
     const approvalRows = await owner.query<{ id: string; requester_id: string }>(
       `INSERT INTO approval_request (request_type, requester_id, approver_role, payload)
        VALUES ('purchase', $1, 'admin', '{"about":"Synthetic principal request"}'::jsonb),
@@ -370,6 +375,24 @@ async function main() {
     const requestAssignedToAdmin = approvalRows.rows.find((row) => row.requester_id === ids.principalId)!;
     const requestAssignedToPrincipal = approvalRows.rows.find((row) => row.requester_id === ids.adminId)!;
     owner.release();
+
+    const teacherDirectory = await listStaff(DB, { kind: "staff", userId: ids.teacherId, role: "teacher" });
+    const exposedTeacherIdentifiers = teacherDirectory.some((row) => row.national_id !== null || row.tsc_no !== null);
+    assert(!exposedTeacherIdentifiers, "staff directory omits national IDs and TSC numbers for non-leaders");
+
+    const adminDirectory = await listStaff(DB, { kind: "staff", userId: ids.adminId, role: "admin" });
+    assert(
+      adminDirectory.some((row) => row.id === ids.adminId && row.national_id === "SYNTHETIC-ADMIN-ID" && row.tsc_no === "SYNTHETIC-TSC"),
+      "admin retains the staff identifiers needed for register management",
+    );
+
+    let teacherGuardianDirectoryDenied = false;
+    try {
+      await guardianDirectory(DB, { kind: "staff", userId: ids.teacherId, role: "teacher" });
+    } catch {
+      teacherGuardianDirectoryDenied = true;
+    }
+    assert(teacherGuardianDirectoryDenied, "teacher cannot read the guardian contact register through the query service");
 
     await sendQueued(DB);
     await sendQueued(DB); // terminal rows must not produce duplicate audit records
