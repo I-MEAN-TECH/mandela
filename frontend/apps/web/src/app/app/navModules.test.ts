@@ -22,7 +22,7 @@ function assertThrows(fn: () => unknown, message: string) {
 }
 
 async function main() {
-  const { NAV_CHILDREN, TOP_LEVEL_ICONS, TAB_HREFS, iconForChild, iconForTab, tabToHref } = await import("./navModules");
+  const { NAV_CHILDREN, TOP_LEVEL_ICONS, TAB_HREFS, iconForChild, iconForTab, labelForRoleTab, tabToHref } = await import("./navModules");
   console.log("\nNavigation contract");
 
   const routes = new Map<string, string[]>();
@@ -52,7 +52,7 @@ async function main() {
   }
 
   const roleTabs = [
-    "Today", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
+    "Today", "Overview", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
     "Collect", "Reconcile", "Levies", "Reports", "Approve", "Insights",
     "Broadcast", "Directory", "People", "Money", "Settings", "Route",
     "Manifest", "Done", "Visitors", "Inquiries", "Calendar", "Rollcall",
@@ -71,7 +71,7 @@ async function main() {
   }
 
   const defaultTabs = [
-    "Today", "Home", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
+    "Today", "Overview", "Home", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
     "Collect", "Reconcile", "Levies", "Reports", "Transport", "Visitors", "Inquiries",
     "Directory", "Money", "Spend", "People", "Academics", "Operations", "Care", "Insights",
     "Settings", "Approve", "Broadcast", "Hostel", "Laundry", "Facilities", "Store", "Library",
@@ -83,6 +83,11 @@ async function main() {
     assert(Object.hasOwn(TAB_HREFS, tab), `${tab} has an explicit route owner`);
   }
   assertThrows(() => tabToHref("Unknown tenant module"), "unknown tabs cannot create a guessed, broken route");
+  assert(labelForRoleTab("Today", "admin") === "Overview", "legacy Today tab is presented as Overview to Admin");
+  assert(labelForRoleTab("Today", "teacher") === "Today", "teacher Today tab keeps its role-specific name");
+  assert(labelForRoleTab("Overview", "admin") === "Overview", "new Overview tab keeps its name");
+  assert(tabToHref("Overview") === "/app", "Overview keeps the existing app landing route");
+  assert(Boolean(iconForTab("Overview")), "Overview has an explicit navigation icon");
 
   const defaultIconKinds = new Map<unknown, string>();
   for (const tab of [...new Set([...roleTabs, ...defaultTabs])]) {

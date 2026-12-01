@@ -41,7 +41,7 @@ export const roleNav: Record<Role, readonly string[]> = {
   teacher: ["Today", "Mark", "Homework", "Messages", "Class"],
   bursar: ["Today", "Collect", "Reconcile", "Levies", "Reports"],
   principal: ["Today", "Approve", "Insights", "Broadcast", "Directory"],
-  admin: ["Today", "People", "Money", "Insights", "Settings"],
+  admin: ["Overview", "People", "Money", "Insights", "Settings"],
   driver: ["Route", "Manifest", "Done", "Messages"],
   counter: ["Today", "Visitors", "Inquiries", "Directory", "Calendar"],
   // Phase 6 (§6.7–6.11) — ≤5 targets each, same 3-tap law.

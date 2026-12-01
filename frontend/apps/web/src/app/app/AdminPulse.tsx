@@ -2,6 +2,7 @@ import { ArrowRight, BookUser, BriefcaseBusiness, CheckCheck, WalletCards } from
 import { Card, CardHead, CountUp, EmptyState, KpiCard, Money } from "@mandela/ui";
 import { ButtonLink } from "@/components/ButtonLink";
 import type { AdminPulseData } from "@/lib/api";
+import { termMoneyBarWidths } from "./termCollections";
 
 export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string } }) {
   if ("error" in pulse) {
@@ -12,6 +13,7 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
   const marked = pulse.attendance_today.marked;
   const attendanceRate = expected > 0 ? Math.round((marked / expected) * 100) : null;
   const term = pulse.term;
+  const moneyWidths = termMoneyBarWidths(pulse.money.billed_term_cents, pulse.money.collected_term_cents);
 
   return (
     <div data-admin-dashboard="" className="grid min-w-0 gap-s5">
@@ -77,22 +79,47 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           )}
         </Card>
 
-        <Card>
-          <CardHead title="Current term" sub="School calendar and collection snapshot" />
+        <Card className="min-w-0 self-start">
+          <CardHead
+            title="Fees this term"
+            sub={term ? `${term.label} · ends ${formatDate(term.ends_on)}` : "No active term"}
+          />
           {term ? (
-            <div className="grid gap-s4">
-              <div>
-                <p className="text-xl font-semibold text-ink-950">{term.label}</p>
-                <p className="mt-1 text-sm text-muted">Ends {formatDate(term.ends_on)} · {term.days_left} {term.days_left === 1 ? "day" : "days"} remaining</p>
-              </div>
-              <p className="border-t border-border pt-s3 text-sm text-muted">
-                {pulse.audit_term === 0 ? "No audit entries recorded in this term yet." : `${pulse.audit_term} audit ${pulse.audit_term === 1 ? "entry" : "entries"} recorded this term.`}
+            <figure aria-label={`Required fees billed and confirmed payments collected for ${term.label}`} className="grid gap-s4">
+              <p className="text-[12.5px] leading-relaxed text-muted">
+                Required fees billed and confirmed payments received in this term.
               </p>
-            </div>
+              <dl className="grid gap-s4">
+                <TermBar label="Billed" cents={pulse.money.billed_term_cents} width={moneyWidths.billed} tone="bg-ink-900" />
+                <TermBar label="Collected" cents={pulse.money.collected_term_cents} width={moneyWidths.collected} tone="bg-pine-700" />
+              </dl>
+              {moneyWidths.billed === 0 ? (
+                <p role="status" className="border-t border-border pt-s3 text-[12px] leading-relaxed text-muted">
+                  No required fees are billed for this term yet. Collections can include other fee items.
+                </p>
+              ) : null}
+              <figcaption className="sr-only">
+                The bars share a scale based on the larger of the billed and collected amounts.
+              </figcaption>
+            </figure>
           ) : (
-            <EmptyState title="No active term" body="Add a school term to see term-based attendance and finance summaries." />
+            <EmptyState title="No active term" body="Add a school term to compare billed fees with confirmed collections." />
           )}
         </Card>
+      </div>
+    </div>
+  );
+}
+
+function TermBar({ label, cents, width, tone }: { label: string; cents: string; width: number; tone: string }) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between gap-s3 text-[12.5px]">
+        <dt className="font-medium text-ink-700">{label}</dt>
+        <dd className="numeral shrink-0 font-semibold text-ink-950"><Money cents={cents} /></dd>
+      </div>
+      <div aria-hidden="true" className="h-3 overflow-hidden rounded-sm bg-paper-100">
+        <div className={`h-full ${tone}`} style={{ width: `${width}%` }} />
       </div>
     </div>
   );

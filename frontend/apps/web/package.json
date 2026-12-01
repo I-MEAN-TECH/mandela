@@ -8,6 +8,7 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test:navigation": "tsx src/app/app/navModules.test.ts",
+    "test:admin-overview": "tsx src/app/app/termCollections.test.ts",
     "test:api-errors": "tsx src/lib/apiErrors.test.ts",
     "test:auth-boundary": "tsx src/lib/authBoundary.test.ts",
     "test:role-pulses": "tsx src/app/app/RolePulses.test.ts",

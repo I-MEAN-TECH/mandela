@@ -12,7 +12,7 @@ import {
   NotebookPen, ChartNoAxesColumnIncreasing,
   LayoutDashboard, Settings, Route, Check, Store, Sparkles,
   ReceiptText, CalendarClock, UserCog, Activity, UserRoundCheck,
-  House, FileCheck2,
+  House, FileCheck2, PanelsTopLeft,
   Hammer, BookMarked, Boxes,
 } from "lucide-react";
 
@@ -40,6 +40,7 @@ export interface NavChild {
  */
 export const TOP_LEVEL_ICONS: Record<string, ReactNode> = {
   Today: <LayoutDashboard size={18} strokeWidth={1.75} aria-hidden />,
+  Overview: <PanelsTopLeft size={18} strokeWidth={1.75} aria-hidden />,
   Home: <House size={18} strokeWidth={1.75} aria-hidden />,
   Money: <Landmark size={18} strokeWidth={1.75} aria-hidden />,
   Spend: <HandCoins size={18} strokeWidth={1.75} aria-hidden />,
@@ -100,9 +101,14 @@ export function iconForTab(tab: string): ReactNode {
   return icon;
 }
 
+/** Keep legacy tenant configuration readable while renaming Admin's home tab. */
+export function labelForRoleTab(tab: string, role: string): string {
+  return role === "admin" && tab === "Today" ? "Overview" : tab;
+}
+
 export const TAB_HREFS: Record<string, string> = {
   Pay: "/app/pay", Homework: "/app/homework", Messages: "/app/messages", Profile: "/app/profile",
-  Today: "/app", Home: "/app", Mark: "/app/mark", Class: "/app/class",
+  Today: "/app", Overview: "/app", Home: "/app", Mark: "/app/mark", Class: "/app/class",
   Spend: "/app/people/payroll", Care: "/app/people/conduct", Collect: "/app/money",
   Reconcile: "/app/reconcile", Levies: "/app/levies", Fees: "/app/money/fees",
   Invoices: "/app/money/invoices", Payroll: "/app/people/payroll", Petty: "/app/money/petty",

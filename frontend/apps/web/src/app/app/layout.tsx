@@ -37,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       motto={boot.school.motto}
       logoPath={boot.school.logo_svg_path}
       tabs={boot.nav[roleKey] ?? []}
+      activeRole={roleKey}
       userName={me.principal.full_name}
       userMeta={userMeta}
       principalHat={hasHat}

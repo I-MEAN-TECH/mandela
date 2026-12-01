@@ -15,12 +15,12 @@
 -- NB: ASCII only - the embedded Postgres session runs client_encoding
 -- WIN1252, so smart quotes and arrows in SQL comments break the run.
 
--- Admin -> the eight mains (order = sidebar order; Today is home).
+-- Admin -> the eight mains (order = sidebar order; Overview is home).
 UPDATE school_settings
 SET nav_json = jsonb_set(
   nav_json,
   '{admin}',
-  '["Today","Money","Spend","People","Academics","Operations","Care","Insights","Settings"]'::jsonb
+  '["Overview","Money","Spend","People","Academics","Operations","Care","Insights","Settings"]'::jsonb
 )
 WHERE id = 'default'
   AND jsonb_typeof(nav_json->'admin') = 'array'

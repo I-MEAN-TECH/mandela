@@ -199,7 +199,7 @@ export interface Bootstrap {
  * defaults, because the defaults are the product floor.
  */
 export const DEFAULT_NAV: Record<string, string[]> = {
-  admin: ["Today", "Money", "Spend", "People", "Academics", "Operations", "Care", "Insights", "Settings"],
+  admin: ["Overview", "Money", "Spend", "People", "Academics", "Operations", "Care", "Insights", "Settings"],
   bursar: ["Today", "Collect", "Reconcile", "Levies", "Reports"],
   driver: ["Today", "Transport"],
   parent: ["Home", "Pay", "Homework", "Messages", "Profile"],

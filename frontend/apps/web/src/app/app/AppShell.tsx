@@ -7,7 +7,7 @@ import { NavPill } from "@/components/NavPill";
 import { SearchBox } from "@/components/SearchBox";
 import { BellMenu } from "@/components/BellMenu";
 import { ProfileMenu } from "@/components/ProfileMenu";
-import { NAV_CHILDREN, iconForTab, tabToHref } from "./navModules";
+import { NAV_CHILDREN, iconForTab, labelForRoleTab, tabToHref } from "./navModules";
 import { SyncBanner } from "@/components/SyncBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { Sparkles, LogOut } from "lucide-react";
@@ -57,6 +57,7 @@ export function AppShell({
   motto,
   logoPath,
   tabs,
+  activeRole,
   userName,
   userMeta,
   principalHat = false,
@@ -66,6 +67,7 @@ export function AppShell({
   motto?: string | null;
   logoPath: string | null;
   tabs: string[];
+  activeRole: string;
   userName: string;
   userMeta: string;
   /** §5 — the admin also holds the Principal hat (shows both titles). */
@@ -77,8 +79,8 @@ export function AppShell({
   useViewMode();
   // The full map is shown — the calm-IA law is that every main is visible;
   // 8 mains × 4-5 children fit the sidebar without scrolling.
-  const shown = tabs;
-  const first = shown[0] ?? "Today";
+  const shown = tabs.map((tab) => labelForRoleTab(tab, activeRole));
+  const first = shown[0] ?? (activeRole === "admin" ? "Overview" : "Today");
 
   async function signOut() {
     await fetch("/api/auth", { method: "DELETE" });
@@ -167,7 +169,7 @@ export function AppShell({
           {/* TOPBAR — title left · search fills the middle · bell + profile right */}
           <div className="flex flex-wrap items-center gap-x-s4 gap-y-2 px-4 pt-5 md:flex-nowrap md:px-8 md:pt-6">
             <h1 className="min-w-0 max-w-full truncate font-display text-[22px] font-semibold tracking-[-0.01em] text-ink-950 md:max-w-none">
-              {pathname === "/app" ? "Dashboard" : titleFromPath(pathname, shown, first)}
+              {titleFromPath(pathname, shown, first)}
             </h1>
             <div className="ml-auto flex min-w-0 items-center justify-end gap-2.5">
               {/* Per-section view mode — the user's Cards ⇄ List choice. */}
@@ -209,7 +211,7 @@ export function AppShell({
 
 function titleFromPath(pathname: string, tabs: string[], first: string): string {
   const map: Record<string, string> = {
-    "/app": "Dashboard",
+    "/app": first,
     "/app/people": "People",
     "/app/people/staff": "Staff Register",
     "/app/people/learners": "Learners",

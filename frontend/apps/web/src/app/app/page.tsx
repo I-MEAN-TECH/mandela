@@ -119,7 +119,7 @@ export default async function AppHome() {
   return (
     <>
       <SerifHeader
-        crumb={`Today · ${today}`}
+        crumb={`${role === "admin" ? "Overview" : "Today"} · ${today}`}
         title={<>{greet}, {firstName}.</>}
         sub={prime}
         actions={<AppLiveBar />}
