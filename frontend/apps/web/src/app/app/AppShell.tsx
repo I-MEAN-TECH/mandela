@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MandelaMark, ViewToggle, viewScopeOf, readStoredView } from "@mandela/ui";
 import { NavPill } from "@/components/NavPill";
@@ -81,6 +81,12 @@ export function AppShell({
   // 8 mains × 4-5 children fit the sidebar without scrolling.
   const shown = tabs.map((tab) => labelForRoleTab(tab, activeRole));
   const first = shown[0] ?? (activeRole === "admin" ? "Overview" : "Today");
+  const navigationItems = useMemo(() => shown.map((tab) => ({
+    href: tabToHref(tab),
+    label: tab,
+    icon: iconForTab(tab),
+    children: NAV_CHILDREN[tab]?.map((child) => ({ ...child })),
+  })), [shown]);
 
   async function signOut() {
     await fetch("/api/auth", { method: "DELETE" });
@@ -96,9 +102,9 @@ export function AppShell({
           this box's scrollport, which never scrolls) and the nav would scroll
           away with the page. */}
       <div className="flex min-h-dvh bg-surface">
-        {/* SIDEBAR — sage panel, full height, sticky */}
-        <aside className="sticky top-0 hidden h-dvh w-[240px] shrink-0 flex-col overflow-y-auto bg-ambient-panel px-4 py-6 md:flex">
-          <div className="mb-6 flex items-center justify-center gap-2.5 px-1 md:justify-start md:px-2">
+        {/* SIDEBAR — sage panel, full height, sticky, pinned header + scrollable nav + pinned footer */}
+        <aside className="sticky top-0 hidden h-dvh w-[252px] shrink-0 flex-col border-r border-border bg-ambient-panel px-3.5 py-5 md:flex">
+          <div className="mb-4 flex shrink-0 items-center gap-2.5 px-2">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-sm bg-brand-deep text-white">
               {logoPath ? (
                 <MandelaMark path={logoPath} className="h-4.5 w-4.5" title={schoolName} />
@@ -106,46 +112,24 @@ export function AppShell({
                 <span className="text-xs font-bold">{initials(schoolName)}</span>
               )}
             </span>
-            <span className="hidden min-w-0 md:block">
+            <span className="min-w-0 flex-1">
               <span className="block truncate font-display text-[15px] font-bold uppercase tracking-[0.02em] text-ink-950">
                 {schoolName.split(/\s+/).slice(0, 2).join(" ")}
               </span>
-              {motto ? <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-500 line-clamp-2">{motto}</span> : null}
+              {motto ? <span className="mt-0.5 block truncate text-[11px] text-ink-500">{motto}</span> : null}
             </span>
           </div>
 
-          <p className="hidden px-3 pb-1.5 pt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500 md:block">Menu</p>
-          <NavPill
-            responsive
-            className="flex flex-col gap-1"
-            items={shown.map((tab) => ({
-              href: tabToHref(tab),
-              label: tab,
-              icon: iconForTab(tab),
-              children: NAV_CHILDREN[tab]?.map((c) => ({
-                ...c,
-                icon: c.icon,
-              })),
-            }))}
-          />
+          <p className="px-2.5 pb-1.5 pt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Menu</p>
+          <nav aria-label="Main navigation" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5">
+            <NavPill
+              responsive
+              className="flex flex-col gap-0.5"
+              items={navigationItems}
+            />
+          </nav>
 
-          {/* The reference's "Get Pro" card — pinned at the sidebar's foot */}
-          <div className="mt-auto hidden px-1 pb-1 pt-6 md:block">
-            <div className="relative overflow-hidden rounded bg-brand-deep p-4 text-brand-deep-contrast shadow-1">
-              <Sparkles aria-hidden size={64} strokeWidth={1} className="absolute -right-3 -top-3 text-white/[0.07]" />
-              <span className="grid h-8 w-8 place-items-center rounded-sm bg-white/10 text-lime-300">
-                <Sparkles aria-hidden size={16} strokeWidth={1.75} />
-              </span>
-              <p className="mt-3 text-[12.5px] leading-snug text-white/75">
-                Every module your school runs, in one calm place.
-              </p>
-              <span className="mt-3 inline-flex h-9 items-center rounded-sm bg-accent px-3.5 text-[12.5px] font-semibold text-on-accent">
-                {schoolName.split(/\s+/)[0]}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-col items-center gap-2.5 px-1 pt-3 md:flex-row md:justify-start">
+          <div className="mt-3 flex shrink-0 items-center gap-2.5 border-t border-border px-1.5 pt-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-pine-100 text-xs font-semibold text-pine-800">
               {initials(userName)}
             </span>
@@ -217,7 +201,8 @@ function titleFromPath(pathname: string, tabs: string[], first: string): string 
     "/app/people/learners": "Learners",
     "/app/people/guardians": "Guardians & Parents",
     "/app/people/exam-entries": "Exam Entries",
-    "/app/money": "Money",
+    "/app/money": "Finances",
+    "/app/money/collect": "Record payment",
     "/app/reconcile": "Confirm",
     "/app/levies": "Levies",
     "/app/reports": "Fee Reports",

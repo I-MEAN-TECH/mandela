@@ -80,6 +80,8 @@ export const SCHOOL_MIGRATIONS: MigrationFile[] = [
   { name: "057_guardian_read_scope.sql", fullPath: SQL_PATHS.schoolGuardianReadScope },
   { name: "058_offline_outbox_scope.sql", fullPath: SQL_PATHS.schoolOfflineOutboxScope },
   { name: "059_approval_task_scope.sql", fullPath: SQL_PATHS.schoolApprovalTaskScope },
+  { name: "060_finances_navigation.sql", fullPath: SQL_PATHS.schoolFinanceNavigation },
+  { name: "061_finance_audit_read.sql", fullPath: SQL_PATHS.schoolFinanceAuditRead },
 ].map(load);
 
 export const CONTROL_MIGRATIONS: MigrationFile[] = [

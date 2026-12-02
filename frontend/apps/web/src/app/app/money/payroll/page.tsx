@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getPayrollContracts, getPayrollRuns, getPayrollRun, getStaffDirectory } from "@/lib/api";
 import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
+import { Banknote, CalendarCheck2, HandCoins, Users } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
 import { ContractsCard, RunDetail, RunLauncher } from "./PayrollClient";
@@ -47,18 +48,18 @@ export default async function PayrollPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
+        crumb={`${boot.school.name} / Finances`}
         title={<>Payroll, signed off.</>}
-        sub="The bursar prepares from real contracts; the admin signs with a reason; disbursement is a bank file, manual transfers, or M-Pesa. TSC-seconded teachers stay on the state's payroll — shown, never computed."
+        sub="The bursar prepares from real contracts; the admin signs with a reason; disbursement is a bank file, manual transfers, or M-Pesa. TSC-seconded teachers stay on the state's payroll."
         actions={<AppLiveBar />}
       />
 
       <div className="mt-s7 grid gap-s3h">
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="On the school's payroll" value={active.length} note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`} />
-          <KpiCard label="Monthly wage bill" value={<Money cents={Math.round(monthlyBill)} />} note="basic only · termly ÷ 3" />
-          <KpiCard label="Runs" value={runs.runs.length} note={latestRun ? `latest ${latestRun.period} · ${latestRun.state}` : "none yet"} />
-          <KpiCard label="Disbursed this run" value={<Money cents={paidThisPeriod} />} note={latestRun?.disbursed_how ? `via ${latestRun.disbursed_how}` : "awaiting disbursement"} />
+          <KpiCard ink label="On the school's payroll" value={active.length} note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`} icon={<Users size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Monthly wage bill" value={<Money cents={Math.round(monthlyBill)} />} note="basic only · termly ÷ 3" icon={<Banknote size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Runs" value={runs.runs.length} note={latestRun ? `latest ${latestRun.period} · ${latestRun.state}` : "none yet"} icon={<CalendarCheck2 size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Disbursed this run" value={<Money cents={paidThisPeriod} />} note={latestRun?.disbursed_how ? `via ${latestRun.disbursed_how}` : "awaiting disbursement"} icon={<HandCoins size={20} strokeWidth={1.8} />} />
         </div>
 
         <div className="grid gap-s3h">

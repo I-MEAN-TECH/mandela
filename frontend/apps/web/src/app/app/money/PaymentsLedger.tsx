@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
-import { updatePaymentAction, type PaymentRow, type PaymentDetails } from "@/lib/api";
+import { getPayments, reversePaymentAction, updatePaymentAction, type PaymentLedgerData, type PaymentRow, type PaymentDetails } from "@/lib/api";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
 const PAGE_SIZE = 25;
@@ -29,16 +29,23 @@ export function paginatePayments<T>(rows: T[], page: number, pageSize = PAGE_SIZ
   return rows.slice(Math.max(0, page) * pageSize, Math.max(0, page + 1) * pageSize);
 }
 
+export function formatReceiptAmount(amountCents: string): string {
+  const shillings = Number(amountCents) / 100;
+  return `Ksh ${new Intl.NumberFormat("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(shillings)}`;
+}
+
 /**
  * The payments ledger — newest first, and every row answers for itself:
  * View shows the captured proof, Edit corrects it (audited, admin/bursar),
  * Print opens the receipt. A payment that was keyed wrong stays findable
  * and fixable — never silently wrong.
  */
-export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; canEdit: boolean }) {
+export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerData; canEdit: boolean }) {
   const router = useRouter();
+  const [ledger, setLedger] = useState(initial);
   const [viewing, setViewing] = useState<PaymentRow | null>(null);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
+  const [reversing, setReversing] = useState<PaymentRow | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [query, setQuery] = useState("");
   const [className, setClassName] = useState("");
@@ -47,16 +54,40 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0);
-  const filtered = useMemo(() => filterPayments(payments, { query, className, method, state, dateFrom, dateTo }), [payments, query, className, method, state, dateFrom, dateTo]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const visiblePayments = paginatePayments(filtered, Math.min(page, pageCount - 1));
-  const classNames = useMemo(() => [...new Set(payments.map((payment) => payment.class_name).filter((value): value is string => Boolean(value)))].sort(), [payments]);
-  const states = useMemo(() => [...new Set(payments.map((payment) => payment.state))].sort(), [payments]);
+  const [loading, setLoading] = useState(false);
+  const didMount = useRef(false);
+  const pageCount = Math.max(1, Math.ceil(ledger.total / PAGE_SIZE));
+  const classNames = ledger.classes;
+  const states = useMemo(() => [...new Set([...ledger.payments.map((payment) => payment.state), "confirmed", "pending"])].sort(), [ledger.payments]);
   const resetPage = () => setPage(0);
+
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true;
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      void getPayments({
+        page, pageSize: PAGE_SIZE, search: query || undefined,
+        className: className || undefined, method: method || undefined, state: state || undefined,
+        dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
+      }).then((result) => {
+        if (active) setLedger(result);
+      }).finally(() => {
+        if (active) setLoading(false);
+      });
+    }, query ? 250 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [page, query, className, method, state, dateFrom, dateTo]);
 
   return (
     <Card>
-      <CardHead title="Recent payments" sub="The ledger — newest first. Every row: view, edit, print." />
+      <CardHead title="Payment ledger" sub="Newest first. Correct pending entries; reverse a confirmed mistake with a reason." />
       <div className="grid gap-2 border-b border-paper-200 pb-s4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Payment filters">
         <label className="text-[12px] font-semibold text-ink-700">Search receipt or learner<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder="Receipt, learner or class…" className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2.5 text-[12.5px]" /></label>
         <label className="text-[12px] font-semibold text-ink-700">Class<select value={className} onChange={(event) => { setClassName(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]"><option value="">All classes</option>{classNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
@@ -65,9 +96,12 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
         <label className="text-[12px] font-semibold text-ink-700">From date<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]" /></label>
         <label className="text-[12px] font-semibold text-ink-700">To date<input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]" /></label>
       </div>
-      {payments.length === 0 ? (
+      {loading ? <p className="py-2 text-sm text-muted" role="status">Updating payment list…</p> : null}
+      {ledger.error ? (
+        <EmptyState title="Payments are unavailable" body={ledger.error} />
+      ) : ledger.total === 0 && ![query, className, method, state, dateFrom, dateTo].some(Boolean) ? (
         <EmptyState title="No payments yet" body="Confirmed payments appear here instantly." />
-      ) : filtered.length === 0 ? (
+      ) : ledger.total === 0 ? (
         <EmptyState title="No payments match" body="Clear or widen the ledger filters to see authorized payments." />
       ) : (
         <>
@@ -81,7 +115,7 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
               { key: "paid_at", title: "Paid at" },
               { key: "actions", title: "", align: "right" },
             ]}
-            rows={visiblePayments.map((p) => ({
+            rows={ledger.payments.map((p) => ({
               receipt_no: <span className="font-mono text-xs">{p.receipt_no}</span>,
               learner: (
                 <span>
@@ -103,14 +137,24 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
                   >
                     View
                   </button>
-                  {canEdit ? (
+                  {canEdit && p.state === "pending" ? (
                     <button
                       type="button"
                       onClick={() => setEditing(p)}
                       className="h-8 rounded-pill border border-border bg-surface px-3 text-[12px] font-semibold hover:bg-paper-100"
-                      aria-label={`Edit ${p.receipt_no}`}
+                      aria-label={`Correct pending ${p.receipt_no}`}
                     >
-                      Edit
+                      Correct
+                    </button>
+                  ) : null}
+                  {canEdit && (p.state === "pending" || p.state === "confirmed") ? (
+                    <button
+                      type="button"
+                      onClick={() => setReversing(p)}
+                      className="h-8 rounded-pill border border-danger/30 bg-surface px-3 text-[12px] font-semibold text-danger hover:bg-danger-bg"
+                      aria-label={`Reverse ${p.receipt_no}`}
+                    >
+                      Reverse
                     </button>
                   ) : null}
                   <a
@@ -126,9 +170,9 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
               ),
             }))}
           />
-          {filtered.length > PAGE_SIZE ? (
+          {ledger.total > PAGE_SIZE ? (
             <div className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-ink-600">
-              <span>{Math.min(page * PAGE_SIZE + 1, filtered.length)}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span>
+              <span>{Math.min(page * PAGE_SIZE + 1, ledger.total)}–{Math.min((page + 1) * PAGE_SIZE, ledger.total)} of {ledger.total}</span>
               <span className="flex gap-2">
                 <Button size="sm2" variant="ghost" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button>
                 <Button size="sm2" variant="ghost" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button>
@@ -153,6 +197,17 @@ export function PaymentsLedger({ payments, canEdit }: { payments: PaymentRow[]; 
           }}
         />
       ) : null}
+      {reversing ? (
+        <ReverseDialog
+          payment={reversing}
+          onClose={() => setReversing(null)}
+          onSaved={(text) => {
+            setReversing(null);
+            setMsg({ ok: true, text });
+            router.refresh();
+          }}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -169,7 +224,7 @@ function ViewDialog({ payment: p, onClose }: { payment: PaymentRow; onClose: () 
         </div>
         <dl className="mt-s4 grid gap-2 text-[13px]">
           <Row k="Learner" v={`${p.learner}${p.class_name ? ` · ${p.class_name}` : ""}`} />
-          <Row k="Amount" v={`Ksh ${Number(p.amount_cents).toLocaleString("en-KE")}`} />
+          <Row k="Amount" v={formatReceiptAmount(p.amount_cents)} />
           <Row k="Method" v={p.method} />
           {p.method === "mpesa" ? (
             <>
@@ -193,6 +248,9 @@ function ViewDialog({ payment: p, onClose }: { payment: PaymentRow; onClose: () 
           ) : null}
           {p.reference ? <Row k="Reference" v={p.reference} /> : null}
           <Row k="Paid at" v={new Date(p.paid_at).toLocaleString("en-KE")} />
+          {p.recorded_by ? <Row k="Recorded by" v={p.recorded_by} /> : null}
+          {p.last_action ? <Row k="Last change" v={`${p.last_action}${p.last_changed_by ? ` · ${p.last_changed_by}` : ""}${p.last_changed_at ? ` · ${new Date(p.last_changed_at).toLocaleString("en-KE")}` : ""}`} /> : null}
+          {p.last_change_reason ? <Row k="Change reason" v={p.last_change_reason} /> : null}
         </dl>
         <div className="mt-s4 flex flex-wrap gap-s3">
           <a
@@ -273,7 +331,12 @@ function EditDialog({ payment: p, onClose, onSaved }: {
         <p className="mt-1 text-[12.5px] text-muted">Every change is written to the audit log with what it was before.</p>
         <div className="mt-s4 grid gap-2 text-[13px]">
           <label htmlFor="edit-amount" className="block font-semibold">Amount (Ksh)</label>
-          <input id="edit-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          <input id="edit-amount" value={amount} onChange={(e) => {
+            const cleaned = e.target.value.replace(/[^\d.]/g, "");
+            const [whole = "", ...rest] = cleaned.split(".");
+            const formatted = whole ? Number(whole).toLocaleString("en-KE") : "";
+            setAmount(rest.length > 0 ? `${formatted}.${rest.join("").slice(0, 2)}` : formatted);
+          }} inputMode="decimal" className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring" />
           <label htmlFor="edit-method" className="block font-semibold">Method</label>
           <select id="edit-method" value={method} onChange={(e) => setMethod(e.target.value)} className="h-11 w-full rounded-sm border border-border bg-surface px-3 text-[13.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -315,6 +378,54 @@ function EditDialog({ payment: p, onClose, onSaved }: {
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ReverseDialog({ payment, onClose, onSaved }: {
+  payment: PaymentRow;
+  onClose: () => void;
+  onSaved: (text: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    const result = await reversePaymentAction({ paymentId: payment.id, reason });
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error ?? "The receipt could not be reversed.");
+      return;
+    }
+    onSaved(`Receipt ${payment.receipt_no} reversed. Record a new receipt for the corrected amount if needed.`);
+  }
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal aria-labelledby="reverse-payment-title" onClick={onClose}>
+      <form className="w-full max-w-md rounded-sm border border-border bg-surface p-s5 shadow-lg" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <h3 id="reverse-payment-title" className="font-display text-lg font-bold text-ink-950">Reverse receipt {payment.receipt_no}</h3>
+        <p className="mt-2 text-sm leading-relaxed text-muted">This marks the receipt as reversed and removes it from collected totals. It does not move money or issue a refund. Keep the reason in the audit trail.</p>
+        <label htmlFor="reverse-payment-reason" className="mt-s4 block text-sm font-semibold text-ink-800">Reason</label>
+        <textarea
+          id="reverse-payment-reason"
+          required
+          minLength={8}
+          maxLength={300}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          className="mt-1.5 min-h-24 w-full rounded-sm border border-border bg-surface p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          placeholder="For example: duplicate receipt entered against the wrong learner"
+        />
+        {error ? <p className="mt-2 text-sm text-danger" role="alert">{error}</p> : null}
+        <div className="mt-s4 flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={saving || reason.trim().length < 8}>
+            {saving ? "Reversing…" : "Reverse receipt"}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

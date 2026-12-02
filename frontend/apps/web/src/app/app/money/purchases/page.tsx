@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getPurchasesOverview } from "@/lib/api";
 import { KpiCard, Money, SerifHeader } from "@mandela/ui";
+import { Building2, CheckSquare, ClipboardList, Package } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
 import { PurchasesClient } from "./PurchasesClient";
@@ -15,7 +16,7 @@ export default async function PurchasesPage() {
   if (!me) redirect("/login");
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar", "principal"].includes(me.principal.role ?? "")) redirect("/app");
-  await requireBootstrap();
+  const boot = await requireBootstrap();
 
   const data = await getPurchasesOverview();
   if ("error" in data) {
@@ -34,18 +35,18 @@ export default async function PurchasesPage() {
 
   return (
     <div className="flex flex-col gap-s6">
-      <AppLiveBar />
       <SerifHeader
-        crumb="Money / Purchases & Suppliers"
+        crumb={`${boot.school.name} / Finances`}
         title="Every shilling out, on the record."
-        sub="The supplier book and the purchase pipeline — nothing is ordered, received or paid without a step on the trail. This is the spreadsheet we replace."
+        sub="The supplier book and the purchase pipeline — nothing is ordered, received or paid without a step on the trail."
+        actions={<AppLiveBar />}
       />
 
       <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Open commitments" value={<Money cents={Number(data.openTotalCents)} />} note="draft → ordered, not yet paid" />
-        <KpiCard label="Open requests" value={open.length} note={open.length ? "move them along below" : "pipeline clear"} tone={open.length ? "warn" : "ok"} />
-        <KpiCard label="Active suppliers" value={activeSuppliers} note={`${data.suppliers.length} on the book`} />
-        <KpiCard label="Awaiting approval" value={data.requests.filter((r) => r.state === "submitted").length} note="leaders sign these" tone={data.requests.some((r) => r.state === "submitted") ? "warn" : "ok"} />
+        <KpiCard ink label="Open commitments" value={<Money cents={Number(data.openTotalCents)} />} note="draft → ordered, not yet paid" icon={<ClipboardList size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Open requests" value={open.length} note={open.length ? "move them along below" : "pipeline clear"} tone={open.length ? "warn" : "ok"} icon={<Package size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Active suppliers" value={activeSuppliers} note={`${data.suppliers.length} on the book`} icon={<Building2 size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Awaiting approval" value={data.requests.filter((r) => r.state === "submitted").length} note="leaders sign these" tone={data.requests.some((r) => r.state === "submitted") ? "warn" : "ok"} icon={<CheckSquare size={20} strokeWidth={1.8} />} />
       </div>
 
       <PurchasesClient data={data} canDecide={canDecide} />

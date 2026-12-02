@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 
 import { useState } from "react";
-import { Button, EmptyState, Wizard } from "@mandela/ui";
+import { Button, EmptyState, Money, Wizard } from "@mandela/ui";
 import type { LearnerRow, PaymentDetails } from "@/lib/api";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
@@ -41,15 +41,21 @@ export function paymentLearnerWorkspaceHref() { return "/app/people/learners"; }
  */
 export function PayForm({
   learners,
+  balances = {},
+  balanceUnavailable = false,
   action,
 }: {
   learners: LearnerRow[];
+  balances?: Record<string, string>;
+  balanceUnavailable?: boolean;
   action: (input: {
     learnerId: string; amountCents: number; method: string; reference?: string;
-    details?: PaymentDetails; paidAt?: string;
+    details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed";
   }) => Promise<{ ok: boolean; error?: string; data?: unknown }>;
 }) {
   const [method, setMethod] = useState<PaymentMethod>("mpesa");
+  const [pendingVerification, setPendingVerification] = useState(false);
+  const [savedReceiptNo, setSavedReceiptNo] = useState<string | null>(null);
   const [reference, setReference] = useState("");
   // Method-specific details — what the method demands, captured here so the
   // receipt and ledger can answer "show me the proof" for every shilling.
@@ -74,6 +80,7 @@ export function PayForm({
   };
 
   const learner = learners.find((l) => l.id === learnerId);
+  const learnerBalanceCents = learner ? balances[learner.id] : undefined;
   const classNames = [...new Set(learners.map((l) => l.class).filter((value): value is string => Boolean(value)))].sort();
   const learnerChoices = paymentLearnerChoices(learners, learnerQuery, classFilter);
   const filteredLearnerCount = learners.filter((candidate) =>
@@ -82,7 +89,13 @@ export function PayForm({
   ).length;
   const amountNum = Number((amount || "").replace(/,/g, ""));
   const amountValid = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= 10_000_000;
-  const sh = (c: number) => `Ksh ${c.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+  const sh = (ksh: number) => `Ksh ${ksh.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
+  const formatAmountInput = (raw: string) => {
+    const cleaned = raw.replace(/[^\d.]/g, "");
+    const [whole = "", ...rest] = cleaned.split(".");
+    const formattedWhole = whole ? Number(whole).toLocaleString("en-KE") : "";
+    return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
+  };
 
   if (learners.length === 0) {
     return (
@@ -168,23 +181,34 @@ export function PayForm({
           hint: "Shillings only — e.g. 8500. The receipt records cents automatically.",
           content: (
             <div>
+              {learner ? (
+                <div className="mb-s3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-paper-50 px-3 py-2.5">
+                  <span>
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted">Current learner balance</span>
+                    <span className="text-xs text-ink-600">{learner.name} · {learner.class ?? learner.admission_no}</span>
+                  </span>
+                  <span className="font-semibold text-ink-950">
+                    {balanceUnavailable ? "Unavailable" : learnerBalanceCents === undefined ? "No current balance" : <Money cents={learnerBalanceCents} />}
+                  </span>
+                </div>
+              ) : null}
               <label htmlFor="payform-amount" className="block text-[13px] font-semibold">
                 Amount (Ksh)
               </label>
               <input
                 id="payform-amount"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => setAmount(formatAmountInput(e.target.value))}
                 inputMode="decimal"
                 autoComplete="off"
-                placeholder="8500"
+                placeholder="8,500"
                 className="mt-1.5 h-14 w-full rounded-sm border border-border bg-surface px-3.5 text-lg font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
           ),
           validate: () =>
             amountValid ? null : "Type an amount greater than zero — for example 8500",
-          answers: [{ label: "Amount", value: amountValid ? sh(amountNum * 100) : "—" }],
+          answers: [{ label: "Amount", value: amountValid ? sh(amountNum) : "—" }],
         },
         {
           title: "How paid",
@@ -196,7 +220,7 @@ export function PayForm({
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setMethod(m)}
+                    onClick={() => { setMethod(m); setPendingVerification(m === "bank" || m === "cheque"); }}
                     aria-pressed={method === m}
                     className={`min-h-12 rounded-pill px-4 text-[13px] font-semibold ${
                       method === m ? "bg-primary text-on-primary" : "border border-border bg-surface text-text hover:bg-paper-100"
@@ -320,6 +344,17 @@ export function PayForm({
                 autoComplete="off"
                 className="mt-1.5 h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
+              {method === "bank" || method === "cheque" ? (
+                <label className="flex min-h-12 items-center gap-3 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink-800">
+                  <input
+                    type="checkbox"
+                    checked={pendingVerification}
+                    onChange={(event) => setPendingVerification(event.target.checked)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  Hold as pending until the bank payment is verified
+                </label>
+              ) : null}
             </div>
           ),
           validate: () => {
@@ -350,6 +385,9 @@ export function PayForm({
                   { label: "Bank", value: bankName || "—" },
                 ]
               : []),
+            ...(method === "bank" || method === "cheque"
+              ? [{ label: "Status", value: pendingVerification ? "Pending confirmation" : "Confirmed now" }]
+              : []),
             { label: "Reference", value: reference || "—" },
           ],
         },
@@ -365,12 +403,14 @@ export function PayForm({
               reference: reference || undefined,
               details: details(),
               paidAt: method === "mpesa" && mpesaTime ? new Date(mpesaTime).toISOString() : undefined,
+              state: pendingVerification && (method === "bank" || method === "cheque") ? "pending" : "confirmed",
             });
           } catch {
             return { error: "We couldn’t confirm whether this payment was saved. Check Recent payments before trying again." };
           }
           if (!res.ok) return { error: res.error || "Payment could not be saved. Check the details and try again." };
           const receipt = (res.data as { receipt_no?: string } | undefined)?.receipt_no;
+          setSavedReceiptNo(receipt ?? null);
           setAmount("");
           setReference("");
           setMpesaCode("");
@@ -382,21 +422,32 @@ export function PayForm({
           setChequeDate("");
           setLearnerId("");
           setLearnerQuery("");
-          return receipt || "Payment recorded — check Recent payments for the receipt number.";
+          return receipt
+            ? `${receipt}${pendingVerification ? " · awaiting confirmation" : " · confirmed"}`
+            : "Payment recorded — check Recent payments for the receipt number.";
         })()
       }
       doneTitle="Payment recorded"
       doneHint="Use the receipt number with the payer. If no number appears, check Recent payments before recording again."
       renderDoneActions={() => (
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={() => {
-            setResetKey((k) => k + 1);
-          }}
-        >
-          Record another payment
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          {savedReceiptNo ? (
+            <a
+              href={`/print/receipt?receiptNo=${encodeURIComponent(savedReceiptNo)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-12 items-center rounded-sm border border-border bg-surface px-4 text-sm font-semibold text-ink-900 hover:bg-paper-100"
+            >Open / print receipt</a>
+          ) : null}
+          <Button variant="primary" size="lg" onClick={() => {
+            setResetKey((key) => key + 1);
+            setMethod("mpesa");
+            setPendingVerification(false);
+            setSavedReceiptNo(null);
+          }}>
+            Record another payment
+          </Button>
+        </div>
       )}
     />
   );

@@ -10,6 +10,7 @@ import {
   createFeePlanAction,
   setFeeConsentAction,
   answerLevyAction,
+  type FeeStructureRow,
 } from "@/lib/api";
 
 /**
@@ -23,46 +24,69 @@ const inputCx =
   "w-full rounded-sm border border-ink-200 bg-paper px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-pine focus:outline-none";
 const labelCx = "mb-1 block text-[13px] font-semibold text-ink-900";
 
-export function StructureForm({ classes }: { classes: { id: number; name: string }[] }) {
+export function StructureForm({ classes, structures }: { classes: { id: number; name: string }[]; structures: FeeStructureRow[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const [selectedId, setSelectedId] = useState("");
+  const [name, setName] = useState("");
+  const [classId, setClassId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [isOptional, setIsOptional] = useState(false);
 
-  function submit(fd: FormData) {
-    const name = String(fd.get("name") ?? "").trim();
-    const amount = String(fd.get("amount") ?? "").trim();
-    const classId = String(fd.get("classId") ?? "");
-    if (name.length < 2) return setErr("Give the fee item a name (min 2 letters).");
+  function selectStructure(id: string) {
+    setSelectedId(id);
+    const row = structures.find((item) => item.id === id);
+    setName(row?.name ?? "");
+    setClassId(row?.class_id ? String(row.class_id) : "");
+    setAmount(row ? (Number(row.amount_cents) / 100).toFixed(2) : "");
+    setIsOptional(row?.is_optional ?? false);
+    setErr(null);
+    setOk(false);
+  }
+
+  function submit() {
+    const cleanName = name.trim();
+    if (cleanName.length < 2) return setErr("Give the fee item a name (min 2 letters).");
     const shillings = Number(amount);
     if (!Number.isFinite(shillings) || shillings <= 0) return setErr("Enter the amount in Ksh (numbers only).");
     setErr(null);
     start(async () => {
       const r = await upsertFeeStructureAction({
-        name,
+        ...(selectedId ? { id: selectedId } : {}),
+        name: cleanName,
         classId: classId ? Number(classId) : null,
         amountCents: Math.round(shillings * 100),
-        isOptional: fd.get("isOptional") === "on",
+        isOptional,
       });
       if (r && "error" in r) return setErr(r.error ?? "Could not save.");
       setOk(true);
-      setTimeout(() => setOk(false), 2500);
       router.refresh();
     });
   }
 
   return (
     <Card>
-      <CardHead title="Add or update a fee item" sub="Billed for the current term · saved with one audit line" />
-      <form action={submit} className="grid gap-s2">
+      <CardHead title={selectedId ? "Edit fee rule" : "Add a fee rule"} sub="New amounts apply to bills created after saving. Existing learner bills keep their amount." />
+      <div className="grid gap-s2">
+        {structures.length ? (
+          <div>
+            <label className={labelCx} htmlFor="fee-edit-existing">Edit an existing rule</label>
+            <select id="fee-edit-existing" value={selectedId} onChange={(event) => selectStructure(event.target.value)} className={inputCx}>
+              <option value="">Create a new fee rule</option>
+              {structures.map((row) => <option key={row.id} value={row.id}>{row.name} · {row.class_name ?? "All classes"}</option>)}
+            </select>
+          </div>
+        ) : null}
         <div>
           <label className={labelCx} htmlFor="fee-name">Name</label>
-          <input id="fee-name" name="name" className={inputCx} placeholder="Tuition · Term 2" required />
+          <input id="fee-name" value={name} onChange={(event) => setName(event.target.value)} className={inputCx} placeholder="Tuition · Term 2" required />
         </div>
         <div className="grid gap-s2 sm:grid-cols-2">
           <div>
-            <label className={labelCx} htmlFor="fee-class">Class</label>
-            <select id="fee-class" name="classId" className={inputCx} defaultValue="">
+            <label className={labelCx} htmlFor="fee-class">Class or stream</label>
+            <select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)} className={inputCx}>
               <option value="">All classes</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
@@ -71,17 +95,17 @@ export function StructureForm({ classes }: { classes: { id: number; name: string
           </div>
           <div>
             <label className={labelCx} htmlFor="fee-amount">Amount (Ksh)</label>
-            <input id="fee-amount" name="amount" inputMode="decimal" className={inputCx} placeholder="12500" required />
+            <input id="fee-amount" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className={inputCx} placeholder="12500" required />
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="isOptional" className="h-4 w-4 accent-pine" />
+          <input type="checkbox" checked={isOptional} onChange={(event) => setIsOptional(event.target.checked)} className="h-4 w-4 accent-pine" />
           Optional levy — bills only after a guardian consents
         </label>
         {err ? <p className="text-sm font-semibold text-danger">{err}</p> : null}
-        {ok ? <p className="text-sm font-semibold text-ok">Saved — the fee line is live for this term.</p> : null}
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save fee item"}</Button>
-      </form>
+        {ok ? <p className="text-sm font-semibold text-ok" role="status">Saved. The change is recorded in the audit history.</p> : null}
+        <Button onClick={submit} disabled={pending}>{pending ? "Saving…" : selectedId ? "Save changes" : "Create fee rule"}</Button>
+      </div>
     </Card>
   );
 }

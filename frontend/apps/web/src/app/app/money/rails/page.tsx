@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getRailsOverview, getLearners } from "@/lib/api";
 import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
+import { CheckCheck, HelpCircle, Keyboard, Sparkles } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
 import { CsvImportCard, RailsQueue } from "./RailsClient";
@@ -27,18 +28,18 @@ export default async function RailsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
+        crumb={`${boot.school.name} / Finances`}
         title={<>Money rails, assist only.</>}
-        sub="Bank statements and M-Pesa callbacks become suggestions — the engine guesses, you confirm in one tap. When the API is down or power is out, you key by hand and the system never blinks."
+        sub="Bank statements and M-Pesa callbacks become suggestions — you confirm before any receipt posts."
         actions={<AppLiveBar />}
       />
 
       <div className="mt-s7 grid gap-s3h">
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="Exact matches" value={rails.stats.auto} note="admission no in the reference" />
-          <KpiCard label="Name guesses" value={rails.stats.suggested} note="verify before confirming" />
-          <KpiCard label="Unmatched" value={rails.stats.unmatched} note="pick the learner by hand" />
-          <KpiCard label="Manual-entry share" value={`${rails.stats.manualShare}%`} note="kept visible — the hand still leads" />
+          <KpiCard ink label="Exact matches" value={rails.stats.auto} note="admission no in the reference" icon={<CheckCheck size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Name guesses" value={rails.stats.suggested} note="verify before confirming" icon={<Sparkles size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Unmatched" value={rails.stats.unmatched} note="pick the learner by hand" icon={<HelpCircle size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Manual-entry share" value={`${rails.stats.manualShare}%`} note="kept visible — the hand still leads" icon={<Keyboard size={20} strokeWidth={1.8} />} />
         </div>
 
         <div className="grid gap-s3h">

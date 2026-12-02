@@ -27,7 +27,9 @@ export default async function PayrollDashPage() {
     );
   }
 
-  const netShare = dash.collectedCents > 0 ? Math.min(100, Math.round((100 * dash.grossDueCents) / dash.collectedCents)) : 0;
+  const coverPct = dash.grossDueCents > 0 ? Math.min(100, Math.round((100 * dash.collectedCents) / dash.grossDueCents)) : 100;
+  const shortfall = Math.max(0, dash.grossDueCents - dash.collectedCents);
+  const shortfallLabel = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(shortfall / 100);
 
   return (
     <>
@@ -42,10 +44,11 @@ export default async function PayrollDashPage() {
         <KpiCard ink label={`Salaries due · ${dash.month}`} value={<Money cents={dash.grossDueCents} />} note={`${dash.staffPaid} ${noun(dash.staffPaid, "staff", "staff")} on the run`} />
         <KpiCard label="Collected this month" value={<Money cents={dash.collectedCents} />} tone="ok" />
         <KpiCard
-          label="Collections cover payroll"
-          value={`${dash.collectedCents > 0 ? 100 - Math.min(100, netShare) : 0}%`}
-          note="headroom after salaries"
-          tone={dash.collectedCents >= dash.grossDueCents ? "ok" : "warn"}
+          label="Payroll covered by collections"
+          value={`${coverPct}%`}
+          note={shortfall ? `Ksh ${shortfallLabel} still to cover` : "Current month's collections cover this month's gross payroll"}
+          meter={{ value: coverPct, ok: shortfall === 0 }}
+          tone={shortfall ? "warn" : "ok"}
         />
         <KpiCard label="Run state" value={dash.runState} note="this month's payroll run" />
       </div>
@@ -57,8 +60,8 @@ export default async function PayrollDashPage() {
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <ExportCsv month={dash.month} />
-        <Link href="/app/people/staff" className="text-[13px] font-semibold text-pine-700 underline-offset-4 hover:underline">
-          Payroll runs &amp; contracts →
+        <Link href="/app/money/payroll" className="text-[13px] font-semibold text-pine-700 underline-offset-4 hover:underline">
+          Open payroll runs &amp; contracts →
         </Link>
       </div>
     </>

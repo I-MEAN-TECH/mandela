@@ -1,7 +1,8 @@
 import { requireSession, requireBootstrap, getClasses, getLearners, getFeeStructures, getFeeDiscounts, getFeePlans, getFeeExtras } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money } from "@mandela/ui";
+import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money, StatusPill } from "@mandela/ui";
+import { Banknote, Percent, Receipt, Tag } from "lucide-react";
 import { redirect } from "next/navigation";
-import { TwinLinks } from "@/components/TwinLinks";
+import { ButtonLink } from "@/components/ButtonLink";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
 import { StructureForm, ApplyButton, ConsentToggle, LevyConsentDesk, DiscountForm, PlanForm } from "./FeesClient";
@@ -27,7 +28,15 @@ export default async function FeeStructuresPage() {
     getLearners(),
     getFeeExtras(),
   ]);
-  if ("error" in fees || "error" in discounts || "error" in plans) redirect("/app/money");
+  if ("error" in fees || "error" in discounts || "error" in plans) {
+    const errMsg = ("error" in fees && fees.error) || ("error" in discounts && discounts.error) || ("error" in plans && plans.error) || "Fee structures could not be loaded.";
+    return (
+      <div className="grid gap-s5">
+        <SerifHeader crumb={`${boot.school.name} / Finances`} title={<>Fee structures.</>} actions={<AppLiveBar />} />
+        <EmptyState title="Fee structures unavailable" body={String(errMsg)} />
+      </div>
+    );
+  }
 
   const rows = fees.rows;
   const required = rows.filter((r) => !r.is_optional);
@@ -39,45 +48,51 @@ export default async function FeeStructuresPage() {
     id: l.id,
     name: l.name,
   }));
-  const discountPct = "discountPct" in extras ? extras.discountPct : 0;
   const avgFee = "avgFeeCents" in extras ? extras.avgFeeCents : 0;
   const learnersCharged = "learnersCharged" in extras ? extras.learnersCharged : 0;
 
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
+        crumb={`${boot.school.name} / Finances`}
         title={<>Fees, set once.</>}
         sub={`Structures, sibling discounts and instalment plans for ${fees.currentTerm.label}. You key the lines; “Apply to class” only assists — every bill stays attributable.`}
-        actions={<AppLiveBar />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="#create-structure-form" variant="primary" size="sm">Create fee structure</ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
       <div className="mt-s7 grid gap-s3h">
-        <TwinLinks
-          label="Pricing"
-          twins={[
-            { href: "/app/money/fees", label: "Fee structures" },
-            { href: "/app/levies", label: "Levies" },
-          ]}
-        />
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard ink label="Required per learner" value={<Money cents={totalRequired} />} note={`${required.length} automatic ${required.length === 1 ? "item" : "items"}`} />
           <KpiCard label="Optional levies" value={optional.length} note="billed after consent" />
-          <KpiCard label="Discount rules" value={discounts.filter((d) => d.active).length} note={"discountPct" in extras ? `leakage ${extras.discountPct}% of billed value` : "sibling rules active"} />
+          <KpiCard label="Discount rules" value={discounts.filter((d) => d.active).length} note="active sibling rules" />
           <KpiCard ink label="Avg fee per learner" value={<Money cents={avgFee} />} note={`${learnersCharged} ${noun(learnersCharged, "learner")} billed`} />
         </div>
 
         <div className="grid gap-s3h">
           <Card className="min-w-0">
-            <CardHead title="Fee structures" sub={`${fees.currentTerm.label} · per-learner amounts`} />
+            <CardHead
+              title="Fee structures"
+              sub={`${fees.currentTerm.label} · per-learner amounts`}
+              action={<ButtonLink href="#create-structure-form" variant="primary" size="sm">Create fee structure</ButtonLink>}
+            />
             {rows.length === 0 ? (
-              <EmptyState title="No fee items yet" body="Add the first fee item on the right — it becomes this term's billing line." />
+              <EmptyState
+                title="No fee items yet"
+                body="Create your first fee structure for this term."
+                action={<ButtonLink href="#create-structure-form" variant="primary">Create fee structure</ButtonLink>}
+              />
             ) : (
               <DataTable
                 columns={[
                   { key: "name", title: "Item" },
                   { key: "class", title: "Class" },
                   { key: "amount", title: "Amount", align: "right" },
+                  { key: "lastChange", title: "Last changed" },
                   { key: "consent", title: "Billing" },
                   { key: "apply", title: "" },
                 ]}
@@ -85,6 +100,11 @@ export default async function FeeStructuresPage() {
                   name: r.name,
                   class: r.class_name ?? "All classes",
                   amount: <Money cents={r.amount_cents} />,
+                  lastChange: r.last_changed_at ? (
+                    <span className="text-xs leading-snug text-muted" title={r.last_changed_at}>
+                      {r.last_changed_by ?? "Staff"} · {new Date(r.last_changed_at).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}
+                    </span>
+                  ) : <span className="text-xs text-muted">No change record</span>,
                   consent: (
                     <span className="inline-flex items-center gap-2">
                       {r.is_optional ? (
@@ -95,13 +115,24 @@ export default async function FeeStructuresPage() {
                       <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
                     </span>
                   ),
-                  apply: <ApplyButton structureId={r.id} name={r.name} />,
+                  apply: (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {r.used_in_term ? (
+                        <StatusPill tone="neutral">In use this term</StatusPill>
+                      ) : (
+                        <a href="#create-structure-form" className="text-xs font-semibold text-pine-700 underline-offset-4 hover:underline">
+                          Edit
+                        </a>
+                      )}
+                      <ApplyButton structureId={r.id} name={r.name} />
+                    </span>
+                  ),
                 }))}
               />
             )}
           </Card>
-          <div className="grid gap-s3h">
-            <StructureForm classes={classList} />
+          <div id="create-structure-form" className="grid gap-s3h scroll-mt-6">
+            <StructureForm classes={classList} structures={rows} />
             <LevyConsentDesk
               structures={optional.map((o) => ({ id: Number(o.id), name: o.name }))}
               learners={learnerList}

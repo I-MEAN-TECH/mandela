@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getPocketWallets, getLaundryCustody } from "@/lib/api";
 import { KpiCard, SerifHeader, Money } from "@mandela/ui";
+import { BedDouble, Sun, Users, Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
 import { PocketClient } from "./PocketClient";
@@ -26,17 +27,17 @@ export default async function PocketPage() {
   return (
     <>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
+        crumb={`${boot.school.name} / Finances`}
         title="Pocket money"
         sub="Learner wallets run at the counter — honest balances, audited movements."
         actions={<AppLiveBar />}
       />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard ink label="Held for learners" value={<Money cents={total} />} note="a liability, not income" />
-        <KpiCard label="Wallets" value={wallets.length} />
-        <KpiCard label="Boarders" value={boarders.length} note="weekly spenders" />
-        <KpiCard label="Day scholars" value={wallets.length - boarders.length} />
+        <KpiCard ink label="Held for learners" value={<Money cents={total} />} note="a liability, not income" icon={<Wallet size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Wallets" value={wallets.length} icon={<Users size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Boarders" value={boarders.length} note="weekly spenders" icon={<BedDouble size={20} strokeWidth={1.8} />} />
+        <KpiCard label="Day scholars" value={wallets.length - boarders.length} icon={<Sun size={20} strokeWidth={1.8} />} />
       </div>
 
       <div className="mt-6">

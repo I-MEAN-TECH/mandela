@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { config } from "../config.js";
 import { getControlPool, getSchoolPool, withRlsSession, type PoolClient } from "../db/pool.js";
+import { buildPaymentLedgerQuery, type PaymentLedgerFilters } from "./moneyLedger.js";
 import { verifyPassword, hashPassword } from "./password.js";
 import { canManagePeople, peopleStaffDirectoryColumns } from "./peopleAccess.js";
 export { canReadGuardianDirectory } from "./peopleAccess.js";
@@ -199,13 +200,13 @@ export interface Bootstrap {
  * defaults, because the defaults are the product floor.
  */
 export const DEFAULT_NAV: Record<string, string[]> = {
-  admin: ["Overview", "Money", "Spend", "People", "Academics", "Operations", "Care", "Insights", "Settings"],
-  bursar: ["Today", "Collect", "Reconcile", "Levies", "Reports"],
+  admin: ["Overview", "Finances", "People", "Academics", "Operations", "Care", "Insights", "Settings"],
+  bursar: ["Today", "Finances"],
   driver: ["Today", "Transport"],
   parent: ["Home", "Pay", "Homework", "Messages", "Profile"],
-  counter: ["Today", "Visitors", "Inquiries", "Directory"],
+  counter: ["Today", "Finances", "Visitors", "Inquiries", "Directory"],
   teacher: ["Today", "Mark", "Homework", "Messages", "Class"],
-  principal: ["Today", "Operations", "Approve", "Reports", "Broadcast", "Directory", "Academics"],
+  principal: ["Today", "Finances", "Operations", "Approve", "Broadcast", "Directory", "Academics"],
   dorm_parent: ["Today", "Hostel", "Laundry"],
   janitor: ["Today", "Facilities", "Store"],
   librarian: ["Today", "Library", "Directory"],
@@ -411,17 +412,17 @@ export async function reportData(
 ): Promise<ReportDataset | { error: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     if (dataset === "money") {
-      const r = await c.query<Record<string, unknown>>(
-        `SELECT cl.name AS class,
-                COALESCE(SUM(fi.amount) FILTER (WHERE fi.is_optional = false), 0)::bigint AS billed,
-                COALESCE((SELECT SUM(p.amount) FROM payments p JOIN learner l2 ON l2.id = p.learner_id
-                          WHERE l2.class_id = cl.id AND p.state = 'confirmed'), 0)::bigint AS paid
-         FROM class cl
-         LEFT JOIN learner l ON l.class_id = cl.id
-         LEFT JOIN fee_item fi ON fi.learner_id = l.id
-         GROUP BY cl.id, cl.name ORDER BY cl.code`,
-      );
-      return { dataset, columns: ["class", "billed", "paid"], rows: r.rows };
+      const collections = await collectionByClassInner(c);
+      return {
+        dataset,
+        columns: ["class", "term", "billed_ksh", "confirmed_ksh"],
+        rows: collections.map((row) => ({
+          class: row.class,
+          term: row.term_label ?? "No active term",
+          billed_ksh: Number((Number(row.billed_cents) / 100).toFixed(2)),
+          confirmed_ksh: Number((Number(row.paid_cents) / 100).toFixed(2)),
+        })),
+      };
     }
     if (dataset === "attendance") {
       const r = await c.query<Record<string, unknown>>(
@@ -948,15 +949,41 @@ export async function listAssessments(
  * deadlocks the school pool at capacity — perf-gate postmortem 2026-09-27).
  */
 async function collectionByClassInner(c: PoolClient) {
-  const r = await c.query<{ class: string; billed_cents: string; paid_cents: string }>(
-    `SELECT cl.name AS class,
-            COALESCE(SUM(fi.amount) FILTER (WHERE fi.is_optional = false), 0)::text AS billed_cents,
-            COALESCE((SELECT SUM(p.amount) FROM payments p JOIN learner l2 ON l2.id = p.learner_id
-                      WHERE l2.class_id = cl.id AND p.state = 'confirmed'), 0)::text AS paid_cents
+  const r = await c.query<{ class: string; term_label: string | null; billed_cents: string; paid_cents: string; pending_cents: string }>(
+    `WITH school_today AS (
+       SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day
+     ), active_term AS (
+       SELECT t.id, t.label, t.starts_on, t.ends_on
+       FROM term t CROSS JOIN school_today st
+       WHERE st.day BETWEEN t.starts_on AND t.ends_on
+       ORDER BY t.starts_on DESC LIMIT 1
+     ), billed AS (
+       SELECT l.class_id, SUM(fi.amount) AS amount
+       FROM fee_item fi
+       JOIN learner l ON l.id = fi.learner_id
+       JOIN active_term t ON t.id = fi.term_id
+       LEFT JOIN consent c ON c.id = fi.consent_id
+       WHERE fi.is_optional = false OR c.choice = 'granted'
+       GROUP BY l.class_id
+     ), payment_totals AS (
+       SELECT l.class_id,
+              SUM(p.amount) FILTER (WHERE p.state = 'confirmed') AS confirmed,
+              SUM(p.amount) FILTER (WHERE p.state = 'pending') AS pending
+       FROM payments p
+       JOIN learner l ON l.id = p.learner_id
+       JOIN active_term t ON p.paid_at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
+                         AND p.paid_at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+       GROUP BY l.class_id
+     )
+     SELECT cl.name AS class,
+            (SELECT label FROM active_term) AS term_label,
+            COALESCE(b.amount, 0)::text AS billed_cents,
+            COALESCE(p.confirmed, 0)::text AS paid_cents,
+            COALESCE(p.pending, 0)::text AS pending_cents
      FROM class cl
-     LEFT JOIN learner l ON l.class_id = cl.id
-     LEFT JOIN fee_item fi ON fi.learner_id = l.id
-     GROUP BY cl.id, cl.name ORDER BY cl.code`,
+     LEFT JOIN billed b ON b.class_id = cl.id
+     LEFT JOIN payment_totals p ON p.class_id = cl.id
+     ORDER BY cl.code`,
   );
   return r.rows;
 }
@@ -965,25 +992,56 @@ export async function collectionByClass(dbName: string, principal: Extract<Princ
   return withSession(dbName, { userId: principal.userId, role: principal.role }, (c) => collectionByClassInner(c));
 }
 
-export async function recentPayments(dbName: string, principal: Extract<Principal, { kind: "staff" }>, limit = 20) {
+export async function recentPayments(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  filters: PaymentLedgerFilters = {},
+) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const query = buildPaymentLedgerQuery(filters);
     const r = await c.query<{
       id: string; receipt_no: string; learner: string; learner_id: string; class_name: string | null;
       amount_cents: string; method: string; state: string; reference: string | null;
       details: Record<string, string> | null; paid_at: string;
+      recorded_by: string | null; last_action: string | null; last_changed_by: string | null; last_changed_at: string | null; last_change_reason: string | null;
     }>(
       `SELECT p.id::text, p.receipt_no,
               l.first_name || ' ' || l.last_name AS learner, l.id::text AS learner_id,
               cl.name AS class_name,
               p.amount::text AS amount_cents, p.method::text, p.state::text,
-              p.reference, p.details, p.paid_at::text
+              p.reference, p.details, p.paid_at::text, recorded.full_name AS recorded_by,
+              history.action AS last_action, history.actor_name AS last_changed_by,
+              history.changed_at AS last_changed_at, history.reason AS last_change_reason
        FROM payments p
        JOIN learner l ON l.id = p.learner_id
        LEFT JOIN class cl ON cl.id = l.class_id
-       ORDER BY p.paid_at DESC LIMIT $1`,
-      [limit],
+       LEFT JOIN staff recorded ON recorded.id = p.recorded_by
+       LEFT JOIN LATERAL (
+         SELECT a.action, COALESCE(actor.full_name, a.actor_kind) AS actor_name,
+                a.at::text AS changed_at, a.after->>'reason' AS reason
+         FROM audit_log a LEFT JOIN staff actor ON actor.id = a.actor_id
+         WHERE a.entity = 'payments' AND a.entity_id = p.id::text
+         ORDER BY a.at DESC LIMIT 1
+       ) history ON TRUE
+       ${query.where}
+       ORDER BY p.paid_at DESC, p.id DESC LIMIT $${query.values.length - 1} OFFSET $${query.values.length}`,
+      query.values,
     );
-    return r.rows;
+    const count = await c.query<{ total: string }>(
+      `SELECT COUNT(*)::text AS total FROM payments p
+       JOIN learner l ON l.id = p.learner_id
+       LEFT JOIN class cl ON cl.id = l.class_id
+       ${query.where}`,
+      query.values.slice(0, -2),
+    );
+    const classes = await c.query<{ name: string }>(`SELECT name FROM class ORDER BY code`);
+    return {
+      payments: r.rows,
+      total: Number(count.rows[0]?.total ?? 0),
+      page: query.page,
+      pageSize: query.pageSize,
+      classes: classes.rows.map((row) => row.name),
+    };
   });
 }
 
@@ -1017,7 +1075,7 @@ function normalizeDetails(method: string, raw?: PaymentDetails | null): { detail
 export async function recordPayment(
   dbName: string,
   principal: Principal,
-  input: { learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string },
+  input: { learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed" },
 ) {
   const staff = principal.kind === "staff";
   const session = staff
@@ -1025,6 +1083,10 @@ export async function recordPayment(
     : { userId: principal.guardianId, role: "guardian", guardianId: principal.guardianId };
   const norm = normalizeDetails(input.method, input.details ?? null);
   if (norm.error) throw new Error(norm.error);
+  if (input.state === "pending" && (!staff || !["bank", "cheque"].includes(input.method))) {
+    throw new Error("Only staff can hold a bank slip or cheque for confirmation");
+  }
+  const state = staff ? input.state ?? "confirmed" : "confirmed";
   return withSession(dbName, session, async (c) => {
     const receipt = `R-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
     // M-Pesa money is recorded at the moment the SMS says it landed; other
@@ -1032,12 +1094,13 @@ export async function recordPayment(
     const paidAt = input.paidAt ?? norm.paidAtHint ?? null;
     const r = await c.query<{ id: string; receipt_no: string }>(
       `INSERT INTO payments (learner_id, amount, method, state, reference, receipt_no, recorded_by, paid_at, details)
-       VALUES ($1, $2, $3, 'confirmed', $4, $5, $6, COALESCE($7::timestamptz, now()), $8)
+       VALUES ($1, $2, $3, $4::payment_state, $5, $6, $7, COALESCE($8::timestamptz, now()), $9)
        RETURNING id, receipt_no`,
       [
         input.learnerId,
         input.amountCents,
         input.method,
+        state,
         input.reference ?? null,
         receipt,
         staff ? principal.userId : null, // guardians pay too; recorded_by is staff-only
@@ -1068,10 +1131,13 @@ export async function updatePayment(
 ) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const cur = await c.query<{
-      id: string; amount: string; method: string; reference: string | null; details: PaymentDetails | null; paid_at: string;
-    }>(`SELECT id::text, amount::text, method::text, reference, details, paid_at::text FROM payments WHERE id = $1`, [paymentId]);
+      id: string; amount: string; method: string; reference: string | null; details: PaymentDetails | null; paid_at: string; state: string;
+    }>(`SELECT id::text, amount::text, method::text, reference, details, paid_at::text, state::text FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
     if (!cur.rowCount) throw new Error("payment not found");
     const before = cur.rows[0]!;
+    if (before.state !== "pending") {
+      throw new Error("Only pending payments can be edited; reverse a confirmed receipt and record the correction as a new receipt.");
+    }
     const method = input.method ?? before.method;
     const norm = normalizeDetails(method, input.details ?? before.details ?? null);
     if (norm.error) throw new Error(norm.error);
@@ -1099,6 +1165,36 @@ export async function updatePayment(
       [principal.userId, paymentId, JSON.stringify(before), JSON.stringify(input)],
     );
     return r.rows[0]!;
+  });
+}
+
+/** Reverse a mistaken or duplicate manual receipt without deleting its history. */
+export async function reversePayment(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { paymentId: string; reason: string },
+): Promise<{ ok: true; receiptNo: string } | { ok: false; error: string }> {
+  if (!["admin", "bursar"].includes(principal.role)) return { ok: false, error: "Only the admin or bursar can reverse a payment" };
+  const reason = input.reason.trim();
+  if (reason.length < 8) return { ok: false, error: "Enter a clear reason (at least 8 characters)" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const current = await c.query<{
+      id: string; receipt_no: string; state: string; learner_id: string; amount: string; method: string; reference: string | null;
+    }>(
+      `SELECT id::text, receipt_no, state::text, learner_id::text, amount::text, method::text, reference
+       FROM payments WHERE id = $1 FOR UPDATE`,
+      [input.paymentId],
+    );
+    if (!current.rowCount) return { ok: false as const, error: "Payment not found" };
+    const before = current.rows[0]!;
+    if (!["pending", "confirmed"].includes(before.state)) return { ok: false as const, error: "This payment has already been reversed or cannot be reversed" };
+    await c.query(`UPDATE payments SET state = 'reversed' WHERE id = $1`, [input.paymentId]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'payment.reverse', 'payments', $2, $3, $4)`,
+      [principal.userId, input.paymentId, JSON.stringify(before), JSON.stringify({ state: "reversed", reason })],
+    );
+    return { ok: true as const, receiptNo: before.receipt_no };
   });
 }
 
@@ -1698,6 +1794,19 @@ export async function listPendingPayments(
   });
 }
 
+export async function pendingPaymentSummary(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+): Promise<{ count: number; amountCents: string }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ count: string; amount_cents: string }>(
+      `SELECT COUNT(*)::text AS count, COALESCE(SUM(amount), 0)::text AS amount_cents
+       FROM payments WHERE state = 'pending'`,
+    );
+    return { count: Number(r.rows[0]?.count ?? 0), amountCents: r.rows[0]?.amount_cents ?? "0" };
+  });
+}
+
 export async function confirmPayment(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
@@ -1754,8 +1863,9 @@ export async function confirmPayment(
 // ---------------------------------------------------------------------------
 
 export interface FeeStructureRow {
-  id: string; name: string; class_name: string | null; amount_cents: string;
-  is_optional: boolean; term_label: string;
+  id: string; name: string; class_id: number | null; class_name: string | null; amount_cents: string;
+  is_optional: boolean; term_label: string; last_changed_by: string | null; last_changed_at: string | null;
+  used_in_term: boolean;
 }
 
 export async function listFeeStructures(
@@ -1763,16 +1873,30 @@ export async function listFeeStructures(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ rows: FeeStructureRow[]; currentTerm: { id: number; label: string } }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number; label: string }>(
-      `SELECT id, label FROM term ORDER BY starts_on DESC LIMIT 1`,
+    const term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
+       SELECT id, label, starts_on::text, ends_on::text FROM term CROSS JOIN school_today
+       WHERE school_today.day BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
     );
-    if (!term.rowCount) throw new Error("no term exists");
+    if (!term.rowCount) throw new Error("no active term exists");
     const rows = await c.query<FeeStructureRow>(
-      `SELECT fs.id::text, fs.name, cl.name AS class_name, fs.amount::text AS amount_cents,
-              fs.is_optional, t.label AS term_label
+      `SELECT fs.id::text, fs.name, fs.class_id, cl.name AS class_name, fs.amount::text AS amount_cents,
+              fs.is_optional, t.label AS term_label,
+              change.actor_name AS last_changed_by, change.changed_at AS last_changed_at,
+              EXISTS (
+                SELECT 1 FROM fee_item fi
+                WHERE fi.structure_id = fs.id AND fi.term_id = fs.term_id
+              ) AS used_in_term
        FROM fee_structure fs
        LEFT JOIN class cl ON cl.id = fs.class_id
        JOIN term t ON t.id = fs.term_id
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(st.full_name, a.actor_kind) AS actor_name, a.at::text AS changed_at
+         FROM audit_log a LEFT JOIN staff st ON st.id = a.actor_id
+         WHERE a.entity = 'fee_structure' AND a.entity_id = fs.id::text
+         ORDER BY a.at DESC LIMIT 1
+       ) change ON TRUE
        WHERE fs.term_id = $1
        ORDER BY fs.is_optional, fs.name, cl.name NULLS FIRST`,
       [term.rows[0]!.id],
@@ -1781,29 +1905,67 @@ export async function listFeeStructures(
   });
 }
 
-/** Create/update one structure line. Audit-logged (fee.structure.upsert). */
+/** Create or revise a term fee rule. Existing learner charges remain unchanged. */
 export async function upsertFeeStructure(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
   input: { id?: string; name: string; classId: number | null; amountCents: number; isOptional: boolean },
-): Promise<{ ok: true }> {
+): Promise<{ ok: true; id: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
     if (!term.rowCount) throw new Error("no term exists");
-    const r = await c.query<{ id: number }>(
-      `INSERT INTO fee_structure (term_id, class_id, name, amount, is_optional)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (term_id, class_id, name)
-       DO UPDATE SET amount = EXCLUDED.amount, is_optional = EXCLUDED.is_optional
-       RETURNING id`,
-      [term.rows[0]!.id, input.classId, input.name, input.amountCents, input.isOptional],
-    );
+    let id: number;
+    let before: { name: string; classId: number | null; amountCents: number; isOptional: boolean } | null = null;
+    if (input.id) {
+      const existing = await c.query<{
+        id: number; name: string; class_id: number | null; amount: string; is_optional: boolean;
+      }>(
+        `SELECT id, name, class_id, amount::text, is_optional FROM fee_structure
+         WHERE id = $1 AND term_id = $2 FOR UPDATE`,
+        [input.id, term.rows[0]!.id],
+      );
+      if (!existing.rowCount) throw new Error("fee structure not found in the current term");
+      const used = await c.query(
+        `SELECT 1 FROM fee_item WHERE structure_id = $1 AND term_id = $2 LIMIT 1`,
+        [existing.rows[0]!.id, term.rows[0]!.id],
+      );
+      if (used.rowCount) {
+        throw new Error("This fee structure is already used in the active term and cannot be edited");
+      }
+      const row = existing.rows[0]!;
+      before = {
+        name: row.name, classId: row.class_id,
+        amountCents: Number(row.amount), isOptional: row.is_optional,
+      };
+      const updated = await c.query<{ id: number }>(
+        `UPDATE fee_structure SET name = $2, class_id = $3, amount = $4, is_optional = $5
+         WHERE id = $1 RETURNING id`,
+        [row.id, input.name, input.classId, input.amountCents, input.isOptional],
+      );
+      id = updated.rows[0]!.id;
+    } else {
+      const created = await c.query<{ id: number }>(
+        `INSERT INTO fee_structure (term_id, class_id, name, amount, is_optional)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [term.rows[0]!.id, input.classId, input.name, input.amountCents, input.isOptional],
+      );
+      id = created.rows[0]!.id;
+    }
+    const after = {
+      name: input.name, classId: input.classId,
+      amountCents: input.amountCents, isOptional: input.isOptional,
+    };
     await c.query(
-      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
-       VALUES ($1, 'staff', 'fee.structure.upsert', 'fee_structure', $2, $3)`,
-      [principal.userId, String(r.rows[0]!.id), JSON.stringify(input)],
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', $2, 'fee_structure', $3, $4, $5)`,
+      [principal.userId, before ? "fee.structure.update" : "fee.structure.create", String(id),
+        before ? JSON.stringify(before) : null, JSON.stringify(after)],
     );
-    return { ok: true as const };
+    return { ok: true as const, id: String(id) };
   });
 }
 
@@ -1817,7 +1979,7 @@ export async function bulkApplyFeeStructure(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
   input: { structureId: string },
-): Promise<{ applied: number }> {
+): Promise<{ applied: number; discounted: number }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const s = await c.query<{ id: number; term_id: number; class_id: number | null; name: string; amount: string; is_optional: boolean }>(
       `SELECT id, term_id, class_id, name, amount::text AS amount, is_optional
@@ -1826,25 +1988,49 @@ export async function bulkApplyFeeStructure(
     );
     if (!s.rowCount) throw new Error("structure not found");
     const st = s.rows[0]!;
-    const r = await c.query<{ learner_id: string }>(
-      `INSERT INTO fee_item (learner_id, structure_id, term_id, name, amount, is_optional, source)
-       SELECT l.id, st.id, st.term_id, st.name, st.amount::bigint, st.is_optional, 'structure'
-       FROM learner l, fee_structure st
-       WHERE st.id = $1
-         AND l.status = 'active'
+    const r = await c.query<{ learner_id: string; amount: string }>(
+      `WITH household AS (
+         SELECT DISTINCT ON (lg.learner_id) lg.learner_id, lg.guardian_id
+         FROM learner_guardian lg
+         ORDER BY lg.learner_id, lg.is_primary DESC, lg.guardian_id
+       ), sibling_rank AS (
+         SELECT l.id AS learner_id,
+                row_number() OVER (PARTITION BY h.guardian_id ORDER BY l.created_at, l.id)::int AS child_number
+         FROM learner l JOIN household h ON h.learner_id = l.id
+         WHERE l.status = 'active'
+       )
+       INSERT INTO fee_item (learner_id, structure_id, term_id, name, amount, is_optional, source)
+       SELECT l.id, st.id, st.term_id, st.name,
+              CASE WHEN discount.percent_off IS NULL THEN st.amount
+                   ELSE round(st.amount * (100 - discount.percent_off) / 100.0)::bigint END,
+              st.is_optional, 'structure'
+       FROM learner l
+       JOIN fee_structure st ON st.id = $1
+       LEFT JOIN sibling_rank sr ON sr.learner_id = l.id
+       LEFT JOIN LATERAL (
+         SELECT sd.percent_off
+         FROM sibling_discount sd
+         WHERE sd.active
+           AND sd.applies_from <= COALESCE(sr.child_number, 1)
+           AND (sd.scope_class IS NULL OR sd.scope_class = l.class_id)
+         ORDER BY sd.applies_from DESC, sd.id DESC
+         LIMIT 1
+       ) discount ON true
+       WHERE l.status = 'active'
          AND (st.class_id IS NULL OR l.class_id = st.class_id)
          AND NOT EXISTS (
            SELECT 1 FROM fee_item fi
            WHERE fi.learner_id = l.id AND fi.term_id = st.term_id AND fi.name = st.name)
-       RETURNING learner_id`,
+       RETURNING learner_id::text, amount::text`,
       [input.structureId],
     );
+    const discounted = r.rows.filter((row) => Number(row.amount) < Number(st.amount)).length;
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'fee.bulk_apply', 'fee_structure', $2, $3)`,
-      [principal.userId, input.structureId, JSON.stringify({ applied: r.rowCount, structure: st.name })],
+      [principal.userId, input.structureId, JSON.stringify({ applied: r.rowCount, discounted, structure: st.name })],
     );
-    return { applied: r.rowCount ?? 0 };
+    return { applied: r.rowCount ?? 0, discounted };
   });
 }
 
@@ -1900,19 +2086,36 @@ export async function listPlans(
 ): Promise<PlanRow[]> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<PlanRow>(
-      `SELECT ip.id::text,
+      `WITH plan_parts AS (
+         SELECT ip.id, ip.learner_id, ip.term_id, ip.name,
+                i.amount, i.due_on, i.seq,
+                SUM(i.amount) OVER (PARTITION BY ip.id ORDER BY i.seq) AS due_to_date
+         FROM instalment_plan ip
+         JOIN instalment i ON i.plan_id = ip.id
+       WHERE ip.term_id = (SELECT id FROM term WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on ORDER BY starts_on DESC LIMIT 1)
+       ), paid AS (
+         SELECT ip.learner_id, ip.term_id, COALESCE(SUM(p.amount), 0) AS amount
+         FROM instalment_plan ip
+         JOIN term t ON t.id = ip.term_id
+         LEFT JOIN payments p ON p.learner_id = ip.learner_id
+           AND p.state = 'confirmed'
+           AND p.paid_at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND p.paid_at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         WHERE ip.term_id = (SELECT id FROM term WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on ORDER BY starts_on DESC LIMIT 1)
+         GROUP BY ip.learner_id, ip.term_id
+       )
+       SELECT pp.id::text,
               l.first_name || ' ' || l.last_name AS learner,
-              cl.name AS class_name, ip.name AS plan_name,
-              count(i.id)::int AS parts,
-              COALESCE(sum(i.amount), 0)::text AS total_cents,
-              COALESCE(sum(CASE WHEN i.paid_at IS NOT NULL THEN i.amount END), 0)::text AS paid_cents,
-              min(i.due_on)::text AS next_due
-       FROM instalment_plan ip
-       JOIN learner l ON l.id = ip.learner_id
+              cl.name AS class_name, pp.name AS plan_name,
+              COUNT(*)::int AS parts,
+              SUM(pp.amount)::text AS total_cents,
+              LEAST(SUM(pp.amount), COALESCE(paid.amount, 0))::text AS paid_cents,
+              MIN(pp.due_on) FILTER (WHERE pp.due_to_date > COALESCE(paid.amount, 0))::text AS next_due
+       FROM plan_parts pp
+       JOIN learner l ON l.id = pp.learner_id
        LEFT JOIN class cl ON cl.id = l.class_id
-       JOIN instalment i ON i.plan_id = ip.id
-       WHERE ip.term_id = (SELECT id FROM term ORDER BY starts_on DESC LIMIT 1)
-       GROUP BY ip.id, l.first_name, l.last_name, cl.name, ip.name
+       LEFT JOIN paid ON paid.learner_id = pp.learner_id AND paid.term_id = pp.term_id
+       GROUP BY pp.id, pp.learner_id, pp.term_id, pp.name, l.first_name, l.last_name, cl.name, paid.amount
        ORDER BY next_due NULLS LAST`,
     );
     return r.rows;
@@ -1925,9 +2128,17 @@ export async function createPlan(
   input: { learnerId: string; name: string; parts: { label: string; dueOn: string; amountCents: number }[] },
 ): Promise<{ ok: true }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
     if (!term.rowCount) throw new Error("no term exists");
-    await c.query(`DELETE FROM instalment_plan WHERE learner_id = $1 AND term_id = $2`, [input.learnerId, term.rows[0]!.id]);
+    const existing = await c.query<{ id: string }>(
+      `SELECT id::text FROM instalment_plan WHERE learner_id = $1 AND term_id = $2 LIMIT 1 FOR UPDATE`,
+      [input.learnerId, term.rows[0]!.id],
+    );
+    if (existing.rowCount) throw new Error("An instalment plan already exists for this learner this term; contact an administrator to revise it with an audit trail.");
     const plan = await c.query<{ id: string }>(
       `INSERT INTO instalment_plan (learner_id, term_id, name, created_by)
        VALUES ($1, $2, $3, $4) RETURNING id::text`,
@@ -1970,22 +2181,22 @@ export async function listInvoices(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ rows: InvoiceListRow[]; term: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number; label: string }>(
-      `SELECT id, label FROM term ORDER BY starts_on DESC LIMIT 1`,
+    const term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
+       SELECT id, label, starts_on::text, ends_on::text FROM term CROSS JOIN school_today
+       WHERE school_today.day BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
     );
-    if (!term.rowCount) throw new Error("no term exists");
+    if (!term.rowCount) throw new Error("no active term exists");
     const termId = term.rows[0]!.id;
     const r = await c.query<InvoiceListRow>(
       `WITH billed AS (
          SELECT fi.learner_id,
-                count(*)::int AS items,
-                COALESCE(SUM(CASE WHEN fi.is_optional = false
-                                   OR EXISTS (SELECT 1 FROM consent cc
-                                              WHERE cc.id = fi.consent_id AND cc.choice = 'granted')
-                                  THEN fi.amount END), 0) AS billed,
-                COALESCE(SUM(pa.amount), 0) AS alloc
+                COUNT(*) FILTER (WHERE fi.is_optional = false OR cc.choice = 'granted')::int AS items,
+                COALESCE(SUM(CASE WHEN fi.is_optional = false OR cc.choice = 'granted'
+                                  THEN fi.amount END), 0) AS billed
          FROM fee_item fi
-         LEFT JOIN payment_allocation pa ON pa.fee_item_id = fi.id
+         LEFT JOIN consent cc ON cc.id = fi.consent_id
          WHERE fi.term_id = $1
          GROUP BY fi.learner_id
        ),
@@ -1993,7 +2204,8 @@ export async function listInvoices(
          SELECT p.learner_id, SUM(p.amount) AS paid
          FROM payments p
          WHERE p.state = 'confirmed'
-           AND p.paid_at::date <= (SELECT ends_on FROM term WHERE id = $1)
+           AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
          GROUP BY p.learner_id
        )
        SELECT l.id::text AS learner_id,
@@ -2011,14 +2223,15 @@ export async function listInvoices(
        WHERE l.status = 'active' AND COALESCE(b.items, 0) > 0
        ORDER BY (COALESCE(b.billed, 0) - LEAST(COALESCE(p.paid, 0), COALESCE(b.billed, 0))) DESC,
                 l.first_name, l.last_name`,
-      [termId],
+      [termId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
     );
     return { rows: r.rows, term: term.rows[0]!.label };
   });
 }
 
 export interface StatementItemLine {
-  name: string; billed_cents: number; paid_cents: number; balance_cents: number; billed_at: string;
+  id: string; name: string; billed_cents: number; paid_cents: number; balance_cents: number; billed_at: string;
+  last_changed_by: string | null; last_changed_at: string | null;
 }
 export interface StatementPaymentLine {
   receipt_no: string; amount_cents: number; method: string; paid_at: string; reference: string | null;
@@ -2068,9 +2281,9 @@ export async function learnerTermStatement(
     );
     if (!learner.rowCount) return { error: "learner not found" };
     const term = await c.query<{
-      label: string; starts_on: string; year: number;
+      label: string; starts_on: string; ends_on: string; year: number;
     }>(
-      `SELECT t.label, t.starts_on::text, ay.year
+      `SELECT t.label, t.starts_on::text, t.ends_on::text, ay.year
        FROM term t JOIN academic_year ay ON ay.id = t.year_id
        WHERE t.id = $1`,
       [termId],
@@ -2079,17 +2292,28 @@ export async function learnerTermStatement(
 
     const items = await c.query<{
       id: string; name: string; effective: string; paid_on_item: string; created_at: string;
+      last_changed_by: string | null; last_changed_at: string | null;
     }>(
       `SELECT fi.id::text, fi.name,
               (CASE WHEN fi.is_optional = false
                      OR EXISTS (SELECT 1 FROM consent cc WHERE cc.id = fi.consent_id AND cc.choice = 'granted')
                     THEN fi.amount ELSE 0 END)::text AS effective,
               COALESCE(SUM(pa.amount), 0)::text AS paid_on_item,
-              fi.created_at::text
+              fi.created_at::text,
+              change.actor_name AS last_changed_by, change.changed_at AS last_changed_at
        FROM fee_item fi
-       LEFT JOIN payment_allocation pa ON pa.fee_item_id = fi.id
+       LEFT JOIN (payment_allocation pa
+         JOIN payments allocated_payment ON allocated_payment.id = pa.payment_id AND allocated_payment.state = 'confirmed'
+       ) ON pa.fee_item_id = fi.id
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(st.full_name, a.actor_kind) AS actor_name, a.at::text AS changed_at
+         FROM audit_log a LEFT JOIN staff st ON st.id = a.actor_id
+         WHERE a.entity = 'fee_item' AND a.entity_id = fi.id::text
+         ORDER BY a.at DESC LIMIT 1
+       ) change ON TRUE
        WHERE fi.learner_id = $1 AND fi.term_id = $2
-       GROUP BY fi.id, fi.name, fi.amount, fi.is_optional, fi.consent_id, fi.created_at
+       GROUP BY fi.id, fi.name, fi.amount, fi.is_optional, fi.consent_id, fi.created_at,
+                change.actor_name, change.changed_at
        ORDER BY fi.created_at, fi.name`,
       [learnerId, termId],
     );
@@ -2097,8 +2321,9 @@ export async function learnerTermStatement(
       `SELECT COALESCE(SUM(p.amount), 0)::text AS pool
        FROM payments p
        WHERE p.learner_id = $1 AND p.state = 'confirmed'
-         AND p.paid_at::date <= (SELECT ends_on FROM term WHERE id = $2)`,
-      [learnerId, termId],
+         AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')`,
+      [learnerId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
     );
     const paymentLines = await c.query<{
       receipt_no: string; amount: string; method: string; paid_at: string; reference: string | null;
@@ -2106,9 +2331,10 @@ export async function learnerTermStatement(
       `SELECT p.receipt_no, p.amount::text, p.method::text, p.paid_at::text, p.reference
        FROM payments p
        WHERE p.learner_id = $1 AND p.state = 'confirmed'
-         AND p.paid_at::date <= (SELECT ends_on FROM term WHERE id = $2)
+         AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
        ORDER BY p.paid_at`,
-      [learnerId, termId],
+      [learnerId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
     );
 
     // FIFO waterfall over integer cents.
@@ -2121,11 +2347,14 @@ export async function learnerTermStatement(
       flex -= extra;
       const paid = Math.min(effective, direct + extra);
       return {
+        id: it.id,
         name: it.name,
         billed_cents: effective,
         paid_cents: paid,
         balance_cents: effective - paid,
         billed_at: it.created_at,
+        last_changed_by: it.last_changed_by,
+        last_changed_at: it.last_changed_at,
       };
     });
 
@@ -2183,10 +2412,70 @@ export async function learnerTermStatement(
   });
 }
 
+/** Revise or waive an unpaid current-term bill; retain the row and audit reason. */
+export async function adjustInvoiceItem(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { feeItemId: string; name: string; amountCents: number; reason: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!["admin", "bursar"].includes(principal.role)) return { ok: false, error: "Only the admin or bursar can adjust a fee item" };
+  const name = input.name.trim();
+  const reason = input.reason.trim();
+  if (name.length < 2) return { ok: false, error: "Enter a fee item name" };
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents < 0) return { ok: false, error: "Amount must be zero or more" };
+  if (reason.length < 8) return { ok: false, error: "Enter a clear reason (at least 8 characters)" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const current = await c.query<{
+      id: string; learner_id: string; term_id: number; name: string; amount: string; is_optional: boolean;
+    }>(
+      `SELECT id::text, learner_id::text, term_id, name, amount::text, is_optional
+       FROM fee_item WHERE id = $1 FOR UPDATE`,
+      [input.feeItemId],
+    );
+    if (!current.rowCount) return { ok: false as const, error: "Fee item not found" };
+    const before = current.rows[0]!;
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
+    if (!term.rowCount || term.rows[0]!.id !== before.term_id) {
+      return { ok: false as const, error: "Only an unpaid item in the current term can be revised" };
+    }
+    const paid = await c.query(
+      `SELECT 1 FROM payments
+       WHERE learner_id = $1 AND state = 'confirmed'
+         AND paid_at >= (SELECT starts_on::timestamp AT TIME ZONE 'Africa/Nairobi' FROM term WHERE id = $2)
+         AND paid_at < ((SELECT ends_on + 1 FROM term WHERE id = $2)::timestamp AT TIME ZONE 'Africa/Nairobi')
+       LIMIT 1`,
+      [before.learner_id, before.term_id],
+    );
+    if (paid.rowCount) {
+      return { ok: false as const, error: "This learner has confirmed payments this term. Reverse and reconcile payments before changing billed amounts." };
+    }
+    const duplicate = await c.query(
+      `SELECT 1 FROM fee_item WHERE learner_id = $1 AND term_id = $2 AND name = $3 AND id <> $4`,
+      [before.learner_id, before.term_id, name, input.feeItemId],
+    );
+    if (duplicate.rowCount) return { ok: false as const, error: "This learner already has a fee item with that name this term" };
+    await c.query(`UPDATE fee_item SET name = $2, amount = $3 WHERE id = $1`, [input.feeItemId, name, input.amountCents]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'invoice.item.adjust', 'fee_item', $2, $3, $4)`,
+      [principal.userId, input.feeItemId, JSON.stringify(before), JSON.stringify({ name, amountCents: input.amountCents, reason })],
+    );
+    return { ok: true as const };
+  });
+}
+
 /** Current-term id (shared helper for endpoints). */
 export async function currentTermId(dbName: string): Promise<number | null> {
   const db = getSchoolPool(dbName);
-  const r = await db.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
+  const r = await db.query<{ id: number }>(
+    `SELECT id FROM term
+     WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+     ORDER BY starts_on DESC LIMIT 1`,
+  );
   return r.rows[0]?.id ?? null;
 }
 
@@ -2201,7 +2490,11 @@ export async function createInvoiceItem(
   input: { learnerId: string; name: string; amountCents: number },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
     if (!term.rowCount) return { ok: false, error: "No term exists yet — create the term first." };
     const learner = await c.query<{ status: string }>(`SELECT status::text FROM learner WHERE id = $1`, [input.learnerId]);
     if (!learner.rowCount) return { ok: false, error: "Learner not found." };
@@ -2482,7 +2775,8 @@ export async function adminPulse(dbName: string, principal: Extract<Principal, {
               COALESCE((
                 SELECT SUM(fi.amount) FROM fee_item fi
                 JOIN active_term t ON t.id = fi.term_id
-                WHERE fi.is_optional = false
+                LEFT JOIN consent c ON c.id = fi.consent_id
+                WHERE fi.is_optional = false OR c.choice = 'granted'
               ), 0)::text AS billed`,
     );
     const attendance = await c.query<{ present: string; marked: string; expected: string }>(
@@ -2700,9 +2994,16 @@ export async function insights(dbName: string, principal: Extract<Principal, { k
       `SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE wa_opt_in)::text AS wa FROM guardian WHERE active`,
     );
     const attendance7 = await c.query<{ day: string; present: string; total: string }>(
-      `SELECT day::text, COUNT(*) FILTER (WHERE mark = 'present')::text AS present, COUNT(*)::text AS total
-       FROM attendance WHERE day > CURRENT_DATE - INTERVAL '7 days'
-       GROUP BY day ORDER BY day`,
+      `WITH school_today AS (
+         SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS today
+       ), latest_marks AS (
+         SELECT DISTINCT ON (a.learner_id, a.day) a.learner_id, a.day, a.mark
+         FROM attendance a CROSS JOIN school_today st
+         WHERE a.day > st.today - 7 AND a.day <= st.today
+         ORDER BY a.learner_id, a.day, a.synced_at DESC, a.id DESC
+       )
+       SELECT day::text, COUNT(*) FILTER (WHERE mark = 'present')::text AS present, COUNT(*)::text AS total
+       FROM latest_marks GROUP BY day ORDER BY day`,
     );
     const collection = await collectionByClassInner(c);
     return {
@@ -7174,6 +7475,7 @@ export async function pettyOverview(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{
   balanceCents: string;
+  spentTermCents: string;
   pending: PettyTxnRow[];
   recent: PettyTxnRow[];
   budgets: BudgetRow[];
@@ -7195,8 +7497,21 @@ export async function pettyOverview(
               s.full_name AS raised_by, pc.decision_reason
        FROM petty_cash pc LEFT JOIN staff s ON s.id = pc.raised_by
        WHERE pc.state <> 'pending' ORDER BY pc.spent_on DESC, pc.created_at DESC LIMIT 20`);
-    const term = await c.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
+    const term = await c.query<{ id: number; starts_on: string; ends_on: string }>(
+      `SELECT id, starts_on::text, ends_on::text FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
     const termId = term.rows[0]?.id ?? 0;
+    const spentTerm = term.rows[0]
+      ? await c.query<{ amount: string }>(
+          `SELECT COALESCE(SUM(amount_cents), 0)::text AS amount
+           FROM petty_cash
+           WHERE direction = 'spend' AND state IN ('approved','settled')
+             AND spent_on BETWEEN $1::date AND $2::date`,
+          [term.rows[0].starts_on, term.rows[0].ends_on],
+        )
+      : { rows: [{ amount: "0" }] };
     const budgets = await c.query<BudgetRow>(
       `SELECT b.id::text, b.term_id, b.cost_center, b.budget_cents::text,
               COALESCE((SELECT SUM(pc.amount_cents) FROM petty_cash pc
@@ -7214,6 +7529,7 @@ export async function pettyOverview(
        ) x ORDER BY 1`);
     return {
       balanceCents: bal.rows[0]!.b,
+      spentTermCents: spentTerm.rows[0]?.amount ?? "0",
       pending: pending.rows,
       recent: recent.rows,
       budgets: budgets.rows,
@@ -7505,28 +7821,46 @@ export async function answerOptionalLevy(
     return { ok: false as const, error: "Only the money desk records consent" };
   }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const st = await c.query<{ name: string; term_id: number }>(
-      `SELECT name, term_id FROM fee_structure WHERE id = $1`, [input.structureId]);
+    const st = await c.query<{
+      name: string; term_id: number; class_id: number | null; amount: string; is_optional: boolean;
+    }>(
+      `SELECT name, term_id, class_id, amount::text, is_optional FROM fee_structure WHERE id = $1`, [input.structureId]);
     if (st.rowCount === 0) return { ok: false as const, error: "Fee item not found" };
-    await c.query(
-      `UPDATE fee_item SET is_optional = $3
-       WHERE structure_id = $1 AND learner_id = $2`,
-      [input.structureId, input.learnerId, input.choice === "declined"],
+    const structure = st.rows[0]!;
+    if (!structure.is_optional) return { ok: false as const, error: "This fee does not need consent" };
+    const learner = await c.query<{ class_id: number | null; status: string }>(
+      `SELECT class_id, status::text FROM learner WHERE id = $1`, [input.learnerId],
     );
-    if (input.choice === "declined") {
-      await c.query(
-        `DELETE FROM fee_item WHERE structure_id = $1 AND learner_id = $2`,
-        [input.structureId, input.learnerId],
-      );
+    if (!learner.rowCount || learner.rows[0]!.status !== "active") {
+      return { ok: false as const, error: "Active learner not found" };
+    }
+    if (structure.class_id !== null && learner.rows[0]!.class_id !== structure.class_id) {
+      return { ok: false as const, error: "This fee is for a different class" };
     }
     const g = await c.query<{ guardian_id: string }>(
       `SELECT guardian_id FROM learner_guardian WHERE learner_id = $1
        ORDER BY is_primary DESC, relationship LIMIT 1`, [input.learnerId]);
-    await c.query(
+    if (!g.rowCount) return { ok: false as const, error: "Link a guardian before recording levy consent" };
+    const consent = await c.query<{ id: string }>(
       `INSERT INTO consent (subject_type, subject_ref, guardian_id, learner_id, choice, channel)
-       VALUES ('fee_levy', $1, $2, $3, $4, 'in-person')`,
-      [String(input.structureId), g.rows[0]?.guardian_id ?? null, input.learnerId, input.choice],
+       VALUES ('fee_levy', $1, $2, $3, $4, 'in-person') RETURNING id::text`,
+      [String(input.structureId), g.rows[0]!.guardian_id, input.learnerId, input.choice],
     );
+    const linked = await c.query(
+      `UPDATE fee_item SET is_optional = true, consent_id = $3
+       WHERE structure_id = $1 AND learner_id = $2`,
+      [input.structureId, input.learnerId, consent.rows[0]!.id],
+    );
+    if (!linked.rowCount && input.choice === "granted") {
+      await c.query(
+        `INSERT INTO fee_item (learner_id, structure_id, term_id, name, amount, is_optional, consent_id, source)
+         SELECT $1, fs.id, fs.term_id, fs.name, fs.amount, true, $3, 'structure'
+         FROM fee_structure fs
+         WHERE fs.id = $2
+           AND NOT EXISTS (SELECT 1 FROM fee_item fi WHERE fi.learner_id = $1 AND fi.structure_id = $2)`,
+        [input.learnerId, input.structureId, consent.rows[0]!.id],
+      );
+    }
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'consent.record', 'consent', $2, $3)`,
@@ -7543,29 +7877,26 @@ export async function feeExtras(
   principal: Extract<Principal, { kind: "staff" }>,
 ) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const leakage = await c.query<{ discount_cents: string; billed_cents: string; pct: string }>(
-      `WITH term AS (SELECT id FROM term WHERE CURRENT_DATE BETWEEN starts_on AND ends_on LIMIT 1),
-        billed AS (SELECT COALESCE(SUM(amount),0)::bigint AS v FROM fee_item, term WHERE fee_item.term_id = term.id)
-       SELECT
-         COALESCE((SELECT SUM((fd.percent_off / 100.0) * (SELECT SUM(amount) FROM fee_item fi WHERE fi.learner_id = l.id AND fi.term_id IN (SELECT id FROM term)))
-                     FROM learner l), 0)::bigint AS discount_cents,
-         (SELECT v FROM billed) AS billed_cents,
-         CASE WHEN (SELECT v FROM billed) > 0
-              THEN ROUND(100.0 * COALESCE((SELECT SUM((fd.percent_off / 100.0) * (SELECT SUM(amount) FROM fee_item fi WHERE fi.learner_id = l.id AND fi.term_id IN (SELECT id FROM term)))
-                     FROM learner l), 0) / (SELECT v FROM billed), 1)::text
-              ELSE '0' END AS pct`,
-    );
     const avg = await c.query<{ avg_cents: string; learners: string }>(
-      `SELECT COALESCE(ROUND(AVG(per)),0)::bigint::text AS avg_cents, COUNT(*)::text AS learners FROM (
-         SELECT SUM(amount) AS per FROM fee_item GROUP BY learner_id
-       ) x WHERE per > 0`,
+      `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day),
+       active_term AS (
+         SELECT t.id FROM term t CROSS JOIN school_today st
+         WHERE st.day BETWEEN t.starts_on AND t.ends_on
+         ORDER BY t.starts_on DESC LIMIT 1
+       ), per_learner AS (
+         SELECT fi.learner_id, SUM(fi.amount) AS amount
+         FROM fee_item fi JOIN active_term t ON t.id = fi.term_id
+         LEFT JOIN consent c ON c.id = fi.consent_id
+         WHERE fi.is_optional = false OR c.choice = 'granted'
+         GROUP BY fi.learner_id
+       )
+       SELECT COALESCE(ROUND(AVG(amount)),0)::bigint::text AS avg_cents,
+              COUNT(*) FILTER (WHERE amount > 0)::text AS learners
+       FROM per_learner`,
     );
     const rules = await c.query<{ n: string }>(`SELECT COUNT(*)::text AS n FROM sibling_discount WHERE active`);
     return {
       ok: true as const,
-      discountPct: Number(leakage.rows[0]!.pct),
-      discountCents: Number(leakage.rows[0]!.discount_cents),
-      billedCents: Number(leakage.rows[0]!.billed_cents),
       avgFeeCents: Number(avg.rows[0]!.avg_cents),
       learnersCharged: Number(avg.rows[0]!.learners),
       activeRules: Number(rules.rows[0]!.n),
@@ -7582,7 +7913,11 @@ export async function payrollDashboard(
     return { ok: false as const, error: "Only the office sees payroll" };
   }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const month = new Date().toISOString().slice(0, 7);
+    const schoolDate = await c.query<{ month: string; day: number }>(
+      `SELECT to_char(now() AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM') AS month,
+              EXTRACT(DAY FROM now() AT TIME ZONE 'Africa/Nairobi')::int AS day`,
+    );
+    const month = schoolDate.rows[0]!.month;
     const due = await c.query<{ gross: string; run_state: string; staff_n: string }>(
       `SELECT COALESCE(SUM(gross_cents),0)::bigint::text AS gross, COUNT(DISTINCT staff_id)::text AS staff_n,
               COALESCE((SELECT state::text FROM payroll_run WHERE period = $1 LIMIT 1), 'none') AS run_state
@@ -7591,20 +7926,24 @@ export async function payrollDashboard(
     );
     const collected = await c.query<{ paid: string }>(
       `SELECT COALESCE(SUM(amount),0)::bigint::text AS paid FROM payments
-       WHERE created_at >= date_trunc('month', CURRENT_DATE)`,
+       WHERE state = 'confirmed'
+         AND paid_at >= (date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') AT TIME ZONE 'Africa/Nairobi')`,
     );
     const chart = await c.query<{ m: string; payroll: string; collections: string }>(
-      `SELECT to_char(m, 'YYYY-MM') AS m,
+      `SELECT to_char(months.bucket, 'YYYY-MM') AS m,
               COALESCE((SELECT SUM(gross_cents) FROM payslip ps JOIN payroll_run pr ON pr.id = ps.run_id
-                        WHERE date_trunc('month', pr.created_at) = m), 0)::bigint::text AS payroll,
-              COALESCE((SELECT SUM(amount) FROM payments WHERE date_trunc('month', created_at) = m), 0)::bigint::text AS collections
-       FROM generate_series(date_trunc('month', CURRENT_DATE) - interval '5 months',
-                            date_trunc('month', CURRENT_DATE), interval '1 month') m
-       ORDER BY m`,
+                        WHERE date_trunc('month', pr.created_at) = months.bucket), 0)::bigint::text AS payroll,
+              COALESCE((SELECT SUM(amount) FROM payments p
+                        WHERE p.state = 'confirmed'
+                          AND p.paid_at >= (months.bucket AT TIME ZONE 'Africa/Nairobi')
+                          AND p.paid_at < ((months.bucket + interval '1 month') AT TIME ZONE 'Africa/Nairobi')), 0)::bigint::text AS collections
+       FROM generate_series(date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') - interval '5 months',
+                            date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi'), interval '1 month') AS months(bucket)
+       ORDER BY months.bucket`,
     );
     // Statutory remittance checklist -> lands in Tasks (36/37) so the office
     // never misses PAYE (9th), SHIF/housing (9 working days), NSSF (15th).
-    const day = new Date().getDate();
+    const day = schoolDate.rows[0]!.day;
     const checks: { key: string; label: string; due: string; overdue: boolean }[] = [
       { key: "paye", label: "PAYE remittance", due: "9th", overdue: day > 9 },
       { key: "shif", label: "SHIF + housing levy", due: "9 working days", overdue: day > 12 },
@@ -9260,17 +9599,18 @@ export async function getPayrollVsCollections(
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{ month: string; payroll_cents: string; collected_cents: string }>(
       `WITH months AS (
-         SELECT to_char(m, 'YYYY-MM') AS month, m
-         FROM generate_series(date_trunc('month', CURRENT_DATE) - interval '5 months',
-                              date_trunc('month', CURRENT_DATE), interval '1 month') m
+         SELECT to_char(bucket, 'YYYY-MM') AS month, bucket
+         FROM generate_series(date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') - interval '5 months',
+                              date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi'), interval '1 month') AS series(bucket)
        )
-       SELECT to_char(m.month, 'YYYY-MM') AS month,
+       SELECT m.month,
               (SELECT COALESCE(SUM(p.gross_cents),0)::text FROM payslip p
                JOIN payroll_run r ON r.id = p.run_id
-               WHERE to_char(r.period || '-01', 'YYYY-MM') = to_char(m.month, 'YYYY-MM')) AS payroll_cents,
-              (SELECT COALESCE(SUM(pa.amount),0)::text FROM payment_allocation pa
-               JOIN payments pm ON pm.id = pa.payment_id
-               WHERE pm.state = 'confirmed' AND date_trunc('month', pm.paid_at) = m.month) AS collected_cents
+               WHERE r.period = m.month) AS payroll_cents,
+              (SELECT COALESCE(SUM(pm.amount),0)::text FROM payments pm
+               WHERE pm.state = 'confirmed'
+                 AND pm.paid_at >= (m.bucket AT TIME ZONE 'Africa/Nairobi')
+                 AND pm.paid_at < ((m.bucket + interval '1 month') AT TIME ZONE 'Africa/Nairobi')) AS collected_cents
        FROM months m ORDER BY m.month`,
     );
     return { months: r.rows };

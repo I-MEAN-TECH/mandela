@@ -1,100 +1,214 @@
-import { requireSession, requireBootstrap, getCollections, getPayments, getLearners, recordPaymentAction } from "@/lib/api";
-import { Card, CardHead, Money, StatusPill, DataTable, EmptyState, SerifHeader } from "@mandela/ui";
+import {
+  getCollections,
+  getPayrollDashboard,
+  getPendingPayments,
+  getPettyOverview,
+  getPurchasesOverview,
+  requireBootstrap,
+  requireSession,
+} from "@/lib/api";
+import { Card, CardHead, DataTable, EmptyState, KpiCard, Meter, Money, SerifHeader, StatusPill } from "@mandela/ui";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCheck,
+  ClipboardList,
+  Clock3,
+  Landmark,
+  Wallet,
+  WalletCards,
+} from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { noun } from "@/lib/plural";
-import { PayForm } from "./PayForm";
-import { PaymentsLedger } from "./PaymentsLedger";
+import { ButtonLink } from "@/components/ButtonLink";
+import { AppLiveBar } from "../LiveBar";
 
-/** Bursar payment workbench: record first, then review term balances and history. */
-export default async function MoneyPage() {
+const moneyRoles = ["admin", "principal", "bursar", "counter"];
+
+/** Finance overview: one current-term picture, matching AdminPulse KPI & card system. */
+export default async function FinanceOverviewPage() {
   const me = await requireSession();
-  await requireBootstrap();
-  if (me.principal.kind !== "staff") redirect("/app");
+  const boot = await requireBootstrap();
+  if (me.principal.kind !== "staff" || !moneyRoles.includes(me.principal.role ?? "")) redirect("/app");
+  const canConfirmPayments = ["admin", "bursar"].includes(me.principal.role ?? "");
 
-  const [collections, payments, learners] = await Promise.all([
+  const [collections, payments, petty, purchases, payroll] = await Promise.all([
     getCollections(),
-    getPayments(),
-    getLearners(),
+    getPendingPayments(),
+    getPettyOverview(),
+    getPurchasesOverview(),
+    getPayrollDashboard(),
   ]);
 
-  const totalBilled = collections.collections.reduce((sum, item) => sum + Number(item.billed_cents), 0);
-  const totalPaid = collections.collections.reduce((sum, item) => sum + Number(item.paid_cents), 0);
-  const outstanding = Math.max(totalBilled - totalPaid, 0);
-  const rate = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0;
-  const kes = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
+  const hasCollectionsError = Boolean(collections.error);
+  const rows = hasCollectionsError ? [] : collections.collections;
+  const billed = rows.reduce((sum, row) => sum + Number(row.billed_cents), 0);
+  const confirmed = rows.reduce((sum, row) => sum + Number(row.paid_cents), 0);
+  const awaitingValue = rows.reduce((sum, row) => sum + Number(row.pending_cents), 0);
+  const outstanding = Math.max(0, billed - confirmed);
+  const collectionRate = billed > 0 ? Math.round((confirmed / billed) * 100) : 0;
+  const pendingPaymentCount = payments.error ? null : payments.summary.count;
+  const pendingPetty = "error" in petty ? [] : petty.pending;
+  const purchaseRequests = "error" in purchases ? [] : purchases.requests;
+  const pendingPurchaseApprovals = purchaseRequests.filter((request) => request.state === "submitted").length;
+  const termLabel = rows.find((row) => row.term_label)?.term_label ?? "Current term";
+  const pettySpent = "error" in petty ? null : Number(petty.spentTermCents);
+  const payrollDue = "error" in payroll ? null : payroll.grossDueCents;
+  const openPurchaseCommitments = "error" in purchases ? null : Number(purchases.openTotalCents);
 
   return (
-    <div>
+    <div className="grid min-w-0 gap-s5">
       <SerifHeader
-        crumb="Money / Payments"
-        title={<>Record a payment.</>}
-        sub="Choose the learner, enter the payment proof, review the details, then save."
+        crumb={`${boot.school.name} / Finances`}
+        title={<>Finances, at a glance.</>}
+        sub={`${termLabel} — billed fees, confirmed receipts, and commitments in one place.`}
+        actions={<AppLiveBar />}
       />
 
-      <div className="mt-s7 grid gap-s4">
-        <div className="grid items-start gap-s4 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-          <Card>
-            <CardHead title="Record a payment" sub="Cash, M-Pesa already received, bank slip, or cheque." />
-            <PayForm learners={learners.learners} action={recordPaymentAction} />
-          </Card>
-
-          <Card>
-            <CardHead title="This term" sub="One view of what was billed and recorded." />
-            <dl className="grid gap-s3">
-              <div className="flex items-baseline justify-between gap-s3 border-b border-paper-200 pb-s3">
-                <dt className="text-sm text-muted">Billed</dt>
-                <dd className="font-semibold text-ink-950"><Money cents={totalBilled} /></dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-s3 border-b border-paper-200 pb-s3">
-                <dt className="text-sm text-muted">Collected</dt>
-                <dd className="font-semibold text-ink-950"><Money cents={totalPaid} /></dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-s3 border-b border-paper-200 pb-s3">
-                <dt className="text-sm text-muted">Outstanding</dt>
-                <dd className="font-semibold text-ink-950"><Money cents={outstanding} /></dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-s3">
-                <dt className="text-sm text-muted">Collected against bills</dt>
-                <dd className="font-semibold text-ink-950">{rate}%</dd>
-              </div>
-            </dl>
-            <p className="mt-s4 border-t border-border pt-s3 text-xs text-muted">
-              {learners.learners.length} {noun(learners.learners.length, "learner")} on roll
-            </p>
-          </Card>
-        </div>
-
-        <Card>
-          <CardHead title="Collections by class" sub="Billed vs collected for this term" />
-          <DataTable
-            columns={[
-              { key: "class", title: "Class" },
-              { key: "billed", title: "Billed", align: "right" },
-              { key: "paid", title: "Paid", align: "right" },
-              { key: "gap", title: "Gap", align: "right" },
-              { key: "state", title: "State" },
-            ]}
-            rows={collections.collections.map((item) => {
-              const billed = Number(item.billed_cents);
-              const paid = Number(item.paid_cents);
-              const pct = billed > 0 ? Math.round((paid / billed) * 100) : 0;
-              return {
-                class: item.class,
-                billed: kes.format(billed / 100),
-                paid: kes.format(paid / 100),
-                gap: kes.format(Math.max(billed - paid, 0) / 100),
-                state: <StatusPill tone={pct >= 90 ? "ok" : pct >= 50 ? "warn" : "danger"}>{pct}%</StatusPill>,
-              };
-            })}
-            empty={<EmptyState title="No fee items yet" body="Collections appear once fee items are billed." />}
+      {hasCollectionsError ? (
+        <EmptyState
+          title="Term figures are unavailable"
+          body={collections.error ?? "Try again when the school finance service is available."}
+        />
+      ) : (
+        <section aria-label="Term fee position" className="grid grid-cols-1 gap-s3 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            ink
+            label="Billed this term"
+            value={<Money cents={billed} />}
+            note={`${termLabel} · ${rows.length} ${rows.length === 1 ? "class" : "classes"}`}
+            icon={<WalletCards size={20} strokeWidth={1.8} />}
           />
+          <KpiCard
+            label="Confirmed receipts"
+            value={<Money cents={confirmed} />}
+            note={`${collectionRate}% of billed`}
+            tone="ok"
+            meter={{ value: collectionRate, ok: collectionRate >= 80 }}
+            icon={<CheckCheck size={20} strokeWidth={1.8} />}
+          />
+          <KpiCard
+            label="Pending confirmation"
+            value={<Money cents={awaitingValue} />}
+            note={payments.error ? "Queue unavailable" : `${pendingPaymentCount} ${pendingPaymentCount === 1 ? "receipt" : "receipts"} waiting`}
+            tone={pendingPaymentCount ? "warn" : "neutral"}
+            icon={<Clock3 size={20} strokeWidth={1.8} />}
+          />
+          <KpiCard
+            label="Outstanding balance"
+            value={<Money cents={outstanding} />}
+            note="Billed less confirmed receipts"
+            tone={outstanding > 0 ? "warn" : "ok"}
+            icon={<AlertCircle size={20} strokeWidth={1.8} />}
+          />
+        </section>
+      )}
+
+      <section aria-label="Finance actions" className="grid gap-s3 sm:grid-cols-2 xl:grid-cols-4">
+        <ButtonLink href="/app/money/collect" variant="primary" className="justify-between">
+          Record payment <ArrowRight size={16} aria-hidden />
+        </ButtonLink>
+        {canConfirmPayments ? (
+          <ButtonLink href="/app/reconcile" variant="secondary" className="justify-between">
+            Confirmations{pendingPaymentCount ? ` (${pendingPaymentCount})` : ""} <ArrowRight size={16} aria-hidden />
+          </ButtonLink>
+        ) : (
+          <ButtonLink href="/app/money/fees" variant="secondary" className="justify-between">
+            Fee structures <ArrowRight size={16} aria-hidden />
+          </ButtonLink>
+        )}
+        <ButtonLink href="/app/money/invoices" variant="secondary" className="justify-between">
+          Learner balances <ArrowRight size={16} aria-hidden />
+        </ButtonLink>
+        <ButtonLink href="/app/reports" variant="secondary" className="justify-between">
+          Fee reports <ArrowRight size={16} aria-hidden />
+        </ButtonLink>
+      </section>
+
+      <div className="grid min-w-0 gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+        <Card className="min-w-0">
+          <CardHead title="Collections by class" sub={`${termLabel} · progress against billed fees`} />
+          {hasCollectionsError ? (
+            <EmptyState title="Class totals are unavailable" body={collections.error ?? "Try again shortly."} />
+          ) : (
+            <DataTable
+              columns={[
+                { key: "class", title: "Class / stream" },
+                { key: "billed", title: "Billed", align: "right" },
+                { key: "confirmed", title: "Confirmed", align: "right" },
+                { key: "balance", title: "Outstanding", align: "right" },
+                { key: "progress", title: "Collected" },
+              ]}
+              rows={rows.map((row) => {
+                const classBilled = Number(row.billed_cents);
+                const classPaid = Number(row.paid_cents);
+                const pct = classBilled > 0 ? Math.round((classPaid / classBilled) * 100) : 0;
+                return {
+                  class: <span className="font-semibold text-ink-950">{row.class}</span>,
+                  billed: <Money cents={classBilled} />,
+                  confirmed: <Money cents={classPaid} />,
+                  balance: <Money cents={Math.max(0, classBilled - classPaid)} />,
+                  progress: (
+                    <div className="flex min-w-[110px] items-center gap-2">
+                      <Meter value={pct} ok={pct >= 85} className="flex-1" />
+                      <StatusPill tone={pct >= 85 ? "ok" : pct >= 50 ? "warn" : "danger"}>{pct}%</StatusPill>
+                    </div>
+                  ),
+                };
+              })}
+              empty={<EmptyState title="No fees billed for this term" body="Create class-specific fee structures, then apply them to learners." />}
+            />
+          )}
         </Card>
 
-        <PaymentsLedger
-          payments={payments.payments}
-          canEdit={["admin", "bursar"].includes(me.principal.role ?? "")}
-        />
+        <Card>
+          <CardHead title="Money out & commitments" sub="Stated by each item's period" />
+          <dl className="grid gap-s3">
+            <div className="flex items-start justify-between gap-s3 border-b border-border pb-s3">
+              <dt className="flex items-center gap-2 text-sm text-ink-700"><Landmark aria-hidden size={15} className="text-pine-700" />Payroll due · month</dt>
+              <dd className="font-semibold text-ink-950">{payrollDue === null ? "Unavailable" : <Money cents={payrollDue} />}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-s3 border-b border-border pb-s3">
+              <dt className="flex items-center gap-2 text-sm text-ink-700"><Wallet aria-hidden size={15} className="text-pine-700" />Petty cash spent · term</dt>
+              <dd className="font-semibold text-ink-950">{pettySpent === null ? "Unavailable" : <Money cents={pettySpent} />}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-s3">
+              <dt className="flex items-center gap-2 text-sm text-ink-700"><ClipboardList aria-hidden size={15} className="text-pine-700" />Open purchases</dt>
+              <dd className="font-semibold text-ink-950">{openPurchaseCommitments === null ? "Unavailable" : <Money cents={openPurchaseCommitments} />}</dd>
+            </div>
+          </dl>
+          <div className="mt-s4 flex flex-wrap gap-s3 border-t border-border pt-s4">
+            <Link className="text-sm font-semibold text-pine-700 underline-offset-4 hover:underline" href="/app/money/payroll">Payroll →</Link>
+            <Link className="text-sm font-semibold text-pine-700 underline-offset-4 hover:underline" href="/app/money/petty">Petty cash →</Link>
+            <Link className="text-sm font-semibold text-pine-700 underline-offset-4 hover:underline" href="/app/money/purchases">Purchases →</Link>
+          </div>
+        </Card>
       </div>
+
+      <Card>
+        <CardHead title="Needs attention" sub="Queues that need a clear next action." />
+        <div className="grid gap-s3 sm:grid-cols-3">
+          <QueueLink href={canConfirmPayments ? "/app/reconcile" : undefined} label="Payments to confirm" count={pendingPaymentCount ?? 0} error={payments.error} />
+          <QueueLink href="/app/money/petty" label="Petty cash decisions" count={pendingPetty.length} error={"error" in petty ? petty.error : undefined} />
+          <QueueLink href="/app/money/purchases" label="Purchase approvals" count={pendingPurchaseApprovals} error={"error" in purchases ? purchases.error : undefined} />
+        </div>
+      </Card>
     </div>
   );
+}
+
+function QueueLink({ href, label, count, error }: { href?: string; label: string; count: number; error?: string }) {
+  const content = (
+    <>
+      <span>
+        <span className="block text-sm font-semibold text-ink-950">{label}</span>
+        <span className="text-xs text-muted">{error ? "Queue unavailable" : count ? href ? "Review waiting items" : "Cash office to confirm" : "Nothing waiting"}</span>
+      </span>
+      <StatusPill tone={error ? "neutral" : count ? "warn" : "ok"}>{error ? "—" : count}</StatusPill>
+    </>
+  );
+  const className = "flex min-h-14 items-center justify-between gap-3 rounded-sm border border-border bg-surface px-s4 py-s3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500";
+  return href
+    ? <Link href={href} className={`${className} hover:bg-paper-50`}>{content}</Link>
+    : <div className={className}>{content}</div>;
 }

@@ -88,30 +88,23 @@ export function NavPill({
   }, [activeIndex, pathname, items, hash]);
 
   return (
-    <ul ref={listRef} className={cn("relative", className)}>
-      <span
-        ref={pillRef}
-        aria-hidden
-        className="pointer-events-none absolute top-0 left-0 rounded-sm border-2 bg-primary-soft transition-[transform,height,left,width,opacity] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
-        style={{ opacity: 0, borderColor: "var(--primary)" }}
-      />
+    <ul ref={listRef} className={cn("relative min-w-0 overflow-x-hidden", className)}>
       {items.map((item, i) => {
         const active = i === activeIndex;
         const expanded = responsive && !!item.children?.length && active;
-        // UNIFORM: the pill always sits behind the top-level link — parent
-        // wears pine-on-lime at every width; an active child only bolds its
-        // row. No glide-into-child variant anywhere.
         const linkActive = active;
         return (
-          <li key={`${item.label}-${item.href}`} className="relative">
+          <li key={`${item.label}-${item.href}`} className="relative min-w-0">
             <Link
               href={item.href}
               title={responsive ? item.label : undefined}
               aria-current={linkActive ? "page" : undefined}
               aria-expanded={item.children?.length ? expanded : undefined}
               className={cn(
-                "group relative flex h-11 items-center gap-3 rounded-sm px-3 text-[13.5px] font-semibold transition-colors duration-200 ease-[cubic-bezier(.22,1,.36,1)]",
-                linkActive ? "text-primary" : "text-ink-600 hover:bg-paper-200/60 hover:text-ink-950",
+                "group relative flex h-10 min-w-0 items-center gap-2.5 rounded-sm px-2.5 text-[13.5px] font-semibold transition-colors duration-150",
+                linkActive
+                  ? "bg-primary-soft text-primary"
+                  : "text-ink-700 hover:bg-paper-200/60 hover:text-ink-950",
               )}
             >
               {item.icon ? (
@@ -124,46 +117,43 @@ export function NavPill({
                   {item.icon}
                 </span>
               ) : null}
-              <span className={cn(responsive && "hidden min-w-0 md:block")}>{item.label}</span>
+              <span className={cn("truncate", responsive && "hidden min-w-0 flex-1 md:block")}>{item.label}</span>
               {responsive && item.children?.length ? (
                 <ChevronDown aria-hidden size={14} strokeWidth={2} className={cn(
-                    "ml-auto hidden shrink-0 text-ink-400 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] md:block",
-                    expanded && "rotate-180",
+                    "ml-auto hidden shrink-0 text-ink-400 transition-transform duration-200 md:block",
+                    expanded && "rotate-180 text-primary",
                   )} />
               ) : null}
             </Link>
 
-            {/* Sub-modules — accordion under the parent, md+ only (rail has no room) */}
+            {/* Sub-modules — clean indented list under the active parent */}
             {expanded ? (
-              <ul className="mb-1 ml-[26px] mt-2 hidden border-l border-paper-300 pl-1 md:block" aria-label={`${item.label} modules`}>
+              <ul className="my-1 ml-4 flex min-w-0 flex-col gap-0.5 border-l border-border pl-2.5" aria-label={`${item.label} modules`}>
                 {item.children!.map((child) => {
                   const cActive = childActive(child);
                   const cIcon = child.icon;
                   return (
-                    <li key={`${child.label}-${child.href}`}>
+                    <li key={`${child.label}-${child.href}`} className="min-w-0">
                       <Link
                         href={child.href}
                         aria-current={cActive ? "location" : undefined}
                         className={cn(
-                          // min-h (not fixed h-9): two-line labels like
-                          // "School Profile & Terms" must grow the row,
-                          // not collide with the icon.
-                          "group flex min-h-9 items-center gap-2 rounded-sm px-2.5 py-1 text-[12.5px] transition-colors duration-200",
+                          "group flex min-h-8 min-w-0 items-center gap-2 rounded-sm px-2 py-1 text-[12.5px] transition-colors duration-150",
                           cActive
-                            ? "bg-paper-100 font-semibold text-ink-950"
-                            : "font-medium text-ink-500 hover:bg-paper-200/60 hover:text-ink-900",
+                            ? "bg-surface font-semibold text-ink-950 shadow-1"
+                            : "font-medium text-ink-600 hover:bg-paper-200/50 hover:text-ink-950",
                         )}
                       >
                         <span
                           aria-hidden
                           className={cn(
                             "grid h-[14px] w-[14px] shrink-0 place-items-center transition-colors",
-                            cActive ? "text-primary" : "text-ink-400 group-hover:text-ink-600",
+                            cActive ? "text-primary" : "text-ink-400 group-hover:text-ink-700",
                           )}
                         >
                           {cIcon ?? <span className={cn("h-1 w-1 rounded-full", cActive ? "bg-primary" : "bg-paper-400")} />}
                         </span>
-                        <span className="min-w-0 whitespace-normal leading-snug">{child.label}</span>
+                        <span className="min-w-0 truncate">{child.label}</span>
                       </Link>
                     </li>
                   );

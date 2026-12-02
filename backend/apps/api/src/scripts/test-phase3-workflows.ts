@@ -9,14 +9,25 @@ import { applyMigrations, CONTROL_MIGRATIONS } from "../provisioner/migrator.js"
 import { provisionSchool } from "../provisioner/provisioner.service.js";
 import {
   auditTrail,
+  adjustInvoiceItem,
+  answerOptionalLevy,
+  bulkApplyFeeStructure,
   confirmPayment,
+  collectionByClass,
+  createPlan,
+  createInvoiceItem,
   flushOutboxOp,
   learnerTermStatement,
+  listInvoices,
+  listFeeStructures,
+  listPlans,
+  upsertFeeStructure,
+  upsertDiscount,
   markAttendance,
   paymentReceipt,
   recordPayment,
+  reversePayment,
   rosterForToday,
-  updatePayment,
 } from "../web/queries.js";
 import {
   assertSyntheticOnly,
@@ -314,24 +325,156 @@ async function main() {
         details: { mpesa_code: "SYNTHMPESA01", mpesa_phone: "254700990010" },
       });
       const receipt = await paymentReceipt(DB, bursarP, rec.receipt_no);
-      await updatePayment(DB, bursarP, rec.id, { amountCents: 12000, reference: "SYNTHMPESA01-REV" });
+      const reversed = await reversePayment(DB, bursarP, { paymentId: rec.id, reason: "Synthetic correction test" });
+      const corrected = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId,
+        amountCents: 12000,
+        method: "mpesa",
+        reference: "SYNTHMPESA01-CORRECTED",
+        details: { mpesa_code: "SYNTHMPESA02", mpesa_phone: "254700990010" },
+      });
+      const receiptAfterReverse = await paymentReceipt(DB, bursarP, rec.receipt_no);
       const stmt = await learnerTermStatement(DB, { userId: f.bursarId, role: "bursar" }, f.learnerAId, f.termId);
+      const byClass = await collectionByClass(DB, bursarP);
+      const invoices = await listInvoices(DB, bursarP);
+      const grade7 = byClass.find((row) => row.class === "Grade 7 Blue");
+      const invoice = invoices.rows.find((row) => row.learner_id === f.learnerAId);
+      await upsertFeeStructure(DB, bursarP, {
+        name: "SYNTH-FEE-REVISION", classId: f.classG7BId, amountCents: 10000, isOptional: false,
+      });
+      const feeBefore = await getSchoolPool(DB).query<{ id: number }>(
+        `SELECT id FROM fee_structure WHERE name = 'SYNTH-FEE-REVISION' AND class_id = $1`, [f.classG7BId],
+      );
+      const feeId = String(feeBefore.rows[0]!.id);
+      await upsertFeeStructure(DB, bursarP, {
+        id: feeId, name: "SYNTH-FEE-REVISED", classId: f.classG7BId, amountCents: 15000, isOptional: false,
+      });
+      const feeAfter = await getSchoolPool(DB).query<{ id: number; name: string; amount: string }>(
+        `SELECT id, name, amount::text FROM fee_structure WHERE id = $1`, [feeId],
+      );
+      const feeAudit = await getSchoolPool(DB).query<{ before: { name?: string } | null; after: { name?: string; amountCents?: number } }>(
+        `SELECT before, after FROM audit_log WHERE entity = 'fee_structure' AND entity_id = $1 ORDER BY at DESC LIMIT 1`, [feeId],
+      );
+      const feeRevisionOk = feeAfter.rows[0]?.name === "SYNTH-FEE-REVISED"
+        && feeAfter.rows[0]?.amount === "15000"
+        && feeAudit.rows[0]?.before?.name === "SYNTH-FEE-REVISION"
+        && feeAudit.rows[0]?.after?.name === "SYNTH-FEE-REVISED"
+        && feeAudit.rows[0]?.after?.amountCents === 15000;
+      const manualItem = await createInvoiceItem(DB, bursarP, {
+        learnerId: f.learnerBId, name: "SYNTH-UNPAID-ADJUSTMENT", amountCents: 5000,
+      });
+      const manualAdjustment = manualItem.ok
+        ? await adjustInvoiceItem(DB, bursarP, {
+            feeItemId: manualItem.id,
+            name: "SYNTH-UNPAID-WAIVED",
+            amountCents: 0,
+            reason: "Synthetic fee waiver regression",
+          })
+        : { ok: false as const, error: manualItem.error };
+      const manualItemAfter = manualItem.ok ? await getSchoolPool(DB).query<{ name: string; amount: string }>(
+        `SELECT name, amount::text FROM fee_item WHERE id = $1`, [manualItem.id],
+      ) : { rows: [] as { name: string; amount: string }[] };
+      const manualAudit = manualItem.ok ? await getSchoolPool(DB).query<{ before: { amount?: string } | null; after: { amountCents?: number } }>(
+        `SELECT before, after FROM audit_log WHERE action = 'invoice.item.adjust' AND entity_id = $1 ORDER BY at DESC LIMIT 1`, [manualItem.id],
+      ) : { rows: [] as { before: { amount?: string } | null; after: { amountCents?: number } }[] };
+      const itemAdjustmentOk = manualAdjustment.ok && manualItemAfter.rows[0]?.name === "SYNTH-UNPAID-WAIVED"
+        && manualItemAfter.rows[0]?.amount === "0"
+        && manualAudit.rows[0]?.before?.amount === "5000"
+        && manualAudit.rows[0]?.after?.amountCents === 0;
+      await upsertFeeStructure(DB, bursarP, {
+        name: "SYNTH-OPTIONAL-LEVY", classId: f.classG7BId, amountCents: 5000, isOptional: true,
+      });
+      const optionalStructure = await getSchoolPool(DB).query<{ id: number }>(
+        `SELECT id FROM fee_structure WHERE name = 'SYNTH-OPTIONAL-LEVY' AND class_id = $1`, [f.classG7BId],
+      );
+      const consentResult = await answerOptionalLevy(DB, bursarP, {
+        structureId: optionalStructure.rows[0]!.id, learnerId: f.learnerAId, choice: "granted",
+      });
+      const linkedLevy = await getSchoolPool(DB).query<{ consent_id: string | null; choice: string | null }>(
+        `SELECT fi.consent_id::text, c.choice::text FROM fee_item fi
+         LEFT JOIN consent c ON c.id = fi.consent_id
+         WHERE fi.learner_id = $1 AND fi.structure_id = $2`,
+        [f.learnerAId, optionalStructure.rows[0]!.id],
+      );
+      const afterConsentInvoice = await listInvoices(DB, bursarP);
+      const consentOk = consentResult.ok === true && Boolean(linkedLevy.rows[0]?.consent_id)
+        && linkedLevy.rows[0]?.choice === "granted"
+        && afterConsentInvoice.rows.find((row) => row.learner_id === f.learnerAId)?.billed_cents === "25000";
+      await createPlan(DB, bursarP, {
+        learnerId: f.learnerAId,
+        name: "SYNTH-THREE-PARTS",
+        parts: [
+          { label: "Part 1", dueOn: "2026-12-05", amountCents: 6000 },
+          { label: "Part 2", dueOn: "2026-12-12", amountCents: 6000 },
+          { label: "Part 3", dueOn: "2026-12-20", amountCents: 8000 },
+        ],
+      });
+      const plans = await listPlans(DB, bursarP);
+      const plan = plans.find((row) => row.learner === "SYNTH_Learner Alpha");
+      const instalmentOk = plan?.parts === 3 && plan.paid_cents === "12000" && plan.next_due === "2026-12-20";
+      const sibling = await getSchoolPool(DB).query<{ id: string }>(
+        `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+         VALUES ('SYNTH-003', 'SYNTH_Learner', 'Sibling', $1, 'active') RETURNING id::text`,
+        [f.classG7BId],
+      );
+      await getSchoolPool(DB).query(
+        `INSERT INTO learner_guardian (learner_id, guardian_id, relationship, is_primary)
+         VALUES ($1, $2, 'mother', true)`,
+        [sibling.rows[0]!.id, f.guardianAId],
+      );
+      await upsertDiscount(DB, bursarP, {
+        name: "SYNTH-SECOND-CHILD", classId: f.classG7BId, appliesFrom: 2, percentOff: 20, active: true,
+      });
+      const discountFee = await upsertFeeStructure(DB, bursarP, {
+        name: "SYNTH-SIBLING-FEE", classId: f.classG7BId, amountCents: 10000, isOptional: false,
+      });
+      const discountApplied = await bulkApplyFeeStructure(DB, bursarP, { structureId: discountFee.id });
+      const discountRows = await getSchoolPool(DB).query<{ learner_id: string; amount: string }>(
+        `SELECT learner_id::text, amount::text FROM fee_item WHERE structure_id = $1`, [discountFee.id],
+      );
+      const siblingFee = discountRows.rows.find((row) => row.learner_id === sibling.rows[0]!.id);
+      const firstSiblingFee = discountRows.rows.find((row) => row.learner_id === f.learnerAId);
+      const discountOk = discountApplied.applied === 2 && siblingFee?.amount === "8000" && firstSiblingFee?.amount === "10000";
+      const financeStructures = await listFeeStructures(DB, bursarP);
+      const changedStructure = financeStructures.rows.find((row) => row.id === feeId);
+      const auditClient = await getSchoolPool(DB).connect();
+      let financeAuditVisible = false;
+      try {
+        await auditClient.query("SET ROLE mandela_app");
+        const visible = await withRlsSession(auditClient, { userId: f.bursarId, role: "bursar" }, async (c) =>
+          c.query<{ action: string; entity: string }>(`SELECT action, entity FROM audit_log`),
+        );
+        financeAuditVisible = visible.rows.some((row) => row.action === "invoice.item.adjust")
+          && visible.rows.every((row) => [
+            "fee_structure", "fee_item", "payments", "consent", "instalment_plan", "instalment",
+            "petty_cash", "pc_budget", "purchase_request", "supplier", "rails_match",
+          ].includes(row.entity));
+      } finally {
+        await auditClient.query("RESET ROLE").catch(() => undefined);
+        auditClient.release();
+      }
+      const feeHistoryVisible = Boolean(changedStructure?.last_changed_at && changedStructure.last_changed_by === "SYNTH_Bursar_One");
       const afterPay = await countTable(DB, "payments");
       const stmtOk = !("error" in stmt) && stmt.billed_cents === 20000 && stmt.paid_cents === 12000 && stmt.balance_cents === 8000;
-      const ok = !("error" in receipt) && receipt.receipt_no === rec.receipt_no && stmtOk && afterPay === beforePay + 1;
+      const summaryOk = grade7?.billed_cents === "20000" && grade7.paid_cents === "12000"
+        && invoice?.billed_cents === "20000" && invoice.paid_cents === "12000";
+      const reversalOk = reversed.ok && reversed.receiptNo === rec.receipt_no
+        && !("error" in receiptAfterReverse) && receiptAfterReverse.state === "reversed"
+        && corrected.receipt_no !== rec.receipt_no;
+      const ok = !("error" in receipt) && receipt.receipt_no === rec.receipt_no && reversalOk && stmtOk && summaryOk && feeRevisionOk && itemAdjustmentOk && feeHistoryVisible && financeAuditVisible && consentOk && instalmentOk && discountOk && afterPay === beforePay + 2;
       results.push({
         id: "P3-BUR-01",
         role: "bursar",
-        title: "Record payment, receipt, audited correction, and statement reconciliation",
+        title: "Record, reverse and correct receipts; reconcile the statement",
         device: "API/DB synthetic",
         network: "local",
         preconditions: "Learner A billed 20000 cents in Term 1",
-        steps: ["Record 10000 cents M-Pesa", "Fetch receipt", "Update to 12000 cents", "Reconcile statement"],
+        steps: ["Record 10000 cents M-Pesa", "Fetch receipt", "Reverse with a reason", "Record the corrected 12000 cents receipt", "Reconcile statement"],
         expected: "Receipt matches; statement shows billed=20000, paid=12000, balance=8000",
-        observed: "error" in stmt ? stmt.error : `billed=${stmt.billed_cents}, paid=${stmt.paid_cents}, balance=${stmt.balance_cents}`,
+        observed: "error" in stmt ? stmt.error : `statement=${stmt.billed_cents}/${stmt.paid_cents}/${stmt.balance_cents}, reversed=${reversalOk}, class=${grade7?.billed_cents}/${grade7?.paid_cents}, invoice=${invoice?.billed_cents}/${invoice?.paid_cents}, feeRevision=${feeRevisionOk}, feeAdjustment=${itemAdjustmentOk}, feeHistory=${feeHistoryVisible}, bursarFinanceAudit=${financeAuditVisible}, consent=${consentOk}, instalments=${instalmentOk}, siblingDiscount=${discountOk}`,
         rowCountsBefore: { payments: beforePay },
         rowCountsAfter: { payments: afterPay },
-        auditRefs: ["payment.record", "payment.update"],
+        auditRefs: ["payment.record", "payment.reverse", "payment.record"],
         durationMs: Date.now() - t0,
         outcome: ok ? "pass" : "fail",
         limitation: "No live M-Pesa rail; bursar UI retry/uncertain-response remains browser-gated",
@@ -341,13 +484,16 @@ async function main() {
     // P3-BUR-02: Pending -> Confirmed state & offline money refusal
     {
       const t0 = Date.now();
-      const pendingReceipt = `R-SYNTH-PEND-${randomUUID().slice(0, 6).toUpperCase()}`;
       const pool = getSchoolPool(DB);
-      await pool.query(
-        `INSERT INTO payments (learner_id, amount, method, state, reference, receipt_no, recorded_by, paid_at)
-         VALUES ($1, 5000, 'bank', 'pending', 'SYNTHBANK01', $2, $3, now())`,
-        [f.learnerAId, pendingReceipt, f.bursarId],
-      );
+      const pending = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId,
+        amountCents: 5000,
+        method: "bank",
+        reference: "SYNTHBANK01",
+        details: { slip_no: "SYNTHBANK01", bank_name: "Synthetic bank" },
+        state: "pending",
+      });
+      const pendingReceipt = pending.receipt_no;
       const paymentBefore = await pool.query<{ state: string }>(
         `SELECT state FROM payments WHERE receipt_no = $1`, [pendingReceipt],
       );
@@ -389,17 +535,18 @@ async function main() {
         announcementAfter.rows[0]?.audience.learners?.[0] === f.learnerAId &&
         Number(announcementCountAfter.rows[0]?.n) === Number(announcementsBefore.rows[0]?.n) + 1;
       const oneAudit = Number(auditCountAfter.rows[0]?.n) === Number(auditsBefore.rows[0]?.n) + 1;
-      const ok = confirmOk && stateConfirmed && oneLearnerReceipt && oneAudit && moneyOffline.state === "rejected";
+      const wasRecordedPending = paymentBefore.rows[0]?.state === "pending";
+      const ok = wasRecordedPending && confirmOk && stateConfirmed && oneLearnerReceipt && oneAudit && moneyOffline.state === "rejected";
       results.push({
         id: "P3-BUR-02",
         role: "bursar",
         title: "Pending-to-confirmed payment transition & offline money queue refusal",
         device: "API/DB synthetic",
         network: "local",
-        preconditions: "Seeded pending bank payment",
-        steps: ["Confirm pending payment", "Attempt offline money.pay replay"],
-        expected: "Payment confirmed; one learner-scoped receipt announcement and one payment.confirm audit row; offline money replay rejected",
-        observed: `confirm=${confirmResult}, state=${paymentAfter.rows[0]?.state ?? "missing"}, learnerReceipt=${oneLearnerReceipt}, auditRowsAdded=${Number(auditCountAfter.rows[0]?.n) - Number(auditsBefore.rows[0]?.n)}, offlineMoney=${moneyOffline.state}`,
+        preconditions: "Synthetic learner; verified bank slip entered as pending",
+        steps: ["Record bank slip as pending", "Confirm pending payment", "Attempt offline money.pay replay"],
+        expected: "New receipt starts pending; confirmation changes it to confirmed, logs one audit row and queues one learner-scoped notice; offline money replay rejected",
+        observed: `recordedPending=${wasRecordedPending}, confirm=${confirmResult}, state=${paymentAfter.rows[0]?.state ?? "missing"}, learnerReceipt=${oneLearnerReceipt}, auditRowsAdded=${Number(auditCountAfter.rows[0]?.n) - Number(auditsBefore.rows[0]?.n)}, offlineMoney=${moneyOffline.state}`,
         rowCountsBefore: { payments: 1, announcements: Number(announcementsBefore.rows[0]?.n), paymentConfirmAudits: Number(auditsBefore.rows[0]?.n) },
         rowCountsAfter: { payments: 1, announcements: Number(announcementCountAfter.rows[0]?.n), paymentConfirmAudits: Number(auditCountAfter.rows[0]?.n) },
         auditRefs: oneAudit ? ["payment.confirm"] : [],
@@ -429,7 +576,7 @@ async function main() {
         await client.query("RESET ROLE").catch(() => undefined);
         client.release();
       }
-      const ok = actions.has("payment.record") && actions.has("payment.update") && actions.has("offline.flush") && teacherReadsPay === 0;
+      const ok = actions.has("payment.record") && actions.has("payment.reverse") && actions.has("offline.flush") && teacherReadsPay === 0;
       results.push({
         id: "P3-PRI-01",
         role: "principal",
@@ -438,11 +585,11 @@ async function main() {
         network: "local",
         preconditions: "Prior teacher and bursar writes committed",
         steps: ["Query auditTrail as principal", "Query payments as teacher under RLS"],
-        expected: "Audit contains payment.record, payment.update, offline.flush; teacher sees 0 payments",
+        expected: "Audit contains payment.record, payment.reverse, offline.flush; teacher sees 0 payments",
         observed: `audits=${audits.length}, teacherPayments=${teacherReadsPay}`,
         rowCountsBefore: {},
         rowCountsAfter: {},
-        auditRefs: ["payment.record", "payment.update", "offline.flush"],
+        auditRefs: ["payment.record", "payment.reverse", "offline.flush"],
         durationMs: Date.now() - t0,
         outcome: ok ? "pass" : "fail",
         limitation: "API-level cross-school HTTP checks remain open in Phase 1",

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, Money } from "@mandela/ui";
-import { createInvoiceItemAction, type LearnerTermStatement } from "@/lib/api";
+import { Button, Card, CardHead, DataTable, Money } from "@mandela/ui";
+import { adjustInvoiceItemAction, createInvoiceItemAction, getLearnerStatement, type InvoiceListRow, type LearnerTermStatement, type StatementItemLine } from "@/lib/api";
 
 /**
  * Invoices & Statements 13 — the editor + the statement sheet.
@@ -18,11 +18,97 @@ const inputCx =
   "w-full rounded-sm border border-ink-200 bg-paper px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-pine focus:outline-none";
 const labelCx = "mb-1 block text-[13px] font-semibold text-ink-900";
 
+const INVOICE_PAGE_SIZE = 50;
+
+export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; canEditItems: boolean }) {
+  const [className, setClassName] = useState("");
+  const [balanceState, setBalanceState] = useState("");
+  const [page, setPage] = useState(0);
+  const classes = useMemo(() => [...new Set(rows.map((row) => row.class_name).filter((value): value is string => Boolean(value)))].sort(), [rows]);
+  const filtered = useMemo(() => rows.filter((row) => {
+    const balance = Number(row.balance_cents);
+    if (className && row.class_name !== className) return false;
+    if (balanceState === "owing" && balance <= 0) return false;
+    if (balanceState === "cleared" && (balance !== 0 || Number(row.credit_cents) > 0)) return false;
+    if (balanceState === "credit" && Number(row.credit_cents) <= 0) return false;
+    return true;
+  }), [rows, className, balanceState]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / INVOICE_PAGE_SIZE));
+  const visible = filtered.slice(page * INVOICE_PAGE_SIZE, (page + 1) * INVOICE_PAGE_SIZE);
+
+  function exportCsv() {
+    const cell = (value: string) => {
+      const safe = /^[=+@-]/.test(value) ? `'${value}` : value;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    const header = ["Learner", "Class", "Bills", "Billed (Ksh)", "Paid (Ksh)", "Balance (Ksh)", "Credit (Ksh)", "Account status"];
+    const body = filtered.map((row) => {
+      const balance = Number(row.balance_cents);
+      const credit = Number(row.credit_cents);
+      const status = balance > 0 ? "Owing" : credit > 0 ? "Credit" : "Cleared";
+      return [row.learner, row.class_name ?? "", String(row.items), (Number(row.billed_cents) / 100).toFixed(2), (Number(row.paid_cents) / 100).toFixed(2), (balance / 100).toFixed(2), (credit / 100).toFixed(2), status];
+    });
+    const blob = new Blob([`\uFEFF${[header, ...body].map((line) => line.map(cell).join(",")).join("\r\n")}`], { type: "text/csv;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = `learner-balances-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(href);
+  }
+
+  return (
+    <div className="grid gap-s3">
+      <div className="grid gap-s2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="text-[12px] font-semibold text-ink-700">Class
+          <select value={className} onChange={(event) => { setClassName(event.target.value); setPage(0); }} className="mt-1 min-h-12 w-full rounded-sm border border-border bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <option value="">All classes</option>{classes.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <label className="text-[12px] font-semibold text-ink-700">Account balance
+          <select value={balanceState} onChange={(event) => { setBalanceState(event.target.value); setPage(0); }} className="mt-1 min-h-12 w-full rounded-sm border border-border bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <option value="">All accounts</option><option value="owing">Owing</option><option value="cleared">Cleared</option><option value="credit">Credit</option>
+          </select>
+        </label>
+        <Button variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>Export {filtered.length} rows</Button>
+      </div>
+      <p className="text-xs text-muted" role="status">{filtered.length} accounts · outstanding balances are shown first. Export follows the current filters.</p>
+      {filtered.length === 0 ? <p className="py-s4 text-sm text-muted">No accounts match these filters.</p> : (
+        <DataTable
+          columns={[
+            { key: "learner", title: "Learner" }, { key: "class", title: "Class" },
+            { key: "items", title: "Bills", align: "right" }, { key: "billed", title: "Billed", align: "right" },
+            { key: "paid", title: "Paid", align: "right" }, { key: "balance", title: "Balance", align: "right" }, { key: "credit", title: "Credit", align: "right" },
+            { key: "open", title: "" },
+          ]}
+          rows={visible.map((row) => ({
+            learner: <span className="font-semibold text-ink-950">{row.learner}</span>,
+            class: row.class_name ?? "—", items: row.items,
+            billed: <Money cents={row.billed_cents} />, paid: <Money cents={row.paid_cents} />,
+            balance: Number(row.balance_cents) > 0 ? <span className="font-semibold"><Money cents={row.balance_cents} /></span> : <span className="text-ok">cleared</span>,
+            credit: Number(row.credit_cents) > 0 ? <span className="text-ok"><Money cents={row.credit_cents} /></span> : "—",
+            open: <ViewStatementButton learnerId={row.learner_id} learner={row.learner} canEditItems={canEditItems} />,
+          }))}
+        />
+      )}
+      {filtered.length > INVOICE_PAGE_SIZE ? <div className="flex items-center justify-between gap-3 text-sm text-muted">
+        <span>{page * INVOICE_PAGE_SIZE + 1}–{Math.min((page + 1) * INVOICE_PAGE_SIZE, filtered.length)} of {filtered.length}</span>
+        <span className="flex gap-2"><Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>Previous</Button><Button size="sm" variant="ghost" disabled={page >= pageCount - 1} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}>Next</Button></span>
+      </div> : null}
+    </div>
+  );
+}
+
 export function AddItemForm({ learners }: { learners: { id: string; name: string; sub: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [learnerSearch, setLearnerSearch] = useState("");
+  const filteredLearners = useMemo(() => {
+    const term = learnerSearch.trim().toLowerCase();
+    return (term ? learners.filter((learner) => `${learner.name} ${learner.sub}`.toLowerCase().includes(term)) : learners).slice(0, 60);
+  }, [learners, learnerSearch]);
 
   function submit(fd: FormData) {
     const learnerId = String(fd.get("learnerId") ?? "");
@@ -49,12 +135,14 @@ export function AddItemForm({ learners }: { learners: { id: string; name: string
       <form action={submit} className="grid gap-s2">
         <div>
           <label className={labelCx} htmlFor="inv-learner">Learner</label>
+          <input aria-label="Search learners" value={learnerSearch} onChange={(event) => setLearnerSearch(event.target.value)} className={`${inputCx} mb-2`} placeholder="Search by learner or class…" />
           <select id="inv-learner" name="learnerId" className={inputCx} defaultValue="">
             <option value="">Choose learner…</option>
-            {learners.map((l) => (
+            {filteredLearners.map((l) => (
               <option key={l.id} value={l.id}>{l.name} — {l.sub}</option>
             ))}
           </select>
+          {filteredLearners.length === 60 ? <p className="mt-1 text-xs text-muted">Showing first 60 matches. Type more to narrow the list.</p> : null}
         </div>
         <div className="grid gap-s2 sm:grid-cols-2">
           <div>
@@ -81,8 +169,10 @@ const methodLabel: Record<string, string> = {
   cheque: "Cheque",
 };
 
-function StatementSheet({ learnerId, onClose }: { learnerId: string; onClose: () => void }) {
+function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: string; onClose: () => void; canEditItems: boolean }) {
   const [data, setData] = useState<LearnerTermStatement | { error: string } | null>(null);
+  const [editingItem, setEditingItem] = useState<StatementItemLine | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -146,17 +236,26 @@ function StatementSheet({ learnerId, onClose }: { learnerId: string; onClose: ()
                     <th className="whitespace-nowrap py-2 pl-4 text-right">Billed</th>
                     <th className="whitespace-nowrap py-2 pl-4 text-right">Paid</th>
                     <th className="whitespace-nowrap py-2 pl-4 text-right">Balance</th>
+                    {canEditItems ? <th className="whitespace-nowrap py-2 pl-4 text-right">Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((it) => (
-                    <tr key={it.name} className="border-b border-paper-100">
-                      <td className="py-2 pr-2 text-ink-900">{it.name}</td>
-                      <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums"><Money cents={it.billed_cents} /></td>
+                    <tr key={it.id} className="border-b border-paper-100">
+                      <td className="py-2 pr-2 text-ink-900">
+                        <span className="block">{it.name}</span>
+                        {it.last_changed_at ? (
+                          <span className="block text-[10.5px] text-muted" title={it.last_changed_at}>
+                            Changed by {it.last_changed_by ?? "staff"} · {new Date(it.last_changed_at).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums">{it.billed_cents === 0 ? <span className="text-ink-500">Not billed</span> : <Money cents={it.billed_cents} />}</td>
                       <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums text-ok"><Money cents={it.paid_cents} /></td>
                       <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums text-ink-900">
                         {it.balance_cents > 0 ? <Money cents={it.balance_cents} /> : <span className="text-ok">cleared</span>}
                       </td>
+                      {canEditItems ? <td className="whitespace-nowrap py-2 pl-4 text-right"><Button size="sm" variant="ghost" onClick={() => { setNotice(null); setEditingItem(it); }}>Adjust</Button></td> : null}
                     </tr>
                   ))}
                 </tbody>
@@ -166,6 +265,7 @@ function StatementSheet({ learnerId, onClose }: { learnerId: string; onClose: ()
                   <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums"><Money cents={data.billed_cents} /></td>
                   <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums text-ok"><Money cents={data.paid_cents} /></td>
                   <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums text-ink-950"><Money cents={data.balance_cents} /></td>
+                  {canEditItems ? <td /> : null}
                 </tr>
               </tfoot>
               </table>
@@ -189,7 +289,7 @@ function StatementSheet({ learnerId, onClose }: { learnerId: string; onClose: ()
             </div>
 
             <div className="rounded-sm bg-paper-50 px-4 py-3">
-              <p className="text-xs text-ink-500">Balance brought forward</p>
+              <p className="text-xs text-ink-500">Current term balance</p>
               <p className="font-display text-2xl font-bold tabular-nums text-ink-950">
                 <Money cents={data.balance_cents} />
               </p>
@@ -224,17 +324,82 @@ function StatementSheet({ learnerId, onClose }: { learnerId: string; onClose: ()
             </div>
           </div>
         )}
+        {notice ? <p className="mt-3 text-sm font-semibold text-ok" role="status">{notice}</p> : null}
       </div>
+      {editingItem ? (
+        <AdjustInvoiceItemDialog
+          item={editingItem}
+          onClose={() => setEditingItem(null)}
+          onSaved={async (message) => {
+            setEditingItem(null);
+            setNotice(message);
+            const refreshed = await getLearnerStatement(learnerId);
+            setData(refreshed);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-export function ViewStatementButton({ learnerId, learner }: { learnerId: string; learner: string }) {
+export function ViewStatementButton({ learnerId, learner, canEditItems = false }: { learnerId: string; learner: string; canEditItems?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="ghost" onClick={() => setOpen(true)}>{`Statement · ${learner.split(" ")[0]}`}</Button>
-      {open ? <StatementSheet learnerId={learnerId} onClose={() => setOpen(false)} /> : null}
+      {open ? <StatementSheet learnerId={learnerId} canEditItems={canEditItems} onClose={() => setOpen(false)} /> : null}
     </>
+  );
+}
+
+function AdjustInvoiceItemDialog({ item, onClose, onSaved }: {
+  item: StatementItemLine;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [name, setName] = useState(item.name);
+  const [amount, setAmount] = useState((item.billed_cents / 100).toFixed(2));
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amountNumber = Number(amount);
+    if (!Number.isFinite(amountNumber) || amountNumber < 0) return setError("Enter a Ksh amount of zero or more.");
+    setSaving(true);
+    setError("");
+    const result = await adjustInvoiceItemAction({
+      feeItemId: item.id,
+      name,
+      amountCents: Math.round(amountNumber * 100),
+      reason,
+    });
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error ?? "This fee item could not be adjusted.");
+      return;
+    }
+    onSaved(amountNumber === 0 ? `${name} was waived. The change and reason are in the audit trail.` : `${name} was updated. The change and reason are in the audit trail.`);
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="adjust-fee-title">
+      <form className="w-full max-w-md rounded-sm border border-border bg-surface p-s5 shadow-lg" onSubmit={submit}>
+        <h3 id="adjust-fee-title" className="font-display text-lg font-bold text-ink-950">Adjust billed item</h3>
+        <p className="mt-1 text-sm text-muted">Only unpaid items in the current term can change. Set the amount to zero to waive it.</p>
+        <label htmlFor="adjust-fee-name" className="mt-s4 block text-sm font-semibold text-ink-800">Item name</label>
+        <input id="adjust-fee-name" required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} className={`${inputCx} mt-1`} />
+        <label htmlFor="adjust-fee-amount" className="mt-s3 block text-sm font-semibold text-ink-800">Amount (Ksh)</label>
+        <input id="adjust-fee-amount" required type="number" min="0" step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className={`${inputCx} mt-1`} />
+        <label htmlFor="adjust-fee-reason" className="mt-s3 block text-sm font-semibold text-ink-800">Reason for change</label>
+        <textarea id="adjust-fee-reason" required minLength={8} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} className={`${inputCx} mt-1 min-h-24`} placeholder="Why is the amount or item being changed?" />
+        {error ? <p className="mt-2 text-sm font-semibold text-danger" role="alert">{error}</p> : null}
+        <div className="mt-s4 flex justify-end gap-2">
+          <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={saving || reason.trim().length < 8}>{saving ? "Saving…" : "Save audited change"}</Button>
+        </div>
+      </form>
+    </div>
   );
 }

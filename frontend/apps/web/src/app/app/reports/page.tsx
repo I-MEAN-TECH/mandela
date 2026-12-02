@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getCollections, getPayments } from "@/lib/api";
 import { Card, CardHead, DataTable, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
+import { AlertCircle, CheckCheck, WalletCards } from "lucide-react";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../LiveBar";
@@ -9,7 +10,7 @@ import { FeeReportPdfButton } from "./FeeReportPdfButton";
 export default async function ReportsPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
-  if (me.principal.kind !== "staff") redirect("/app");
+  if (me.principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(me.principal.role ?? "")) redirect("/app");
 
   const [collections, payments] = await Promise.all([getCollections(), getPayments()]);
   const billed = collections.collections.reduce((s, c) => s + Number(c.billed_cents), 0);
@@ -19,18 +20,18 @@ export default async function ReportsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
+        crumb={`${boot.school.name} / Finances`}
         title={<>The term, in numbers.</>}
         sub="Billed vs collected by class — the report you can hand to the board."
         actions={<AppLiveBar />}
       />
 
       <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard ink label="Billed this term" value={<Money cents={billed} />} note={`${collections.collections.length} ${noun(collections.collections.length, "class", "classes")}`} />
-          <KpiCard label="Collected" tone="ok" value={<Money cents={paid} />} note={`${rate}% of billed`} />
-          <KpiCard label="Gap" tone={billed - paid > 0 ? "danger" : "ok"} value={<Money cents={Math.max(billed - paid, 0)} />} note="still with guardians" />
-        </div>
+        {collections.error ? <EmptyState title="Term totals are unavailable" body={collections.error} /> : <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
+          <KpiCard ink label="Billed this term" value={<Money cents={billed} />} note={`${collections.collections.length} ${noun(collections.collections.length, "class", "classes")}`} icon={<WalletCards size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Collected" tone="ok" value={<Money cents={paid} />} note={`${rate}% of billed`} icon={<CheckCheck size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Gap" tone={billed - paid > 0 ? "danger" : "ok"} value={<Money cents={Math.max(billed - paid, 0)} />} note="still with guardians" icon={<AlertCircle size={20} strokeWidth={1.8} />} />
+        </div>}
 
         <Card>
           <CardHead
@@ -38,7 +39,9 @@ export default async function ReportsPage() {
             sub="Full term, all classes — download it as a PDF for the board or the file."
             action={<FeeReportPdfButton />}
           />
-          {collections.collections.length === 0 ? (
+          {collections.error ? (
+            <EmptyState title="Finance report unavailable" body={collections.error} />
+          ) : collections.collections.length === 0 ? (
             <EmptyState title="No fee items yet" body="Reports fill in once fee items are billed." />
           ) : (
             <DataTable

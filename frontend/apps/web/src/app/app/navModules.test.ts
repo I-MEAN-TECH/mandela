@@ -36,6 +36,12 @@ async function main() {
     }
   }
 
+  const financeRoutes = NAV_CHILDREN.Finances ?? [];
+  assert(financeRoutes.some((child) => child.href === "/app/money"), "Finances opens its overview first");
+  assert(financeRoutes.some((child) => child.href === "/app/money/fees"), "Finances contains fee setup");
+  assert(financeRoutes.some((child) => child.href === "/app/money/invoices"), "Finances contains learner accounts");
+  assert(!Object.hasOwn(NAV_CHILDREN, "Money") && !Object.hasOwn(NAV_CHILDREN, "Spend"), "Money and Spend no longer split financial navigation");
+
   for (const [href, owners] of routes) {
     assert(owners.length === 1, `${href} has one navigation owner; found ${owners.join(", ")}`);
   }
@@ -54,7 +60,7 @@ async function main() {
   const roleTabs = [
     "Today", "Overview", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
     "Collect", "Reconcile", "Levies", "Reports", "Approve", "Insights",
-    "Broadcast", "Directory", "People", "Money", "Settings", "Route",
+    "Broadcast", "Directory", "People", "Finances", "Settings", "Route",
     "Manifest", "Done", "Visitors", "Inquiries", "Calendar", "Rollcall",
     "Exeats", "Laundry", "My dorm", "Repairs", "Supplies", "My zones",
     "Issue/Return", "Catalogue", "Overdue", "Sections", "Points", "Events",
@@ -73,7 +79,7 @@ async function main() {
   const defaultTabs = [
     "Today", "Overview", "Home", "Pay", "Homework", "Messages", "Profile", "Mark", "Class",
     "Collect", "Reconcile", "Levies", "Reports", "Transport", "Visitors", "Inquiries",
-    "Directory", "Money", "Spend", "People", "Academics", "Operations", "Care", "Insights",
+    "Directory", "Finances", "People", "Academics", "Operations", "Care", "Insights",
     "Settings", "Approve", "Broadcast", "Hostel", "Laundry", "Facilities", "Store", "Library",
     "Sections", "Houses", "Events", "Exams",
   ];

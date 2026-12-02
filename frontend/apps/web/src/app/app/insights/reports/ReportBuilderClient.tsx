@@ -7,7 +7,7 @@ import { Button, Card, CardHead, EmptyState } from "@mandela/ui";
 import { getReportDataset, type ReportDatasetPayload } from "@/lib/api";
 
 const DATASETS = [
-  { key: "money", label: "Money by class", sub: "Billed vs collected, this term" },
+  { key: "money", label: "Money by class", sub: "This term · billed and confirmed receipts in Ksh" },
   { key: "attendance", label: "Attendance by day", sub: "Present / absent / late, last 30 days" },
   { key: "conduct", label: "Conduct by kind", sub: "Incidents and points, by category" },
 ] as const;
@@ -134,7 +134,7 @@ export function ReportBuilderClient() {
                         className={`font-semibold uppercase tracking-wide text-[11px] ${sortKey === c ? "text-ink-950" : "text-muted hover:text-ink-800"}`}
                         aria-label={`Sort by ${c}`}
                       >
-                        {c.charAt(0).toUpperCase() + c.slice(1)}
+                      {columnLabel(c)}
                         {sortKey === c ? (sortDir === 1 ? <ChevronUp aria-hidden size={13} className="inline align-[-2px]" /> : <ChevronDown aria-hidden size={13} className="inline align-[-2px]" />) : null}
                       </button>
                     </th>
@@ -146,7 +146,9 @@ export function ReportBuilderClient() {
                   <tr key={i} className="border-b border-paper-200 last:border-b-0">
                     {columns.map((c) => (
                       <td key={c} className={`px-4 py-2.5 ${numeric.has(c) ? "text-right tabular-nums" : ""}`}>
-                        {numeric.has(c) ? Number(r[c]).toLocaleString() : String(r[c] ?? "—")}
+                        {numeric.has(c)
+                          ? Number(r[c]).toLocaleString("en-KE", c.endsWith("_ksh") ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})
+                          : String(r[c] ?? "—")}
                       </td>
                     ))}
                   </tr>
@@ -173,4 +175,12 @@ export function ReportBuilderClient() {
       </div>
     </div>
   );
+}
+
+function columnLabel(column: string): string {
+  const labels: Record<string, string> = {
+    billed_ksh: "Billed (Ksh)",
+    confirmed_ksh: "Confirmed (Ksh)",
+  };
+  return labels[column] ?? column.charAt(0).toUpperCase() + column.slice(1).replaceAll("_", " ");
 }

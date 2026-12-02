@@ -573,6 +573,23 @@ export class WebController {
     return web.createInvoiceItem(tenant.dbName, principal, input);
   }
 
+  @Post("admin/invoices/item/adjust")
+  @HttpCode(200)
+  async adjustInvoiceItem(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({
+      feeItemId: z.string().uuid(),
+      name: z.string().trim().min(2).max(80),
+      amountCents: z.number().int().min(0).max(100_000_000),
+      reason: z.string().trim().min(8).max(300),
+    }).strict().parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff" || !["admin", "bursar"].includes(principal.role)) {
+      return { ok: false, error: "Only the admin or bursar can adjust a fee item" };
+    }
+    return web.adjustInvoiceItem(tenant.dbName, principal, input);
+  }
+
   // -- Curriculum Setup (16) - pack controls + the class ladder -------------------
 
   @Get("admin/curriculum")
@@ -1081,7 +1098,9 @@ export class WebController {
   async collections(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!principal || principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(principal.role)) {
+      return { error: "money roles only" };
+    }
     return { collections: await web.collectionByClass(tenant.dbName, principal) };
   }
 
@@ -1089,8 +1108,23 @@ export class WebController {
   async payments(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    return { payments: await web.recentPayments(tenant.dbName, principal) };
+    if (!principal || principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(principal.role)) {
+      return { error: "money roles only" };
+    }
+    const filters = z.object({
+      page: z.coerce.number().int().min(0).max(100_000).optional(),
+      pageSize: z.coerce.number().int().min(1).max(100).optional(),
+      search: z.string().max(120).optional(),
+      className: z.string().max(120).optional(),
+      method: z.enum(["mpesa", "bank", "cash", "cheque"]).optional(),
+      state: z.string().max(24).optional(),
+      dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).parse(req.query);
+    if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) {
+      return { error: "dateFrom must be before or equal to dateTo" };
+    }
+    return web.recentPayments(tenant.dbName, principal, filters);
   }
 
   @Post("money/payments")
@@ -1116,11 +1150,14 @@ export class WebController {
         reference: z.string().max(80).optional(),
         details: detailsShape,
         paidAt: z.string().max(40).optional(),
+        state: z.enum(["pending", "confirmed"]).optional(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal) return { error: "session required" };
+    if (!principal || principal.kind !== "staff" || !["admin", "bursar", "counter"].includes(principal.role)) {
+      return { error: "money roles only" };
+    }
     const result = await web.recordPayment(tenant.dbName, principal, input);
     return { ok: true, ...result };
   }
@@ -1158,6 +1195,18 @@ export class WebController {
       return { ok: false, error: "Only admin or bursar can edit payments" };
     }
     return web.updatePayment(tenant.dbName, principal, input.paymentId, input);
+  }
+
+  @Post("money/payments/reverse")
+  @HttpCode(200)
+  async reversePayment(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ paymentId: z.string().uuid(), reason: z.string().trim().min(8).max(300) }).strict().parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff" || !["admin", "bursar"].includes(principal.role)) {
+      return { ok: false, error: "Only the admin or bursar can reverse a payment" };
+    }
+    return web.reversePayment(tenant.dbName, principal, input);
   }
 
   // -- talk ------------------------------------------------------------------------
@@ -1319,8 +1368,14 @@ export class WebController {
   async pending(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    return { pending: await web.listPendingPayments(tenant.dbName, principal) };
+    if (!principal || principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(principal.role)) {
+      return { error: "money roles only" };
+    }
+    const [pending, summary] = await Promise.all([
+      web.listPendingPayments(tenant.dbName, principal),
+      web.pendingPaymentSummary(tenant.dbName, principal),
+    ]);
+    return { pending, summary };
   }
 
   @Post("money/payments/confirm")
@@ -1329,7 +1384,9 @@ export class WebController {
     const input = z.object({ receiptNo: z.string().min(3).max(40) }).parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
-    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!principal || principal.kind !== "staff" || !["admin", "bursar"].includes(principal.role)) {
+      return { error: "money roles only" };
+    }
     const result = await web.confirmPayment(tenant.dbName, principal, input.receiptNo);
     return { ok: true, ...result };
   }

@@ -23,7 +23,6 @@ export default async function InsightsPage() {
   const waRate = Number(data.learners.active) > 0
     ? Math.round((Number(data.guardians.wa) / Math.max(Number(data.guardians.total), 1)) * 100)
     : 0;
-  const max7 = Math.max(...data.attendance7.map((d) => Number(d.total)), 1);
 
   return (
     <div>
@@ -38,7 +37,7 @@ export default async function InsightsPage() {
           <KpiCard ink label="Active learners" value={data.learners.active} note={`${data.learners.boarding} boarding`} />
           <KpiCard label="Collection rate" tone={rate >= 80 ? "ok" : rate >= 50 ? "warn" : "danger"} value={<>{rate}<span className="text-xl font-medium text-ink-500">%</span></>} note="of billed this term" meter={{ value: rate, ok: rate >= 80 }} />
           <KpiCard label="Parents on WhatsApp" value={<>{waRate}<span className="text-xl font-medium text-ink-500">%</span></>} note={`${data.guardians.total} ${noun(Number(data.guardians.total), "guardian")} connected`} />
-          <KpiCard label="Money" tone="neutral" value={<Money cents={totalPaid} />} note={`collected of ${new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(totalBilled / 100)} billed`} />
+          <KpiCard label="Money · this term" tone="neutral" value={<Money cents={totalPaid} />} note={`collected of Ksh ${new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(totalBilled / 100)} billed`} />
         </div>
 
         <Card>
@@ -50,18 +49,18 @@ export default async function InsightsPage() {
               <div className="flex h-32 items-end gap-2.5">
                 {data.attendance7.map((d, i) => {
                   const pct = Math.round((Number(d.present) / Math.max(Number(d.total), 1)) * 100);
-                  const h = Math.round((Number(d.total) / max7) * 100);
+                  const h = pct;
                   return (
                     <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-2">
                       <div className="flex w-full flex-1 items-end">
                         <div
                           aria-hidden
                           className="w-full rounded-md rounded-b-sm bg-primary"
-                          style={{ height: `${Math.max(h, 4)}%`, opacity: 0.35 + 0.65 * (pct / 100) }}
-                          title={`${d.day}: ${d.present}/${d.total}`}
+                          style={{ height: `${Math.max(h, 4)}%` }}
+                          title={`${d.day}: ${pct}% present (${d.present} of ${d.total} marks)`}
                         />
                       </div>
-                      <span className="font-mono text-[9.5px] text-muted">{d.day}</span>
+                      <span className="font-mono text-[9.5px] text-muted">{pct}% · {d.day}</span>
                     </div>
                   );
                 })}

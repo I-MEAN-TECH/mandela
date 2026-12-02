@@ -10,6 +10,7 @@ import {
   CreditCard, MessageSquare, MessageCircleQuestionMark, ContactRound, Map,
   ListChecks, DoorOpen, Shirt, MapPinned, BookOpenCheck, Clock3, Flag, Medal,
   NotebookPen, ChartNoAxesColumnIncreasing,
+  CircleDollarSign,
   LayoutDashboard, Settings, Route, Check, Store, Sparkles,
   ReceiptText, CalendarClock, UserCog, Activity, UserRoundCheck,
   House, FileCheck2, PanelsTopLeft,
@@ -42,6 +43,7 @@ export const TOP_LEVEL_ICONS: Record<string, ReactNode> = {
   Today: <LayoutDashboard size={18} strokeWidth={1.75} aria-hidden />,
   Overview: <PanelsTopLeft size={18} strokeWidth={1.75} aria-hidden />,
   Home: <House size={18} strokeWidth={1.75} aria-hidden />,
+  Finances: <CircleDollarSign size={18} strokeWidth={1.75} aria-hidden />,
   Money: <Landmark size={18} strokeWidth={1.75} aria-hidden />,
   Spend: <HandCoins size={18} strokeWidth={1.75} aria-hidden />,
   Care: <HeartPulse size={18} strokeWidth={1.75} aria-hidden />,
@@ -109,12 +111,12 @@ export function labelForRoleTab(tab: string, role: string): string {
 export const TAB_HREFS: Record<string, string> = {
   Pay: "/app/pay", Homework: "/app/homework", Messages: "/app/messages", Profile: "/app/profile",
   Today: "/app", Overview: "/app", Home: "/app", Mark: "/app/mark", Class: "/app/class",
-  Spend: "/app/people/payroll", Care: "/app/people/conduct", Collect: "/app/money",
+  Spend: "/app/people/payroll", Care: "/app/people/conduct", Collect: "/app/money/collect",
   Reconcile: "/app/reconcile", Levies: "/app/levies", Fees: "/app/money/fees",
   Invoices: "/app/money/invoices", Payroll: "/app/people/payroll", Petty: "/app/money/petty",
   Purchases: "/app/money/purchases", Reports: "/app/reports", Approve: "/app/approve",
   Insights: "/app/insights", Broadcast: "/app/broadcast", Directory: "/app/directory",
-  People: "/app/people", Money: "/app/money", Academics: "/app/academics", Settings: "/app/settings",
+  People: "/app/people", Finances: "/app/money", Money: "/app/money", Academics: "/app/academics", Settings: "/app/settings",
   Operations: "/app/operations",
   Hostel: "/app/operations/hostel", Laundry: "/app/laundry", Facilities: "/app/operations/facilities",
   Store: "/app/operations/store", Library: "/app/operations/library", Sections: "/app/operations/sections",
@@ -132,17 +134,17 @@ export function tabToHref(tab: string): string {
 }
 
 const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
-  Money: [
-    { label: "Collect Cashier", href: "/app/money" },
+  Finances: [
+    { label: "Finance overview", href: "/app/money" },
+    { label: "Collect Cashier", href: "/app/money/collect" },
     { label: "Fee Structures", href: "/app/money/fees" },
-    { label: "Levies", href: "/app/levies" },
     { label: "Invoices & Statements", href: "/app/money/invoices" },
-    { label: "Fee Reports", href: "/app/reports" },
-  ],
-  Spend: [
-    { label: "Payroll", href: "/app/people/payroll" },
+    { label: "Payment confirmations", href: "/app/reconcile" },
+    { label: "Payroll", href: "/app/money/payroll" },
     { label: "Petty Cash & Budgets", href: "/app/money/petty" },
     { label: "Purchases & Suppliers", href: "/app/money/purchases" },
+    { label: "Learner Pocket Accounts", href: "/app/money/pocket" },
+    { label: "Fee Reports", href: "/app/reports" },
   ],
   People: [
     { label: "Admissions", href: "/app/people/admissions" },
@@ -199,6 +201,7 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
 /** Sub-module icons — real glyphs (lucide), one per child row. */
 export const CHILD_ICONS: Record<string, ReactNode> = {
   "Collect Cashier": <Landmark size={13} strokeWidth={2} aria-hidden />,
+  "Finance overview": <ChartNoAxesColumnIncreasing size={13} strokeWidth={2} aria-hidden />,
   "Fee Structures": <ClipboardList size={13} strokeWidth={2} aria-hidden />,
   Levies: <Receipt size={13} strokeWidth={2} aria-hidden />,
   Collect: <Landmark size={13} strokeWidth={2} aria-hidden />,
@@ -206,6 +209,7 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   "Fees, Levies & Pocket": <ClipboardList size={13} strokeWidth={2} aria-hidden />,
   "Invoices & Statements": <ReceiptText size={13} strokeWidth={2} aria-hidden />,
   "Fee Reports": <FileText size={13} strokeWidth={2} aria-hidden />,
+  "Payment confirmations": <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />,
   "Record Payment": <Landmark size={13} strokeWidth={2} aria-hidden />,
   "Fees & Levies": <ClipboardList size={13} strokeWidth={2} aria-hidden />,
   "Pending Confirmations": <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />,
@@ -213,6 +217,7 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   Payroll: <HandCoins size={13} strokeWidth={2} aria-hidden />,
   "Petty Cash & Budgets": <Wallet size={13} strokeWidth={2} aria-hidden />,
   "Purchases & Suppliers": <Package size={13} strokeWidth={2} aria-hidden />,
+  "Learner Pocket Accounts": <CreditCard size={13} strokeWidth={2} aria-hidden />,
   "Store & Kit": <Package size={13} strokeWidth={2} aria-hidden />,
   Admissions: <UserPlus size={13} strokeWidth={2} aria-hidden />,
   "Staff Register": <IdCard size={13} strokeWidth={2} aria-hidden />,

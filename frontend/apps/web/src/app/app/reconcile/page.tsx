@@ -1,5 +1,6 @@
 import { requireSession, requireBootstrap, getPendingPayments, confirmPaymentAction } from "@/lib/api";
 import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader, StatusPill } from "@mandela/ui";
+import { Calendar, Clock3, Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
 import { TwinLinks } from "@/components/TwinLinks";
 import { AppLiveBar } from "../LiveBar";
@@ -9,16 +10,17 @@ import { ConfirmButtons } from "./ConfirmButtons";
 export default async function ReconcilePage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
-  if (me.principal.kind !== "staff") redirect("/app");
-  const { pending } = await getPendingPayments();
+  if (me.principal.kind !== "staff" || !["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
+  const paymentQueue = await getPendingPayments();
+  const pending = paymentQueue.pending;
 
   const total = pending.reduce((s, p) => s + Number(p.amount_cents), 0);
 
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Money`}
-        title={<>Clear the queue.</>}
+        crumb={`${boot.school.name} / Finances`}
+        title={<>Payment confirmations.</>}
         sub="Bank slips and cheques wait here until you confirm them. Confirming is audit-logged and issues the receipt."
         actions={<AppLiveBar />}
       />
@@ -32,12 +34,13 @@ export default async function ReconcilePage() {
           ]}
         />
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard ink label="Awaiting confirmation" value={pending.length} note="payments in the queue" />
-          <KpiCard label="Value pending" tone="warn" value={<Money cents={total} />} note="not yet in collections" />
-          <KpiCard label="Oldest waiting" value={pending[0] ? new Date(pending[0].paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }) : "—"} note="first in, first confirmed" />
+          <KpiCard ink label="Awaiting confirmation" value={pending.length} note="payments in the queue" icon={<Clock3 size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Value pending" tone="warn" value={<Money cents={total} />} note="not yet in collections" icon={<Wallet size={20} strokeWidth={1.8} />} />
+          <KpiCard label="Oldest waiting" value={pending[0] ? new Date(pending[0].paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }) : "—"} note="first in, first confirmed" icon={<Calendar size={20} strokeWidth={1.8} />} />
         </div>
 
-        <Card>
+        {paymentQueue.error ? <EmptyState title="Payment queue unavailable" body={paymentQueue.error} /> : null}
+        {!paymentQueue.error ? <Card>
           <CardHead title="Pending payments" sub="Oldest first — confirm when the money lands" />
           {pending.length === 0 ? (
             <EmptyState
@@ -64,7 +67,7 @@ export default async function ReconcilePage() {
               ))}
             </div>
           )}
-        </Card>
+        </Card> : null}
       </div>
     </div>
   );

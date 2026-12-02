@@ -389,10 +389,14 @@ export async function markAttendanceAction(marks: { learnerId: string; mark: str
 }
 
 export async function recordPaymentAction(input: {
-  learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string;
+  learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed";
 }) {
   const r = await mutate("/web/money/payments", input);
-  if (r.ok) revalidatePath("/app/money");
+  if (r.ok) {
+    revalidatePath("/app/money");
+    revalidatePath("/app/money/collect");
+    revalidatePath("/app/reconcile");
+  }
   return r;
 }
 
@@ -584,8 +588,9 @@ export async function getTerms() {
 
 /** Fee Structures ⑫ — structures, discounts, plans (docs/BUILD-PHASES.md Phase 1). */
 export interface FeeStructureRow {
-  id: string; name: string; class_name: string | null; amount_cents: string;
-  is_optional: boolean; term_label: string;
+  id: string; name: string; class_id: number | null; class_name: string | null; amount_cents: string;
+  is_optional: boolean; term_label: string; last_changed_by: string | null; last_changed_at: string | null;
+  used_in_term?: boolean;
 }
 export interface FeeStructuresData {
   rows: FeeStructureRow[];
@@ -594,7 +599,7 @@ export interface FeeStructuresData {
 export async function getFeeStructures() {
   return read<FeeStructuresData | { error: string }>("/web/admin/fees/structures", { error: "unavailable" });
 }
-export async function upsertFeeStructureAction(input: { name: string; classId: number | null; amountCents: number; isOptional: boolean }) {
+export async function upsertFeeStructureAction(input: { id?: string; name: string; classId: number | null; amountCents: number; isOptional: boolean }) {
   return mutate("/web/admin/fees/structures/upsert", input);
 }
 export async function applyFeeStructureAction(structureId: string) {
@@ -635,7 +640,8 @@ export async function getInvoices() {
   return read<InvoicesData | { error: string }>("/web/admin/invoices", { error: "unavailable" });
 }
 export interface StatementItemLine {
-  name: string; billed_cents: number; paid_cents: number; balance_cents: number; billed_at: string;
+  id: string; name: string; billed_cents: number; paid_cents: number; balance_cents: number; billed_at: string;
+  last_changed_by: string | null; last_changed_at: string | null;
 }
 export interface StatementPaymentLine {
   receipt_no: string; amount_cents: number; method: string; paid_at: string; reference: string | null;
@@ -656,6 +662,15 @@ export async function getLearnerStatement(learnerId: string) {
 }
 export async function createInvoiceItemAction(input: { learnerId: string; name: string; amountCents: number }) {
   return mutate("/web/admin/invoices/item", input);
+}
+export async function adjustInvoiceItemAction(input: { feeItemId: string; name: string; amountCents: number; reason: string }) {
+  const result = await mutate("/web/admin/invoices/item/adjust", input);
+  if (result.ok) {
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/money");
+    revalidatePath("/app/reports");
+  }
+  return result;
 }
 
 export async function upsertTermAction(input: { year: number; label: string; startsOn: string; endsOn: string }) {
@@ -1051,9 +1066,49 @@ export interface PaymentRow {
   reference: string | null;
   details: PaymentDetails | null;
   paid_at: string;
+  recorded_by?: string | null;
+  last_action?: string | null;
+  last_changed_by?: string | null;
+  last_changed_at?: string | null;
+  last_change_reason?: string | null;
 }
-export async function getPayments() {
-  return read<{ payments: PaymentRow[] }>("/web/money/payments", { payments: [] });
+export interface PaymentLedgerData {
+  payments: PaymentRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  classes: string[];
+  error?: string;
+}
+export interface PaymentLedgerFilters {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  className?: string;
+  method?: string;
+  state?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}
+export async function getPayments(filters: PaymentLedgerFilters = {}): Promise<PaymentLedgerData> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const suffix = query.size ? `?${query.toString()}` : "";
+  const fallback: PaymentLedgerData = {
+    payments: [], total: 0, page: 0, pageSize: 25, classes: [], error: "Finance is unavailable right now.",
+  };
+  const result = await read<Partial<PaymentLedgerData>>(`/web/money/payments${suffix}`, fallback);
+  if (!Array.isArray(result.payments)) return fallback;
+  return {
+    payments: result.payments,
+    total: result.total ?? result.payments.length,
+    page: result.page ?? filters.page ?? 0,
+    pageSize: result.pageSize ?? filters.pageSize ?? 25,
+    classes: Array.isArray(result.classes) ? result.classes : [],
+    ...(result.error ? { error: result.error } : {}),
+  };
 }
 export async function updatePaymentAction(input: {
   paymentId: string;
@@ -1065,6 +1120,16 @@ export async function updatePaymentAction(input: {
 }) {
   const r = await mutate("/web/money/payments/update", input);
   if (r.ok) revalidatePath("/app/money");
+  return r;
+}
+export async function reversePaymentAction(input: { paymentId: string; reason: string }) {
+  const r = await mutate("/web/money/payments/reverse", input);
+  if (r.ok) {
+    revalidatePath("/app/money");
+    revalidatePath("/app/money/collect");
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/reports");
+  }
   return r;
 }
 
@@ -1084,9 +1149,14 @@ export interface PaymentReceiptData {
   school: { name: string; contact_phone: string | null; contact_email: string | null; contact_address: string | null };
 }
 
-export interface CollectionRow { class: string; billed_cents: string; paid_cents: string }
+export interface CollectionRow { class: string; term_label: string | null; billed_cents: string; paid_cents: string; pending_cents: string }
 export async function getCollections() {
-  return read<{ collections: CollectionRow[] }>("/web/money/collections", { collections: [] });
+  const result = await read<{ collections?: CollectionRow[]; error?: string }>("/web/money/collections", {
+    collections: [], error: "Finance is unavailable right now.",
+  });
+  return Array.isArray(result.collections)
+    ? { collections: result.collections, error: result.error }
+    : { collections: [], error: result.error ?? "Finance is unavailable right now." };
 }
 
 export interface AnnouncementRow { id: string; title: string; body: string; urgency: string; created_at: string }
@@ -1134,8 +1204,21 @@ export async function getLevies() {
 export interface PendingPaymentRow {
   receipt_no: string; learner: string; amount_cents: string; method: string; reference: string | null; paid_at: string;
 }
+export interface PendingPaymentData {
+  pending: PendingPaymentRow[];
+  summary: { count: number; amountCents: string };
+  error?: string;
+}
 export async function getPendingPayments() {
-  return read<{ pending: PendingPaymentRow[] }>("/web/money/pending", { pending: [] });
+  const result = await read<Partial<PendingPaymentData>>("/web/money/pending", {
+    pending: [], summary: { count: 0, amountCents: "0" }, error: "Payment queue is unavailable right now.",
+  });
+  const pending = Array.isArray(result.pending) ? result.pending : [];
+  const summary = result.summary ?? {
+    count: pending.length,
+    amountCents: pending.reduce((sum, payment) => sum + Number(payment.amount_cents), 0).toString(),
+  };
+  return { pending, summary, ...(result.error ? { error: result.error } : {}) };
 }
 
 export interface SettingsData {
@@ -1688,6 +1771,7 @@ export interface BudgetRow {
 }
 export interface PettyData {
   balanceCents: string;
+  spentTermCents: string;
   pending: PettyTxnRow[];
   recent: PettyTxnRow[];
   budgets: BudgetRow[];
@@ -1738,7 +1822,7 @@ export async function movePurchaseAction(input: { id: string; action: "submit" |
 // ------------------------- BREADTH GAPS (flank batches) --------------------
 
 export interface FeeExtrasData {
-  ok: boolean; discountPct: number; discountCents: number; billedCents: number;
+  ok: boolean;
   avgFeeCents: number; learnersCharged: number; activeRules: number;
 }
 export async function getFeeExtras() {
