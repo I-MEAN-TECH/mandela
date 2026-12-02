@@ -1,10 +1,10 @@
-# Phase 3 parallel preparation: pilot workflow verification
+# Phase 3 preparation notes: pilot workflow verification
 
-**State:** synthetic test development authorized on `codex/mandela-phase3-pilot-qa`; accepted test-only harness is integrated on `main`. Phase 3 execution is still queued. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, `docs/PRODUCT-STATUS.md`, and `docs/PILOT-ACCEPTANCE-CHECKLIST.md` first.
+**State:** historical reference only. The test-only harness is integrated on `main`; Phase 3 execution is still queued. This document assigns no work and authorizes no branch. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, `docs/PRODUCT-STATUS.md`, and `docs/PILOT-ACCEPTANCE-CHECKLIST.md` before any future work.
 
-## Assignment
+## Background scope
 
-Build synthetic, role-based workflow test scripts and complete this evidence-capture design. Keep changes within test-only code and this document.
+The notes below record a proposed synthetic, role-based workflow test and evidence-capture design. They are background only; any execution requires Phase 3 activation and a current queue item.
 
 ## Workflow coverage
 

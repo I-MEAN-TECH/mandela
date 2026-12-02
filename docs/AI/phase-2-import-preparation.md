@@ -1,10 +1,10 @@
-# Phase 2 parallel preparation: learner and guardian import
+# Phase 2 preparation notes: learner and guardian import
 
-**State:** non-integrating draft authorized on `codex/mandela-phase2-import`. Phase 2 is still queued, not active. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, and `docs/PRODUCT-STATUS.md` first.
+**State:** historical reference only. Phase 2 is queued, not active; this document assigns no work and authorizes no branch. Read `docs/AI/README.md`, `docs/PRODUCT-TARGET.md`, `docs/DELIVERY-PHASES.md`, and `docs/PRODUCT-STATUS.md` before any future work.
 
-## Assignment
+## Background scope
 
-Implement a safe learner/guardian CSV import draft and synthetic acceptance cases. Work only in the assigned branch and import code/test files. Update this design as findings are confirmed.
+The notes below record a proposed scope for a safe learner/guardian CSV import and synthetic acceptance cases. They are background only; any implementation requires Phase 2 activation and a current queue item.
 
 ## Must answer
 
@@ -32,7 +32,7 @@ Every source row must end as `created`, `updated`, `rejected`, `excluded`, or `d
 - No schema migration, school contact, real/personal data, live message, or production deployment. Do not add dependencies without an exact reason and owner review.
 - Do not assume CSV columns, curriculum, guardian matching rules, or school consent. Label unresolved choices.
 - Treat `switching_import.raw` as sensitive learner/guardian data. Specify access, retention, and deletion; do not log raw CSV, phone values, or row payloads; never send a guardian message or set opt-in from an import. Specify role/API/RLS enforcement and whether a network retry returns the prior commit result without duplicate writes.
-- This branch is a draft; do not merge or present the import as available until Phase 1 gates pass and Phase 2 is activated.
+- Do not present the import as available until Phase 1 gates pass and Phase 2 is activated.
 
 ## Acceptance
 

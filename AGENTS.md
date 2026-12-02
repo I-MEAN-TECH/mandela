@@ -19,6 +19,7 @@ Plans under `docs/superpowers/plans/`, specs under `docs/superpowers/specs/`, an
 ### AI work contract
 
 - Before implementation, read the product target, delivery queue, product status, and relevant technical docs. Use only the relevant skills from the installed skill libraries; do not load unrelated skills just to claim that “all skills” were used.
+- Use one AI model for repository work, executing tasks serially on `main`. Do not delegate work to other models or agents or create task-specific branches. Preserve existing branch refs with unique commits until their work is reviewed and safely reconciled; do not delete another checkout or its local artifacts.
 - Do not add a feature because it appears in an old roadmap, schema, mock, README, or prompt. Every code change must first be a specific line in `docs/DELIVERY-PHASES.md`, with a user/problem, expected outcome, acceptance evidence, and scope tradeoff.
 - Work only on the active phase and its gate. Do not skip a failed gate, silently broaden the pilot, or advance a phase because a date is near. Report the blocker and update the queue with the owner’s decision.
 - The first customer range in `PRODUCT-TARGET.md` is a hypothesis. Do not turn it into market fact. Pricing, conversion, collection uplift, testimonials, school counts, legal compliance, security, uptime, or integration claims require current evidence.
