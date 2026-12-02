@@ -25,7 +25,8 @@ function main() {
 
   for (const [role, tabs] of Object.entries(nav)) {
     assert(tabs.length === new Set(tabs).size, `${role} navigation has no duplicate tabs`);
-    assert(["Today", "Home"].includes(tabs[0] ?? ""), `${role} starts at its dashboard overview`);
+    const expectedLanding = role === "admin" ? "Overview" : role === "parent" ? "Home" : "Today";
+    assert(tabs[0] === expectedLanding, `${role} starts at its dashboard overview`);
   }
 
   if (failures) process.exitCode = 1;
