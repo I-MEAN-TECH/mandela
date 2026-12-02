@@ -84,12 +84,12 @@ frontend/
     lib/api.ts                ← typed API clients (server-side reads)
   packages/ui/                ← design system: tokens.css, Card/Kpi/Charts/
                                 Button/DataTable/Motion (+ BRAND.md contract)
-.freebuff/run.md              ← how to run the stack locally
 ```
 
 **Run it:** API on :4000 (owns embedded Postgres :54329), web on :3000.
-⚠️ **Migrations do NOT auto-run at API boot** — after adding a migration:
-`pnpm --filter @mandela/api migrate`. Full recipe in `.freebuff/run.md`.
+⚠️ **Migrations do NOT auto-run at API boot** — after reviewing a migration:
+`pnpm --filter @mandela/api migrate`. Start the API and web with their respective
+`pnpm --filter @mandela/api dev` and `pnpm --filter @mandela/web dev` scripts.
 
 ## 4. The laws (every change obeys all of them)
 
