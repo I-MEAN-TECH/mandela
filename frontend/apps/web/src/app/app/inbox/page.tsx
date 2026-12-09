@@ -43,7 +43,7 @@ export default async function InboxPage() {
   return (
     <>
       <SerifHeader
-        crumb={`${boot.school.name} / Today`}
+        crumb="Today"
         title={<>Requests and tasks.</>}
         sub="See what needs a decision, what needs doing, and what has been closed."
         actions={<AppLiveBar />}

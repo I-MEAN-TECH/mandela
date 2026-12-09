@@ -1,5 +1,5 @@
 import { requireSession, requireBootstrap, getCollections, getPayments } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
+import { Card, CardHead, CashflowChart, DataTable, DonutLegend, EmptyState, KpiCard, Money, SerifHeader, StatisticDonut, compactKes } from "@mandela/ui";
 import { AlertCircle, CheckCheck, WalletCards } from "lucide-react";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
@@ -20,7 +20,7 @@ export default async function ReportsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>The term, in numbers.</>}
         sub="Billed vs collected by class — the report you can hand to the board."
         actions={<AppLiveBar />}
@@ -32,6 +32,45 @@ export default async function ReportsPage() {
           <KpiCard label="Collected" tone="ok" value={<Money cents={paid} />} note={`${rate}% of billed`} icon={<CheckCheck size={20} strokeWidth={1.8} />} />
           <KpiCard label="Gap" tone={billed - paid > 0 ? "danger" : "ok"} value={<Money cents={Math.max(billed - paid, 0)} />} note="still with guardians" icon={<AlertCircle size={20} strokeWidth={1.8} />} />
         </div>}
+
+        {!collections.error && collections.collections.length > 0 ? (
+          <div className="grid gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+            <Card className="min-w-0">
+              <CardHead title="Billed vs collected by class" sub="Confirmed receipts above, remaining gap below" />
+              <CashflowChart
+                months={collections.collections.slice(0, 8).map((c) => ({
+                  label: c.class,
+                  up: Number(c.paid_cents),
+                  down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+                }))}
+                upLabel="Collected"
+                downLabel="Gap"
+              />
+            </Card>
+            <Card className="min-w-0">
+              <CardHead title="Collection split" sub={billed > 0 ? `${compactKes(billed)} billed` : "Current term"} />
+              <div className="grid gap-s4">
+                <StatisticDonut
+                  slices={[
+                    { label: "Collected", value: paid },
+                    { label: "Outstanding", value: Math.max(0, billed - paid) },
+                  ]}
+                  size={168}
+                  thickness={20}
+                  centerLabel="Collected"
+                  centerValue={`${rate}%`}
+                />
+                <DonutLegend
+                  slices={[
+                    { label: "Collected", value: paid },
+                    { label: "Outstanding", value: Math.max(0, billed - paid) },
+                  ]}
+                  total={paid + Math.max(0, billed - paid)}
+                />
+              </div>
+            </Card>
+          </div>
+        ) : null}
 
         <Card>
           <CardHead
@@ -66,6 +105,45 @@ export default async function ReportsPage() {
             />
           )}
         </Card>
+
+        {!collections.error && collections.collections.length > 0 ? (
+          <div className="grid gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+            <Card className="min-w-0">
+              <CardHead title="Billed vs collected by class" sub="Confirmed receipts above, remaining gap below" />
+              <CashflowChart
+                months={collections.collections.slice(0, 8).map((c) => ({
+                  label: c.class,
+                  up: Number(c.paid_cents),
+                  down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+                }))}
+                upLabel="Collected"
+                downLabel="Gap"
+              />
+            </Card>
+            <Card className="min-w-0">
+              <CardHead title="Collection split" sub={billed > 0 ? `${compactKes(billed)} billed` : "Current term"} />
+              <div className="grid gap-s4">
+                <StatisticDonut
+                  slices={[
+                    { label: "Collected", value: paid },
+                    { label: "Outstanding", value: Math.max(0, billed - paid) },
+                  ]}
+                  size={168}
+                  thickness={20}
+                  centerLabel="Collected"
+                  centerValue={`${rate}%`}
+                />
+                <DonutLegend
+                  slices={[
+                    { label: "Collected", value: paid },
+                    { label: "Outstanding", value: Math.max(0, billed - paid) },
+                  ]}
+                  total={paid + Math.max(0, billed - paid)}
+                />
+              </div>
+            </Card>
+          </div>
+        ) : null}
 
         <Card>
           <CardHead title="Payment mix" sub={`Last ${payments.payments.length} receipts by method`} />

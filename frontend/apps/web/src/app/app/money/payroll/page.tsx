@@ -48,7 +48,7 @@ export default async function PayrollPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Payroll, signed off.</>}
         sub="The bursar prepares from real contracts; the admin signs with a reason; disbursement is a bank file, manual transfers, or M-Pesa. TSC-seconded teachers stay on the state's payroll."
         actions={<AppLiveBar />}

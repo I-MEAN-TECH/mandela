@@ -19,7 +19,7 @@ export default async function ReconcilePage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Payment confirmations.</>}
         sub="Bank slips and cheques wait here until you confirm them. Confirming is audit-logged and issues the receipt."
         actions={<AppLiveBar />}

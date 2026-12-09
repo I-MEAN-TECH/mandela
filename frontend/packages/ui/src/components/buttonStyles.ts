@@ -22,6 +22,7 @@ export type ButtonSize = keyof typeof buttonSizes;
 export function buttonClassName(variant: ButtonVariant = "secondary", size: ButtonSize = "md", className?: string) {
   return cn(
     "inline-flex select-none items-center justify-center gap-s2 whitespace-nowrap rounded-sm font-medium",
+    "transition-[background-color,border-color,color,box-shadow,opacity] duration-150 ease-out",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
     "disabled:opacity-50 disabled:pointer-events-none",
     buttonVariants[variant],

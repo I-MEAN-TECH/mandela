@@ -21,7 +21,7 @@ export default async function DirectoryPage() {
   if ("error" in result) {
     return (
       <>
-        <SerifHeader crumb={`${boot.school.name} / People`} title="Staff directory" sub="The staff list could not be loaded." actions={<AppLiveBar />} />
+        <SerifHeader crumb="People" title="Staff directory" sub="The staff list could not be loaded." actions={<AppLiveBar />} />
         <div className="mt-s7"><EmptyState title="Directory unavailable" body="We could not load the staff directory. Try again shortly." /></div>
       </>
     );
@@ -33,7 +33,7 @@ export default async function DirectoryPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / People`}
+        crumb="People"
         title={<>Who runs the school.</>}
         sub="Every staff member, their role and classes — the school's own staff directory."
         actions={<AppLiveBar />}

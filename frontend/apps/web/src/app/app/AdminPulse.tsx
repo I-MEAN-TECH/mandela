@@ -1,5 +1,5 @@
 import { ArrowRight, BookUser, BriefcaseBusiness, CheckCheck, WalletCards } from "lucide-react";
-import { Card, CardHead, CountUp, EmptyState, KpiCard, Money } from "@mandela/ui";
+import { Card, CardHead, CountUp, DonutLegend, EmptyState, KpiCard, Money, StatisticDonut, compactKes } from "@mandela/ui";
 import { ButtonLink } from "@/components/ButtonLink";
 import type { AdminPulseData } from "@/lib/api";
 import { termMoneyBarWidths } from "./termCollections";
@@ -13,6 +13,8 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
   const marked = pulse.attendance_today.marked;
   const attendanceRate = expected > 0 ? Math.round((marked / expected) * 100) : null;
   const term = pulse.term;
+  const billedCents = Number(pulse.money.billed_term_cents);
+  const collectedCents = Number(pulse.money.collected_term_cents);
   const moneyWidths = termMoneyBarWidths(pulse.money.billed_term_cents, pulse.money.collected_term_cents);
 
   return (
@@ -34,12 +36,16 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           label="Attendance marked"
           value={attendanceRate === null ? "—" : <>{attendanceRate}<span className="text-xl font-medium text-muted">%</span></>}
           note={expected === 0 ? "No active class rosters" : `${marked} of ${expected} marked · ${pulse.attendance_today.present} present`}
+          tone={attendanceRate === null ? "neutral" : attendanceRate >= 85 ? "ok" : "warn"}
+          meter={attendanceRate !== null ? { value: attendanceRate, ok: attendanceRate >= 85 } : undefined}
           icon={<CheckCheck size={20} strokeWidth={1.8} />}
         />
         <KpiCard
           label="Collected this term"
           value={term ? <Money cents={pulse.money.collected_term_cents} /> : "—"}
           note={term ? `Confirmed receipts · ${term.label}` : "No active term"}
+          tone="ok"
+          meter={term && billedCents > 0 ? { value: Math.min(100, Math.round((collectedCents / billedCents) * 100)), ok: true } : undefined}
           icon={<WalletCards size={20} strokeWidth={1.8} />}
         />
       </section>
@@ -67,12 +73,12 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           ) : (
             <ol className="divide-y divide-border">
               {pulse.recent_audit.map((entry, index) => (
-                <li key={`${entry.at}-${entry.action}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-x-s4 gap-y-1 py-s3 first:pt-0 last:pb-0">
+                <li key={`${entry.at}-${entry.action}-${index}`} className="-mx-s2 flex min-w-0 flex-wrap items-center justify-between gap-x-s4 gap-y-1 rounded-sm px-s2 py-s3 transition-colors first:pt-s2 last:pb-s2 hover:bg-paper-50">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-ink-950">{humanize(entry.action)}</p>
                     <p className="mt-0.5 truncate text-xs text-muted">{entry.entity} · {entry.actor_kind}</p>
                   </div>
-                  <time className="shrink-0 text-xs text-muted" dateTime={entry.at}>{formatDateTime(entry.at)}</time>
+                  <time className="shrink-0 text-xs tabular-nums text-muted" dateTime={entry.at}>{formatDateTime(entry.at)}</time>
                 </li>
               ))}
             </ol>
@@ -86,10 +92,32 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           />
           {term ? (
             <figure aria-label={`Required fees billed and confirmed payments collected for ${term.label}`} className="grid gap-s4">
-              <p className="text-[12.5px] leading-relaxed text-muted">
-                Required fees billed and confirmed payments received in this term.
-              </p>
-              <dl className="grid gap-s4">
+              {billedCents > 0 || collectedCents > 0 ? (() => {
+                const remaining = Math.max(0, billedCents - collectedCents);
+                const slices = [
+                  { label: "Confirmed collected", value: collectedCents },
+                  { label: "Remaining balance", value: remaining },
+                ];
+                const total = collectedCents + remaining;
+                const pct = billedCents > 0 ? Math.min(100, Math.round((collectedCents / billedCents) * 100)) : 100;
+                return (
+                  <div className="grid items-center gap-s4 sm:grid-cols-[auto_minmax(0,1fr)]">
+                    <StatisticDonut
+                      slices={slices}
+                      size={140}
+                      thickness={18}
+                      centerLabel="Collected"
+                      centerValue={`${pct}%`}
+                    />
+                    <DonutLegend slices={slices} total={total} />
+                  </div>
+                );
+              })() : (
+                <p className="text-[12.5px] leading-relaxed text-muted">
+                  Required fees billed and confirmed payments received in this term.
+                </p>
+              )}
+              <dl className="grid gap-s3 border-t border-border pt-s3">
                 <TermBar label="Billed" cents={pulse.money.billed_term_cents} width={moneyWidths.billed} tone="bg-ink-900" />
                 <TermBar label="Collected" cents={pulse.money.collected_term_cents} width={moneyWidths.collected} tone="bg-pine-700" />
               </dl>
@@ -99,7 +127,7 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
                 </p>
               ) : null}
               <figcaption className="sr-only">
-                The bars share a scale based on the larger of the billed and collected amounts.
+                Billed {compactKes(billedCents)} and collected {compactKes(collectedCents)}.
               </figcaption>
             </figure>
           ) : (

@@ -116,6 +116,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -285,88 +286,40 @@ body {
 }
 
 /* ==========================================================================
-   VIEW MODE — every section reads as Cards (designed surfaces) or as a
-   compact List (ledger). The choice belongs to the user, per section
-   (data-viewscope = first two path segments), persisted in localStorage.
-   ViewMode.tsx owns the state machine; this layer only restyles:
-
-     · data-card surfaces (ui Card) lose their lift/shadow and stack as
-       hairline ledger rows — the CardHead becomes the row's spine,
-     · data-kpi tiles flatten into a tight strip (KPIs stay readable at a
-       glance even in ledger mode),
-     · every grid on the page collapses to ONE column so rows read
-       full-width, like a register, and
-     · hairline row separators appear on any ul/li and DataTable already
-       is a table.
-   Phones (≤640px) always get the card geometry — a ledger wants width
-   the phone does not have.
+   VIEW MODE — Cards (spacious) vs List (compact ledger).
+   Applies ONLY to data tables and list rows inside cards. KPI cards
+   ([data-kpi]), card containers ([data-card]), and page grids remain static.
    ========================================================================== */
 
 @media (min-width: 641px) {
-  /* 1) Card stacks become one column — rows read full-width like a register.
-     Scoped with :has() so KPI strips / chart grids keep their columns:
-     a grid collapses only when it holds cards and NO kpi tiles. */
-  main[data-view="list"] [class*='grid']:has([data-card]):not(:has([data-kpi])) {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
+  /* Compact ledger density on data tables when List view is active */
+  main[data-view="list"] table th {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+    font-size: 11px;
+  }
+  main[data-view="list"] table td {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+    font-size: 13px;
   }
 
-  /* 2) Cards flatten into ledger rows. */
-  main[data-view="list"] [data-card] {
-    box-shadow: none;
-    border: none;
-    border-bottom: 1px solid var(--paper-200);
-    border-radius: 0;
-    padding: var(--s4) var(--s1);
-    transition: none;
-  }
-  main[data-view="list"] [data-card]:hover {
-    transform: none;
-    box-shadow: none;
-  }
-
-  /* CardHead becomes the row spine: single line, tighter. */
-  main[data-view="list"] [data-card] > header {
-    margin-bottom: var(--s2);
-    align-items: baseline;
-  }
-  main[data-view="list"] [data-card] > header h2 {
-    font-size: 15px;
-  }
-
-  /* 3) KPI tiles: keep the anchor ink card, flatten the rest into a strip. */
-  main[data-view="list"] [data-kpi] {
-    box-shadow: none;
-    border-radius: 0;
-    padding: var(--s3) var(--s2);
-  }
-
-  /* 4) Lists inside cards: hairline rows, tighter rhythm. */
+  /* Compact hairline rows for list feeds inside cards */
+  main[data-view="list"] [data-card] ol,
   main[data-view="list"] [data-card] ul {
     row-gap: 0;
   }
+  main[data-view="list"] [data-card] ol > li,
   main[data-view="list"] [data-card] ul > li {
-    border-bottom: 1px solid var(--paper-200);
-    padding-top: var(--s2);
-    padding-bottom: var(--s2);
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
   }
-  main[data-view="list"] [data-card] ul > li:last-child {
-    border-bottom: none;
-  }
+}
 
-  /* 5) Reveal animation off in ledger mode — a register appears, it doesn't float in. */
-  main[data-view="list"] .rise {
-    animation: none;
-  }
-
-  /* 6) The spaced stacks (gap-s5 section rhythm) tighten back to the ledger's
-     compact rows — density is the point of list mode. Cards-mode spacing is
-     untouched; this only re-tightens what rule 1 flattened. */
-  main[data-view="list"] [class*='gap-s5'] {
-    row-gap: var(--s3);
-  }
-  main[data-view="list"] [class*='gap-s4'] {
-    column-gap: var(--s3);
-    row-gap: var(--s3);
-  }
+/* Crisp ledger row hover across all data tables */
+main table tbody tr {
+  transition: background-color 120ms ease-out;
+}
+main table tbody tr:hover {
+  background-color: var(--paper-50);
 }

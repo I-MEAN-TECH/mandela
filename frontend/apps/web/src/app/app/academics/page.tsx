@@ -54,7 +54,7 @@ export default async function AcademicsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Academics`}
+        crumb="Academics"
         title={<>Learning, overseen.</>}
         sub="Curriculum, timetable, attendance, and report cards — the whole academic engine."
       />

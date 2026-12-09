@@ -21,7 +21,7 @@ export default async function PayPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Pay`}
+        crumb="Pay"
         title={<>What do I owe, and when?</>}
         sub="Pay the full balance or half now — receipts land on your phone instantly."
       />

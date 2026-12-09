@@ -28,7 +28,7 @@ export default async function RailsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Money rails, assist only.</>}
         sub="Bank statements and M-Pesa callbacks become suggestions — you confirm before any receipt posts."
         actions={<AppLiveBar />}

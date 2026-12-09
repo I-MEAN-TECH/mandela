@@ -70,7 +70,7 @@ export function BellMenu() {
             : "Notifications"
         }
         aria-expanded={open}
-        className="relative grid h-11 w-11 place-items-center rounded-full bg-paper-100 text-ink-700 transition-colors hover:bg-paper-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500"
+        className="relative grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink-700 transition-[background-color,border-color,color] duration-150 hover:border-paper-400 hover:bg-paper-50 hover:text-ink-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500"
       >
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
@@ -82,7 +82,7 @@ export function BellMenu() {
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-[52px] z-50 w-[320px] overflow-hidden rounded border border-border bg-surface shadow-2">
+        <div className="absolute right-0 top-[48px] z-50 w-[320px] overflow-hidden rounded-[var(--radius)] border border-border bg-surface shadow-2">
           <p className="microlabel px-4 pb-1 pt-3.5 !mb-0">This week at the school</p>
           <ul className="pb-1.5">
             {ROWS.map((r) => {

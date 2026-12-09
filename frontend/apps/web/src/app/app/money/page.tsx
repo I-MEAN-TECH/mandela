@@ -7,7 +7,7 @@ import {
   requireBootstrap,
   requireSession,
 } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, Meter, Money, SerifHeader, StatusPill } from "@mandela/ui";
+import { Card, CardHead, CashflowChart, DataTable, DonutLegend, EmptyState, KpiCard, Meter, Money, SerifHeader, StatisticDonut, StatusPill, compactKes } from "@mandela/ui";
 import {
   AlertCircle,
   ArrowRight,
@@ -59,7 +59,7 @@ export default async function FinanceOverviewPage() {
   return (
     <div className="grid min-w-0 gap-s5">
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb={`Finances · ${termLabel}`}
         title={<>Finances, at a glance.</>}
         sub={`${termLabel} — billed fees, confirmed receipts, and commitments in one place.`}
         actions={<AppLiveBar />}
@@ -124,6 +124,42 @@ export default async function FinanceOverviewPage() {
           Fee reports <ArrowRight size={16} aria-hidden />
         </ButtonLink>
       </section>
+
+      {!hasCollectionsError && rows.length > 0 ? (() => {
+        const chartMonths = rows.slice(0, 8).map((row) => ({
+          label: row.class,
+          up: Number(row.paid_cents),
+          down: Math.max(0, Number(row.billed_cents) - Number(row.paid_cents)),
+        }));
+        const uncollectedAfterPending = Math.max(0, outstanding - awaitingValue);
+        const slices = [
+          { label: "Confirmed receipts", value: confirmed },
+          { label: "Pending confirmation", value: awaitingValue },
+          { label: "Uncollected balance", value: uncollectedAfterPending },
+        ];
+        const sliceTotal = slices.reduce((s, x) => s + x.value, 0);
+        return (
+          <div className="grid min-w-0 gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+            <Card className="min-w-0">
+              <CardHead title="Collections vs outstanding by class" sub={`${termLabel} · confirmed above, outstanding below`} />
+              <CashflowChart months={chartMonths} upLabel="Confirmed" downLabel="Outstanding" />
+            </Card>
+            <Card className="min-w-0">
+              <CardHead title="Term fee breakdown" sub={billed > 0 ? `${compactKes(billed)} total billed` : termLabel} />
+              <div className="grid gap-s4">
+                <StatisticDonut
+                  slices={slices}
+                  size={168}
+                  thickness={20}
+                  centerLabel="Collected"
+                  centerValue={`${collectionRate}%`}
+                />
+                <DonutLegend slices={slices} total={sliceTotal} />
+              </div>
+            </Card>
+          </div>
+        );
+      })() : null}
 
       <div className="grid min-w-0 gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
         <Card className="min-w-0">
@@ -207,8 +243,8 @@ function QueueLink({ href, label, count, error }: { href?: string; label: string
       <StatusPill tone={error ? "neutral" : count ? "warn" : "ok"}>{error ? "—" : count}</StatusPill>
     </>
   );
-  const className = "flex min-h-14 items-center justify-between gap-3 rounded-sm border border-border bg-surface px-s4 py-s3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500";
+  const className = "flex min-h-14 items-center justify-between gap-3 rounded-sm border border-border bg-surface px-s4 py-s3 transition-[background-color,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500";
   return href
-    ? <Link href={href} className={`${className} hover:bg-paper-50`}>{content}</Link>
+    ? <Link href={href} className={`${className} hover:border-paper-400 hover:bg-paper-50`}>{content}</Link>
     : <div className={className}>{content}</div>;
 }

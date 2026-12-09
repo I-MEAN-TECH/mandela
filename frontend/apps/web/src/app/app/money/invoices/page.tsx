@@ -23,7 +23,7 @@ export default async function InvoicesPage() {
   if ("error" in invoices) {
     return (
       <div className="grid gap-s5">
-        <SerifHeader crumb={`${boot.school.name} / Finances`} title={<>Invoices &amp; statements.</>} actions={<AppLiveBar />} />
+        <SerifHeader crumb="Finances" title={<>Invoices &amp; statements.</>} actions={<AppLiveBar />} />
         <EmptyState title="Invoices unavailable" body={String(invoices.error)} />
       </div>
     );
@@ -43,7 +43,7 @@ export default async function InvoicesPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Invoices & Statements.</>}
         sub={`${invoices.term} · You key the bill, the bursar keys the receipt — and parent and office see the same figure, from the same query.`}
         actions={

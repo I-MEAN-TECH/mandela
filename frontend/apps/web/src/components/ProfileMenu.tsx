@@ -47,33 +47,32 @@ export function ProfileMenu({ name, meta }: { name: string; meta: string }) {
   }
 
   return (
-    <div ref={ref} className="relative flex items-center gap-2.5">
-      {/* Name block: capped width + truncate so it can never crowd the
-          avatar, whatever the name's length or the viewport. */}
-      <span className="hidden min-w-0 max-w-[170px] text-right sm:block">
-        <span className="block truncate text-[13.5px] font-semibold text-ink-950">{name}</span>
-        <span className="block truncate text-[11px] text-ink-500">{meta}</span>
-      </span>
+    <div ref={ref} className="relative flex items-center">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
         className={cn(
-          // Same 44px circle as the bell — no resting ring, or the avatar
-          // reads larger than its neighbours. Ring appears on hover/open only.
-          "grid h-11 w-11 place-items-center rounded-full bg-lime-100 text-[12.5px] font-bold text-pine-800 transition-all",
-          "hover:ring-2 hover:ring-lime-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
-          open && "ring-2 ring-lime-400 shadow-glow",
+          "flex items-center gap-2.5 rounded-pill border border-border bg-surface p-0.5 sm:py-0.5 sm:pl-3.5 sm:pr-0.5",
+          "transition-[background-color,border-color,box-shadow] duration-150",
+          "hover:border-paper-400 hover:bg-paper-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
+          open && "border-pine-300 ring-2 ring-lime-300",
         )}
       >
-        {initials}
+        <span className="hidden min-w-0 max-w-[160px] text-left sm:block">
+          <span className="block truncate text-[12.5px] font-semibold leading-tight text-ink-950">{name}</span>
+          <span className="block truncate text-[10.5px] leading-tight text-ink-500">{meta}</span>
+        </span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lime-100 text-[12px] font-bold text-pine-800">
+          {initials}
+        </span>
       </button>
 
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-[54px] z-50 w-[240px] overflow-hidden rounded border border-border bg-surface shadow-2"
+          className="absolute right-0 top-[48px] z-50 w-[240px] overflow-hidden rounded-[var(--radius)] border border-border bg-surface shadow-2"
         >
           <div className="border-b border-paper-200 px-4 pb-3 pt-3.5">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-lime-100 text-[11.5px] font-bold text-pine-800">{initials}</span>

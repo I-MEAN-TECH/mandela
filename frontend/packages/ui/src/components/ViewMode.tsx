@@ -126,7 +126,7 @@ export function ViewToggle({ scope }: { scope: string }) {
     <div
       role="group"
       aria-label="View mode"
-      className={cn("flex shrink-0 items-center rounded-pill border border-paper-200 bg-ambient-panel p-0.5 transition-opacity", !ready && "opacity-0")}
+      className={cn("flex h-10 shrink-0 items-center rounded-pill border border-border bg-paper-50 p-0.5 transition-opacity", !ready && "opacity-0")}
     >
       <button
         type="button"
@@ -134,7 +134,7 @@ export function ViewToggle({ scope }: { scope: string }) {
         title="Card view"
         onClick={() => choose("cards")}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
+          "flex h-[34px] items-center gap-1.5 rounded-pill px-3 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
           mode === "cards" ? "bg-surface text-ink-950 shadow-1" : "text-ink-500 hover:text-ink-900",
         )}
       >
@@ -147,7 +147,7 @@ export function ViewToggle({ scope }: { scope: string }) {
         title="List view — compact ledger"
         onClick={() => choose("list")}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
+          "flex h-[34px] items-center gap-1.5 rounded-pill px-3 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
           mode === "list" ? "bg-surface text-ink-950 shadow-1" : "text-ink-500 hover:text-ink-900",
         )}
       >

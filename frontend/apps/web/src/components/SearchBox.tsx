@@ -77,7 +77,7 @@ export function SearchBox() {
           aria-expanded={showPanel}
           aria-controls="search-results"
           aria-autocomplete="list"
-          className="h-11 w-full rounded-pill border border-paper-200 bg-ambient-panel pl-4 pr-10 text-[13px] text-text placeholder:text-ink-400 focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100"
+          className="h-10 w-full rounded-pill border border-border bg-paper-50 pl-4 pr-10 text-[13px] text-text transition-[background-color,border-color,box-shadow] duration-150 placeholder:text-ink-400 hover:border-paper-400 focus:border-pine-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-pine-100"
         />
         <svg
           viewBox="0 0 24 24"
@@ -106,7 +106,7 @@ export function SearchBox() {
         <div
           id="search-results"
           role="listbox"
-          className="absolute right-0 top-[52px] z-50 w-[360px] overflow-hidden rounded border border-border bg-surface shadow-2"
+          className="absolute right-0 top-[48px] z-50 w-[360px] overflow-hidden rounded-[var(--radius)] border border-border bg-surface shadow-2"
         >
           {hits === null ? null : hits.length === 0 ? (
             <p className="px-4 py-5 text-center text-[12.5px] text-muted">

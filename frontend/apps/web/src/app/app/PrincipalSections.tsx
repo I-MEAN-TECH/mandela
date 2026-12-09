@@ -29,7 +29,7 @@ export function PrincipalSections({
     <Card>
       <CardHead
         title="Principal view"
-        sub="§6.2 — academic health, from the same account"
+        sub="Academic health and daily operations, from the same account"
       />
       <div className="grid grid-cols-2 gap-s3 sm:grid-cols-4">
         <Kpi label="Attendance marked" value={att !== null ? `${att}%` : "—"} note={`${pulse.attendance_today.marked} marked · ${pulse.attendance_today.present} present`} tone={att !== null && att < 85 ? "warn" : "ok"} />
@@ -59,12 +59,12 @@ export function PrincipalSections({
 
 function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone: "ok" | "warn" | "neutral" }) {
   return (
-    <div className="rounded-sm border border-border bg-surface p-s3">
+    <div className="rounded-sm border border-border bg-paper-50/50 p-s3h">
       <p className="microlabel">{label}</p>
-      <p className="mt-1 text-[22px] font-semibold leading-none text-ink-950">{value}</p>
-      {note ? <p className="mt-1 text-[11px] text-muted">{note}</p> : null}
-      <div className="mt-2">
-        <StatusPill tone={tone}>{tone === "ok" ? "healthy" : tone === "warn" ? "needs eyes" : "info"}</StatusPill>
+      <p className="mt-1.5 text-[22px] font-semibold leading-none tabular-nums text-ink-950">{value}</p>
+      {note ? <p className="mt-1.5 text-xs text-muted">{note}</p> : null}
+      <div className="mt-2.5">
+        <StatusPill tone={tone}>{tone === "ok" ? "On track" : tone === "warn" ? "Needs review" : "This week"}</StatusPill>
       </div>
     </div>
   );

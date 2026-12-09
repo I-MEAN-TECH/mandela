@@ -465,7 +465,7 @@ export function DormParentToday({ p }: { p: DormParentPulseData }) {
 
       {p.dorms.length > 0 ? (
         <Card>
-          <CardHead title="Occupancy by dorm" sub="Beds filled vs capacity — ink meters, §8" />
+          <CardHead title="Occupancy by dorm" sub="Beds filled vs capacity" />
           <div className="grid gap-s3">
             {p.dorms.map((d) => (
               <div key={d.id} className="flex items-center gap-s3">
@@ -606,7 +606,7 @@ export function LibrarianToday({ p }: { p: LibrarianPulseData }) {
       </Card>
 
       <Card>
-        <CardHead title="Borrowing by class — last 30 days" sub="§6.9 bars, ink-only" />
+        <CardHead title="Borrowing by class — last 30 days" sub="Loans and overdue items" />
         {p.by_class_30d.length === 0 ? (
           <EmptyState title="No loans yet" body="Issue a copy and the chart starts." />
         ) : (
@@ -649,7 +649,7 @@ export function PatronToday({ p }: { p: PatronPulseData }) {
 
       {p.standings.length > 0 ? (
         <Card>
-          <CardHead title="House standings" sub="Points across every award this year — token colours only (§8)" />
+          <CardHead title="House standings" sub="Points across every award this year" />
           <StandingsBars rows={p.standings.map((s) => ({ label: s.house, value: Number(s.points) }))} />
         </Card>
       ) : null}

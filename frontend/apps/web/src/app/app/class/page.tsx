@@ -28,7 +28,7 @@ export default async function ClassPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Classroom`}
+        crumb="Classroom"
         title={<>My class, right now.</>}
         sub={first ? `${first.name} — today's register, straight from the DB.` : "Your class appears here once the office assigns you one."}
         actions={<AppLiveBar />}

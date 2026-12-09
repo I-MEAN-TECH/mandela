@@ -1,5 +1,5 @@
 import { requireSession, requireBootstrap, getInsights, type InsightsData } from "@/lib/api";
-import { Card, CardHead, KpiCard, Meter, Money, DataTable, EmptyState, SerifHeader } from "@mandela/ui";
+import { Card, CardHead, CashflowChart, KpiCard, Meter, Money, DataTable, EmptyState, SerifHeader, SparklineStrip } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { AiDrafts } from "./AiDrafts";
@@ -46,26 +46,16 @@ export default async function InsightsPage() {
             <EmptyState title="No marks yet" body="Attendance appears here the moment teachers start marking." />
           ) : (
             <>
-              <div className="flex h-32 items-end gap-2.5">
-                {data.attendance7.map((d, i) => {
-                  const pct = Math.round((Number(d.present) / Math.max(Number(d.total), 1)) * 100);
-                  const h = pct;
-                  return (
-                    <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                      <div className="flex w-full flex-1 items-end">
-                        <div
-                          aria-hidden
-                          className="w-full rounded-md rounded-b-sm bg-primary"
-                          style={{ height: `${Math.max(h, 4)}%` }}
-                          title={`${d.day}: ${pct}% present (${d.present} of ${d.total} marks)`}
-                        />
-                      </div>
-                      <span className="font-mono text-[9.5px] text-muted">{pct}% · {d.day}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-s5">
+              <SparklineStrip
+                className="py-s2"
+                label="7-day attendance rate"
+                points={data.attendance7.map((d) => ({
+                  label: d.day,
+                  value: Number(d.present),
+                  of: Number(d.total) > 0 ? Number(d.present) / Number(d.total) : 0,
+                }))}
+              />
+              <div className="mt-s4">
                 <DataTable
                   columns={[
                     { key: "day", title: "Day" },
@@ -84,6 +74,21 @@ export default async function InsightsPage() {
             </>
           )}
         </Card>
+
+        {data.collection.length > 0 ? (
+          <Card>
+            <CardHead title="Fee collection by class" sub="Confirmed receipts vs outstanding balance this term" />
+            <CashflowChart
+              months={data.collection.slice(0, 8).map((c) => ({
+                label: c.class,
+                up: Number(c.paid_cents),
+                down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+              }))}
+              upLabel="Collected"
+              downLabel="Outstanding"
+            />
+          </Card>
+        ) : null}
 
         <AiDrafts />
       </div>

@@ -27,7 +27,7 @@ export default async function CollectPaymentPage() {
   return (
     <div className="grid min-w-0 gap-s5">
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Collect cashier.</>}
         sub="Choose the learner, check their balance, enter payment proof, review, and issue the receipt."
         actions={<AppLiveBar />}

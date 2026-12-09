@@ -34,8 +34,8 @@ export function PrincipalHatToggle({ on }: { on: boolean }) {
         <p className="microlabel">PRINCIPAL VIEW</p>
         <p className="mt-0.5 text-[12.5px] text-muted">
           {checked
-            ? "The §6.2 sections are on this Pulse."
-            : "Show the §6.2 sections on this Pulse."}
+            ? "Principal sections are visible on Today."
+            : "Show Principal sections on Today."}
         </p>
       </div>
       <button

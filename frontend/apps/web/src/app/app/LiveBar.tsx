@@ -1,15 +1,14 @@
 "use client";
 
-import { LiveRefresh, LiveClock } from "@/components/LiveRefresh";
+import { LiveRefresh } from "@/components/LiveRefresh";
 
 /**
- * AppLiveBar — the shell's "alive" strip: polls /api/watch every 15s and
- * refreshes the RSC tree when school data changes; shows the ticking clock.
+ * AppLiveBar — clean live-sync status pill: polls /api/watch every 15s and
+ * refreshes the RSC tree when school data changes.
  */
 export function AppLiveBar() {
   return (
-    <div className="flex items-center gap-3">
-      <LiveClock className="hidden font-mono text-[10.5px] text-ink-600 tabular-nums md:inline" />
+    <div className="inline-flex items-center rounded-pill border border-border bg-surface px-3 py-1.5 shadow-1">
       <LiveRefresh
         intervalMs={15000}
         label="LIVE"

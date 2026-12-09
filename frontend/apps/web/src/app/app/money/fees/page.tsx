@@ -32,7 +32,7 @@ export default async function FeeStructuresPage() {
     const errMsg = ("error" in fees && fees.error) || ("error" in discounts && discounts.error) || ("error" in plans && plans.error) || "Fee structures could not be loaded.";
     return (
       <div className="grid gap-s5">
-        <SerifHeader crumb={`${boot.school.name} / Finances`} title={<>Fee structures.</>} actions={<AppLiveBar />} />
+        <SerifHeader crumb="Finances" title={<>Fee structures.</>} actions={<AppLiveBar />} />
         <EmptyState title="Fee structures unavailable" body={String(errMsg)} />
       </div>
     );
@@ -54,7 +54,7 @@ export default async function FeeStructuresPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title={<>Fees, set once.</>}
         sub={`Structures, sibling discounts and instalment plans for ${fees.currentTerm.label}. You key the lines; “Apply to class” only assists — every bill stays attributable.`}
         actions={

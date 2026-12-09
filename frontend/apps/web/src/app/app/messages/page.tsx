@@ -17,7 +17,7 @@ export default async function MessagesPage() {
     return (
       <div>
         <SerifHeader
-          crumb={`${boot.school.name} / Messages`}
+          crumb="Messages"
           title={<>What the school told you.</>}
           sub="Every announcement sent to your phone, with its delivery state."
           actions={<AppLiveBar />}
@@ -56,7 +56,7 @@ export default async function MessagesPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Talk`}
+        crumb="Messages"
         title={<>Did it land?</>}
         sub={`${sent} of ${messages.length} ${noun(messages.length, "message", "messages")} delivered — WhatsApp and SMS receipts, newest first.`}
         actions={<AppLiveBar />}

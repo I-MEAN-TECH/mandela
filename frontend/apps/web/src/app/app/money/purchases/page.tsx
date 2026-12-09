@@ -36,7 +36,7 @@ export default async function PurchasesPage() {
   return (
     <div className="flex flex-col gap-s6">
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title="Every shilling out, on the record."
         sub="The supplier book and the purchase pipeline — nothing is ordered, received or paid without a step on the trail."
         actions={<AppLiveBar />}

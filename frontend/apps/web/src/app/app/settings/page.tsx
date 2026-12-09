@@ -29,7 +29,7 @@ export default async function SettingsPage() {
   if ("error" in settings) {
     return (
       <div>
-        <SerifHeader crumb={`${boot.school.name} / Admin`} title={<>School settings.</>} />
+        <SerifHeader crumb="Settings" title={<>School settings.</>} />
         <div className="mt-s7">
           <EmptyState title="Settings unavailable" body="The school database did not respond. Try again shortly." />
         </div>
@@ -40,7 +40,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Admin`}
+        crumb="Settings"
         title={<>The school, as data.</>}
         sub="Everything the world sees about your school lives here — change it and every screen updates, because no page is hardcoded."
         actions={

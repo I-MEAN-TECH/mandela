@@ -41,7 +41,7 @@ export default async function OperationsPage() {
   return (
     <div className="flex flex-col gap-s6">
       <SerifHeader
-        crumb={`${boot.school.name} / Operations`}
+        crumb="Operations"
         title="The school beyond the classroom."
         sub="Open the school tool you need. The list follows your role."
       />

@@ -10,7 +10,7 @@ export default async function ProfilePage() {
   if (me.principal.kind !== "guardian") {
     return (
       <div>
-        <SerifHeader crumb={`${boot.school.name} / Profile`} title={<>Your record.</>} />
+        <SerifHeader crumb="Profile" title={<>Your record.</>} />
         <div className="mt-s7">
           <EmptyState title="Staff profiles live in the directory" body="Guardians see this page; staff details are in the Directory." />
         </div>
@@ -22,7 +22,7 @@ export default async function ProfilePage() {
   if ("error" in profile) {
     return (
       <div>
-        <SerifHeader crumb={`${boot.school.name} / Profile`} title={<>Your record.</>} />
+        <SerifHeader crumb="Profile" title={<>Your record.</>} />
         <div className="mt-s7">
           <EmptyState title="Could not load your profile" body="The school database did not respond. Try again shortly." />
         </div>
@@ -33,7 +33,7 @@ export default async function ProfilePage() {
   return (
     <div>
       <SerifHeader
-        crumb={`${boot.school.name} / Profile`}
+        crumb="Profile"
         title={<>Your record.</>}
         sub="The details the school holds about you — the office keeps them current."
       />

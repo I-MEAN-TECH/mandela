@@ -21,11 +21,9 @@ export function SerifHeader({
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-s4", className)}>
       <div className="min-w-0">
-        {/* Mono crumb ONLY when callers pass real navigation data (e.g. "People > Staff").
-          Plain school-name chrome was the AI-tell the design audit called out. */
-        }{crumb ? <p className="microlabel">{crumb}</p> : null}
-        <h2 className="display mt-s2 text-display text-ink-950">{title}</h2>
-        {sub ? <p className="mt-2.5 max-w-2xl text-[13.5px] leading-relaxed text-muted">{sub}</p> : null}
+        {crumb ? <p className="microlabel mb-s1">{crumb}</p> : null}
+        <h2 className="display text-display text-ink-950">{title}</h2>
+        {sub ? <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{sub}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-s2.5">{actions}</div> : null}
     </div>

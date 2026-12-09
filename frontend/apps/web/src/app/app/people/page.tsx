@@ -1,5 +1,5 @@
 import { requireSession, requireBootstrap, getLearnersResult, getClassesResult, getStaffDirectoryResult, getKemisReadiness, getGuardians } from "@/lib/api";
-import { Card, CardHead, EmptyState, SerifHeader } from "@mandela/ui";
+import { Card, CardHead, EmptyState, SerifHeader, StandingsBars } from "@mandela/ui";
 import { ArrowRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
@@ -142,14 +142,22 @@ export default async function PeoplePage() {
           ) : classes.classes.length === 0 ? (
             <EmptyState title="No classes yet" body="Add classes to start enrolling learners." />
           ) : (
-            <div className="flex flex-wrap gap-2.5">
-              {classes.classes.map((c) => (
-                <span key={c.id} className="inline-flex items-center gap-2 rounded-sm border border-paper-200 bg-paper-50 px-3.5 py-2 text-[12.5px]">
-                  <span className="font-semibold text-ink-950">{c.name}</span>
-                  <span className="font-mono text-[11px] text-muted">{c.code}</span>
-                  <span className="numeral font-semibold text-pine-700">{c.learners}</span>
-                </span>
-              ))}
+            <div className="grid gap-s4">
+              <StandingsBars
+                rows={[...classes.classes]
+                  .sort((a, b) => Number(b.learners) - Number(a.learners))
+                  .slice(0, 10)
+                  .map((c) => ({ label: c.name, value: Number(c.learners) }))}
+              />
+              <div className="flex flex-wrap gap-2.5 border-t border-border pt-s4">
+                {classes.classes.map((c) => (
+                  <span key={c.id} className="inline-flex items-center gap-2 rounded-sm border border-paper-200 bg-paper-50 px-3.5 py-2 text-[12.5px]">
+                    <span className="font-semibold text-ink-950">{c.name}</span>
+                    <span className="font-mono text-[11px] text-muted">{c.code}</span>
+                    <span className="numeral font-semibold text-pine-700">{c.learners}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </Card>

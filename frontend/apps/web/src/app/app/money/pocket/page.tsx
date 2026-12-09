@@ -27,7 +27,7 @@ export default async function PocketPage() {
   return (
     <>
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title="Pocket money"
         sub="Learner wallets run at the counter — honest balances, audited movements."
         actions={<AppLiveBar />}

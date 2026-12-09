@@ -148,27 +148,29 @@ export function AppShell({
           </div>
         </aside>
 
-        {/* MAIN COLUMN — topbar + content */}
+        {/* MAIN COLUMN — sticky topbar + content */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* TOPBAR — title left · search fills the middle · bell + profile right */}
-          <div className="flex flex-wrap items-center gap-x-s4 gap-y-2 px-4 pt-5 md:flex-nowrap md:px-8 md:pt-6">
-            <h1 className="min-w-0 max-w-full truncate font-display text-[22px] font-semibold tracking-[-0.01em] text-ink-950 md:max-w-none">
-              {titleFromPath(pathname, shown, first)}
-            </h1>
-            <div className="ml-auto flex min-w-0 items-center justify-end gap-2.5">
-              {/* Per-section view mode — the user's Cards ⇄ List choice. */}
-              <span className="hidden sm:block"><ViewToggle scope={viewScopeOf(pathname)} /></span>
-              {/* LIVE search + LIVE bell — real DB-backed components */}
-              <SearchBox />
-              <BellMenu />
-              {/* LIVE profile menu — click opens account dropdown. Visible at
-                  every width: on phones the name hides itself and the avatar
-                  is the only tap target for profile/sign-out. */}
-              <span className="flex">
-                <ProfileMenu name={userName} meta={userMeta} />
-              </span>
+          {/* TOPBAR — sticky hairline header aligned to content container */}
+          <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-sm">
+            <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-s4 gap-y-2 px-4 py-3.5 md:flex-nowrap md:px-10">
+              <h1 className="min-w-0 max-w-full truncate font-display text-[20px] font-semibold tracking-[-0.015em] text-ink-950 md:max-w-none md:text-[22px]">
+                {titleFromPath(pathname, shown, first)}
+              </h1>
+              <div className="ml-auto flex min-w-0 items-center justify-end gap-2.5">
+                {/* Per-section view mode — the user's Cards ⇄ List choice. */}
+                <span className="hidden sm:block"><ViewToggle scope={viewScopeOf(pathname)} /></span>
+                {/* LIVE search + LIVE bell — real DB-backed components */}
+                <SearchBox />
+                <BellMenu />
+                {/* LIVE profile menu — click opens account dropdown. Visible at
+                    every width: on phones the name hides itself and the avatar
+                    is the only tap target for profile/sign-out. */}
+                <span className="flex">
+                  <ProfileMenu name={userName} meta={userMeta} />
+                </span>
+              </div>
             </div>
-          </div>
+          </header>
 
           {/* Banner + sub-chips strip — no flex-1 here: only <main> may grow,
               otherwise this strip splits the free viewport height with main

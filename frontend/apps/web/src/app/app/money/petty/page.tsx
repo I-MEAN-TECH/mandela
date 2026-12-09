@@ -36,7 +36,7 @@ export default async function PettyPage() {
   return (
     <div className="flex flex-col gap-s6">
       <SerifHeader
-        crumb={`${boot.school.name} / Finances`}
+        crumb="Finances"
         title="The till, honestly kept."
         sub="Every shilling in and out of petty cash, with who spent it and why. Spends above Ksh 200 wait for a leader's decision; budgets per cost center show actual against plan."
         actions={<AppLiveBar />}
