@@ -20,7 +20,7 @@ export { StatCard } from "./components/StatCard";
 export { DataTable } from "./components/DataTable";
 export type { TableColumn } from "./components/DataTable";
 export { Skeleton, HomeSkeleton } from "./components/Skeleton";
-export { CashflowChart, StatisticDonut, DonutLegend, SchoolhouseStackedChart } from "./components/Charts";
+export { CashflowChart, StatisticDonut, DonutLegend, SchoolhouseStackedChart, RadialGauge } from "./components/Charts";
 export { compactKes } from "./components/format";
 export type { CashflowMonth, DonutSlice, StackedBarItem } from "./components/Charts";
 export { SparklineStrip, WeekdayHeatmap, FunnelBars, RouteStrip, StandingsBars } from "./components/RoleCharts";

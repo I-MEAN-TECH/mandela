@@ -424,3 +424,69 @@ export function SchoolhouseStackedChart({
     </figure>
   );
 }
+
+/**
+ * RadialGauge — compact donut/pie ring for dashboards: crisp rounded arc,
+ * CSS-token stroke (no raw hex), bold centered value, tiny sub-label.
+ */
+export function RadialGauge({
+  label,
+  value,
+  sub,
+  pct,
+  tone = "ink",
+  size = 76,
+  stroke = 8,
+  className,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  pct: number;
+  tone?: "ink" | "accent" | "ok" | "warn";
+  size?: number;
+  stroke?: number;
+  className?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const dash = (clamped / 100) * c;
+  const strokeVar =
+    tone === "accent"
+      ? "var(--accent)"
+      : tone === "ok"
+        ? "var(--ok)"
+        : tone === "warn"
+          ? "var(--accent-2)"
+          : "var(--ink-950)";
+
+  return (
+    <div className={cn("flex flex-col items-center rounded-[var(--radius-sm)] bg-paper-50 px-2.5 py-3 text-center", className)}>
+      <div className="relative" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${label}: ${value}`}>
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--paper-200)" strokeWidth={stroke} />
+          {clamped > 0 ? (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke={strokeVar}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${c - dash}`}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              className="transition-[stroke-dasharray] duration-500 motion-reduce:transition-none"
+            />
+          ) : null}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="numeral text-[14px] font-bold leading-none text-ink-950">{value}</span>
+        </div>
+      </div>
+      <p className="mt-2 truncate text-[12px] font-semibold leading-tight text-ink-950">{label}</p>
+      {sub ? <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">{sub}</p> : null}
+    </div>
+  );
+}

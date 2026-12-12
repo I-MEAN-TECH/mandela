@@ -9,6 +9,7 @@ import {
   KpiCard,
   Meter,
   Money,
+  RadialGauge,
   StatusPill,
   compactKes,
 } from "@mandela/ui";
@@ -156,28 +157,19 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           />
         </div>
 
-        {/* Col 3: Sleek horizontal snapshot rows (independent 0–100% scales) */}
+        {/* Col 3: Compact 2x2 radial pie gauges */}
         <Card className="flex min-w-0 flex-col md:col-span-2 xl:col-span-1">
-          <CardHead title="School snapshot" sub="Live health by area" />
-          <div className="grid gap-3">
+          <CardHead title="School snapshot" sub="Live health rings" />
+          <div className="grid flex-1 grid-cols-2 gap-2.5">
             {snapshotRows.map((row) => (
-              <div key={row.label} className="rounded-[12px] bg-paper-50 px-3 py-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-ink-950">{row.label}</p>
-                    <p className="truncate text-[11px] text-muted">{row.meta}</p>
-                  </div>
-                  <StatusPill tone={row.tone}>{row.value}</StatusPill>
-                </div>
-                <div className="schoolhouse-hatch mt-2 h-2 w-full overflow-hidden rounded-pill">
-                  <div
-                    className={`h-full rounded-pill transition-[width] duration-500 motion-reduce:transition-none ${
-                      row.tone === "ok" ? "bg-ink-950" : row.tone === "warn" ? "bg-accent" : "bg-ink-400"
-                    }`}
-                    style={{ width: `${Math.max(row.pct > 0 ? 4 : 0, Math.min(100, row.pct))}%` }}
-                  />
-                </div>
-              </div>
+              <RadialGauge
+                key={row.label}
+                label={row.label}
+                value={row.value}
+                sub={row.meta}
+                pct={row.pct}
+                tone={row.tone === "ok" ? "ok" : row.tone === "warn" ? "accent" : "ink"}
+              />
             ))}
           </div>
         </Card>
