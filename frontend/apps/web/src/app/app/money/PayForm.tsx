@@ -44,11 +44,13 @@ export function PayForm({
   learners,
   balances = {},
   balanceUnavailable = false,
+  initialLearnerId = "",
   action,
 }: {
   learners: LearnerRow[];
   balances?: Record<string, string>;
   balanceUnavailable?: boolean;
+  initialLearnerId?: string;
   action: (input: {
     learnerId: string; amountCents: number; method: string; reference?: string;
     details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed";
@@ -67,7 +69,9 @@ export function PayForm({
   const [bankName, setBankName] = useState("");
   const [chequeNo, setChequeNo] = useState("");
   const [chequeDate, setChequeDate] = useState("");
-  const [learnerId, setLearnerId] = useState("");
+  const [learnerId, setLearnerId] = useState(
+    initialLearnerId && learners.some((l) => l.id === initialLearnerId) ? initialLearnerId : "",
+  );
   const [learnerQuery, setLearnerQuery] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [amount, setAmount] = useState("");
@@ -83,7 +87,10 @@ export function PayForm({
   const learner = learners.find((l) => l.id === learnerId);
   const learnerBalanceCents = learner ? balances[learner.id] : undefined;
   const classNames = [...new Set(learners.map((l) => l.class).filter((value): value is string => Boolean(value)))].sort();
-  const learnerChoices = paymentLearnerChoices(learners, learnerQuery, classFilter);
+  const baseChoices = paymentLearnerChoices(learners, learnerQuery, classFilter);
+  const learnerChoices = learner && !baseChoices.some((c) => c.id === learner.id)
+    ? [learner, ...baseChoices.slice(0, INITIAL_LEARNER_LIMIT - 1)]
+    : baseChoices;
   const filteredLearnerCount = learners.filter((candidate) =>
     (!classFilter || candidate.class === classFilter) &&
     (!learnerQuery.trim() || `${candidate.name} ${candidate.admission_no}`.toLowerCase().includes(learnerQuery.trim().toLowerCase())),

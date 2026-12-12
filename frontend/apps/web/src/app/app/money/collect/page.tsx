@@ -7,10 +7,13 @@ import { PayForm } from "../PayForm";
 import { PaymentsLedger } from "../PaymentsLedger";
 
 /** Cashier workbench: 3 compact KPIs across top, payment wizard + status rings below, ledger at bottom. */
-export default async function CollectPaymentPage() {
+export default async function CollectPaymentPage({ searchParams }: { searchParams?: Promise<{ learnerId?: string }> }) {
   const me = await requireSession();
   await requireBootstrap();
   if (me.principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(me.principal.role ?? "")) redirect("/app");
+
+  const resolvedParams = searchParams ? await searchParams : {};
+  const initialLearnerId = resolvedParams?.learnerId;
 
   const [payments, invoices, learners] = await Promise.all([
     getPayments({ page: 0, pageSize: 25 }),
@@ -73,6 +76,7 @@ export default async function CollectPaymentPage() {
             learners={learners.learners}
             balances={learnerBalances}
             balanceUnavailable={"error" in invoices}
+            initialLearnerId={initialLearnerId}
             action={recordPaymentAction}
           />
         </Card>

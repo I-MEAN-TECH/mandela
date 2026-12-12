@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getInvoices, getLearners } from "@/lib/api";
+import { requireSession, requireBootstrap, getInvoices, getLearners, getClasses } from "@/lib/api";
 import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
@@ -19,7 +19,7 @@ export default async function InvoicesPage() {
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "principal", "bursar", "counter"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const [invoices, learners] = await Promise.all([getInvoices(), getLearners()]);
+  const [invoices, learners, classesRes] = await Promise.all([getInvoices(), getLearners(), getClasses()]);
   if ("error" in invoices) {
     return (
       <div className="grid gap-s5">
@@ -34,11 +34,15 @@ export default async function InvoicesPage() {
   const paid = rows.reduce((s, r) => s + Number(r.paid_cents), 0);
   const cleared = rows.filter((r) => Number(r.balance_cents) <= 0).length;
   const clearedPct = rows.length ? Math.round((cleared / rows.length) * 100) : 0;
+  const billedIds = new Set(rows.map((r) => r.learner_id));
+  const unbilledCount = learners.learners.filter((l) => !billedIds.has(l.id)).length;
   const learnerList = learners.learners.map((l) => ({
     id: l.id,
     name: l.name,
-    sub: (l as { class_name?: string | null }).class_name ?? "—",
+    sub: (l as { class_name?: string | null; class?: string | null }).class ?? (l as { class_name?: string | null }).class_name ?? "—",
+    billed: billedIds.has(l.id),
   }));
+  const classOptions = classesRes.classes.map((c) => ({ id: c.id, name: c.name, learners: Number(c.learners ?? 0) }));
 
   return (
     <div>
@@ -48,7 +52,7 @@ export default async function InvoicesPage() {
         sub={`${invoices.term} · You key the bill, the bursar keys the receipt — and parent and office see the same figure, from the same query.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ButtonLink href="#bill-learner-form" variant="primary" size="sm">Bill a learner</ButtonLink>
+            <ButtonLink href="#bill-learner-form" variant="primary" size="sm">Bill learner / class</ButtonLink>
             <AppLiveBar />
           </div>
         }
@@ -56,7 +60,12 @@ export default async function InvoicesPage() {
 
       <div className="mt-4 grid gap-3.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <KpiCard hot label="Billed this term" value={<Money cents={billed} />} note={`${rows.length} ${noun(rows.length, "learner")} · ${cleared} cleared`} />
+          <KpiCard
+            hot
+            label="Billed this term"
+            value={<Money cents={billed} />}
+            note={`${rows.length} ${noun(rows.length, "learner")} · ${cleared} cleared${unbilledCount > 0 ? ` · ${unbilledCount} unbilled` : ""}`}
+          />
           <KpiCard label="Collected" value={<Money cents={paid} />} note={`${billed > 0 ? Math.round((paid / billed) * 100) : 0}% of billed`} />
           <KpiCard label="Outstanding" value={<Money cents={Math.max(0, billed - paid)} />} note={`${clearedPct}% accounts at zero`} tone={billed - paid > 0 ? "warn" : "ok"} meter={{ value: clearedPct, ok: clearedPct >= 80 }} />
         </div>
@@ -65,19 +74,19 @@ export default async function InvoicesPage() {
           <Card className="min-w-0">
             <CardHead
               title="Learner accounts"
-              sub={`${invoices.term} · billed − confirmed payments = balance`}
+              sub={`${invoices.term} · billed − confirmed payments = balance${unbilledCount > 0 ? ` · ${unbilledCount} active ${noun(unbilledCount, "learner")} unbilled` : ""}`}
             />
             {rows.length === 0 ? (
               <EmptyState
                 title="No learner is billed yet"
-                body="Apply a fee structure in Fees, or bill a learner on the right — the statement builds itself from the ledger."
+                body="Apply a fee structure in Fees, or bill a learner or class on the right — the statement builds itself from the ledger."
               />
             ) : (
               <InvoicesTable rows={rows} canEditItems={["admin", "bursar"].includes(me.principal.role ?? "")} />
             )}
           </Card>
           <div id="bill-learner-form" className="scroll-mt-6 self-start">
-            <AddItemForm learners={learnerList} />
+            <AddItemForm learners={learnerList} classes={classOptions} />
           </div>
         </div>
       </div>

@@ -670,7 +670,26 @@ export async function getLearnerStatement(learnerId: string) {
   );
 }
 export async function createInvoiceItemAction(input: { learnerId: string; name: string; amountCents: number }) {
-  return mutate("/web/admin/invoices/item", input);
+  const result = await mutate("/web/admin/invoices/item", input);
+  if (result.ok) {
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/money");
+    revalidatePath("/app/reports");
+  }
+  return result;
+}
+export async function bulkCreateInvoiceItemAction(input: { classId: number; name: string; amountCents: number }) {
+  const result = await mutate("/web/admin/invoices/class-item", input);
+  if (result.ok) {
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/money");
+    revalidatePath("/app/reports");
+  }
+  return result as { ok: boolean; error?: string; data?: { created?: number; skipped?: number; className?: string } };
+}
+export async function sendFeeReminderAction(input: { learnerId: string }) {
+  const result = await mutate("/web/admin/invoices/reminder", input);
+  return result as { ok: boolean; error?: string; data?: { learner?: string; balanceCents?: number } };
 }
 export async function adjustInvoiceItemAction(input: { feeItemId: string; name: string; amountCents: number; reason: string }) {
   const result = await mutate("/web/admin/invoices/item/adjust", input);

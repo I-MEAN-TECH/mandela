@@ -630,6 +630,41 @@ export class WebController {
     return web.adjustInvoiceItem(tenant.dbName, principal, input);
   }
 
+  /** Bulk-bill one manual fee item across every active learner in a class. */
+  @Post("admin/invoices/class-item")
+  @HttpCode(200)
+  async addClassInvoiceItem(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        classId: z.coerce.number().int().positive(),
+        name: z.string().trim().min(2).max(80),
+        amountCents: z.coerce.number().int().min(1),
+      })
+      .strict()
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Only admin, principal or bursar can bill items" };
+    }
+    return web.bulkCreateInvoiceItem(tenant.dbName, principal, input);
+  }
+
+  /** Queue a fee balance reminder for one learner's guardian(s). */
+  @Post("admin/invoices/reminder")
+  @HttpCode(200)
+  async sendInvoiceReminder(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ learnerId: z.string().uuid() }).strict().parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Money roles only" };
+    }
+    return web.sendFeeReminder(tenant.dbName, principal, input);
+  }
+
   // -- Curriculum Setup (16) - pack controls + the class ladder -------------------
 
   @Get("admin/curriculum")

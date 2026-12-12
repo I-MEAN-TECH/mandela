@@ -2611,6 +2611,96 @@ export async function createInvoiceItem(
   });
 }
 
+/**
+ * Bulk-bill a manual invoice item across every active learner in a class,
+ * skipping learners who already have that item name in the current term.
+ */
+export async function bulkCreateInvoiceItem(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { classId: number; name: string; amountCents: number },
+): Promise<{ ok: true; created: number; skipped: number; className: string } | { ok: false; error: string }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
+    if (!term.rowCount) return { ok: false, error: "No term exists yet — create the term first." };
+    const cls = await c.query<{ name: string }>(`SELECT name FROM class WHERE id = $1`, [input.classId]);
+    if (!cls.rowCount) return { ok: false, error: "Class not found." };
+    const learners = await c.query<{ id: string }>(
+      `SELECT id::text FROM learner WHERE class_id = $1 AND status = 'active'`,
+      [input.classId],
+    );
+    if (!learners.rowCount) return { ok: false, error: `No active learners in ${cls.rows[0]!.name}.` };
+
+    const existing = await c.query<{ learner_id: string }>(
+      `SELECT learner_id::text FROM fee_item WHERE term_id = $1 AND name = $2 AND learner_id = ANY($3::uuid[])`,
+      [term.rows[0]!.id, input.name, learners.rows.map((l) => l.id)],
+    );
+    const skipSet = new Set(existing.rows.map((r) => r.learner_id));
+    const toBill = learners.rows.filter((l) => !skipSet.has(l.id));
+    if (toBill.length === 0) {
+      return { ok: false, error: `All ${learners.rowCount} active learners in ${cls.rows[0]!.name} already have “${input.name}” billed this term.` };
+    }
+
+    await c.query(
+      `INSERT INTO fee_item (learner_id, term_id, name, amount, is_optional, source)
+       SELECT id::uuid, $2, $3, $4, false, 'manual'
+       FROM unnest($1::text[]) AS t(id)`,
+      [toBill.map((l) => l.id), term.rows[0]!.id, input.name, input.amountCents],
+    );
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'invoice.class_item.create', 'class', $2, $3)`,
+      [principal.userId, String(input.classId), JSON.stringify({ ...input, created: toBill.length, skipped: skipSet.size })],
+    );
+    return {
+      ok: true as const,
+      created: toBill.length,
+      skipped: skipSet.size,
+      className: cls.rows[0]!.name,
+    };
+  });
+}
+
+/**
+ * Queue an audited fee balance reminder to the learner's guardian(s) via Talk/WhatsApp.
+ */
+export async function sendFeeReminder(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { learnerId: string },
+): Promise<{ ok: true; learner: string; balanceCents: number } | { ok: false; error: string }> {
+  const termId = await currentTermId(dbName);
+  if (!termId) return { ok: false, error: "No active term exists." };
+  const stmt = await learnerTermStatement(dbName, { userId: principal.userId, role: principal.role }, input.learnerId, termId);
+  if ("error" in stmt) return { ok: false, error: stmt.error };
+  if (stmt.balance_cents <= 0) return { ok: false, error: `${stmt.learner} has no outstanding balance this term.` };
+
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const school = stmt.school.name || "School";
+    const balanceKsh = (stmt.balance_cents / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+    await c.query(
+      `INSERT INTO announcement (title, body, audience, urgency, channel, created_by)
+       VALUES ($1, $2, $3::jsonb, 'action', 'whatsapp', $4)`,
+      [
+        `Fee balance reminder · ${stmt.learner}`,
+        `Fee balance reminder (${stmt.term}): Ksh ${balanceKsh} outstanding for ${stmt.learner} (Invoice ${stmt.invoice_no}). Thank you. — ${school}`,
+        JSON.stringify({ learners: [input.learnerId] }),
+        principal.userId,
+      ],
+    );
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'invoice.reminder.send', 'learner', $2, $3)`,
+      [principal.userId, input.learnerId, JSON.stringify({ learner: stmt.learner, balanceCents: stmt.balance_cents, term: stmt.term })],
+    );
+    return { ok: true as const, learner: stmt.learner, balanceCents: stmt.balance_cents };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Settings: the school edits its own identity (everything-is-data, kept true)
 // ---------------------------------------------------------------------------
