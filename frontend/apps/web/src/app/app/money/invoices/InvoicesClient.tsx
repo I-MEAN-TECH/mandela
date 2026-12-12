@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, DataTable, Money, StatusPill } from "@mandela/ui";
+import { X } from "lucide-react";
+import { Button, Card, CardHead, DataTable, Meter, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import {
@@ -257,7 +258,21 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
                 ) : (
                   <StatusPill tone="ok">Cleared</StatusPill>
                 ),
-              open: <ViewStatementButton learnerId={row.learner_id} learner={row.learner} canEditItems={canEditItems} />,
+              open: (
+                <ViewStatementButton
+                  learnerId={row.learner_id}
+                  learner={row.learner}
+                  canEditItems={canEditItems}
+                  preview={{
+                    learner: row.learner,
+                    className: row.class_name,
+                    billedCents: Number(row.billed_cents),
+                    paidCents: Number(row.paid_cents),
+                    balanceCents: bal,
+                    creditCents: cred,
+                  }}
+                />
+              ),
             };
           })}
         />
@@ -492,22 +507,62 @@ const methodLabel: Record<string, string> = {
   cheque: "Cheque",
 };
 
-function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: string; onClose: () => void; canEditItems: boolean }) {
-  const [data, setData] = useState<LearnerTermStatement | { error: string } | null>(null);
+type StatementPreview = {
+  learner: string;
+  className?: string | null;
+  billedCents?: number;
+  paidCents?: number;
+  balanceCents?: number;
+  creditCents?: number;
+};
+
+const statementCache = new Map<string, LearnerTermStatement>();
+const statementInflight = new Map<string, Promise<LearnerTermStatement | { error: string }>>();
+
+function fetchStatementCached(learnerId: string, force = false): Promise<LearnerTermStatement | { error: string }> {
+  if (!force) {
+    const cached = statementCache.get(learnerId);
+    if (cached) return Promise.resolve(cached);
+    const inflight = statementInflight.get(learnerId);
+    if (inflight) return inflight;
+  }
+  const req = fetch(`/api/statement?learnerId=${encodeURIComponent(learnerId)}`)
+    .then((r) => r.json())
+    .then((j: LearnerTermStatement | { error: string }) => {
+      if (j && !("error" in j)) statementCache.set(learnerId, j);
+      return j;
+    })
+    .catch(() => ({ error: "statement unavailable" }))
+    .finally(() => {
+      statementInflight.delete(learnerId);
+    });
+  statementInflight.set(learnerId, req);
+  return req;
+}
+
+function StatementSheet({
+  learnerId,
+  preview,
+  onClose,
+  canEditItems,
+}: {
+  learnerId: string;
+  preview?: StatementPreview;
+  onClose: () => void;
+  canEditItems: boolean;
+}) {
+  const [data, setData] = useState<LearnerTermStatement | { error: string } | null>(
+    () => statementCache.get(learnerId) ?? null,
+  );
   const [editingItem, setEditingItem] = useState<StatementItemLine | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reminding, startReminder] = useTransition();
 
   useEffect(() => {
     let alive = true;
-    fetch(`/api/statement?learnerId=${encodeURIComponent(learnerId)}`)
-      .then((r) => r.json())
-      .then((j: LearnerTermStatement | { error: string }) => {
-        if (alive) setData(j);
-      })
-      .catch(() => {
-        if (alive) setData({ error: "statement unavailable" });
-      });
+    fetchStatementCached(learnerId).then((j) => {
+      if (alive) setData(j);
+    });
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
@@ -532,118 +587,207 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
     });
   }
 
+  const resolved = data && !("error" in data) ? data : null;
+  const learnerName = resolved?.learner ?? preview?.learner ?? "Learner statement";
+  const className = resolved?.class_name ?? preview?.className ?? "—";
+  const billedCents = resolved?.billed_cents ?? preview?.billedCents ?? 0;
+  const paidCents = resolved?.paid_cents ?? preview?.paidCents ?? 0;
+  const balanceCents = resolved?.balance_cents ?? preview?.balanceCents ?? 0;
+  const creditCents = resolved?.credit_cents ?? preview?.creditCents ?? 0;
+  const paidPct = billedCents > 0 ? Math.min(100, Math.round((paidCents / billedCents) * 100)) : 100;
+
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/45 p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="Learner statement"
+      onClick={onClose}
     >
-      <div data-statement className="w-full max-w-[740px] rounded-[var(--radius)] border border-border bg-surface p-6 sm:p-8">
-        {data === null ? (
-          <p className="py-16 text-center text-sm text-ink-500">Loading statement…</p>
-        ) : "error" in data ? (
-          <p className="py-16 text-center text-sm font-semibold text-danger">{data.error}</p>
-        ) : (
-          <div className="grid gap-s3">
-            {/* Letterhead — everything from school_settings (no hardcoding) */}
-            <div className="border-b border-paper-200 pb-4">
-              <p className="font-display text-lg font-bold leading-snug text-ink-950">{data.school.name}</p>
-              <p className="text-xs leading-relaxed text-ink-500">
-                {[data.school.contact_address, data.school.contact_phone, data.school.contact_email].filter(Boolean).join(" · ")}
+      <div
+        data-statement
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[780px] rounded-[var(--radius)] border border-border bg-surface p-5 sm:p-6"
+      >
+        {/* Top Schoolhouse Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Statement of account
+              </span>
+              {resolved ? (
+                <span className="rounded-pill border border-border bg-paper-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-950">
+                  {resolved.invoice_no}
+                </span>
+              ) : null}
+            </div>
+            <h2 className="mt-1 font-display text-xl font-bold tracking-[-0.02em] text-ink-950 sm:text-2xl">
+              {learnerName}
+            </h2>
+            <p className="mt-0.5 text-[12.5px] text-muted">
+              {className}
+              {resolved ? ` · ${resolved.term} · Issued ${resolved.issued_on}` : ""}
+            </p>
+            {resolved ? (
+              <p className="mt-1 text-[11.5px] text-muted">
+                {resolved.school.name}
+                {[resolved.school.contact_phone, resolved.school.contact_email].filter(Boolean).length > 0
+                  ? ` · ${[resolved.school.contact_phone, resolved.school.contact_email].filter(Boolean).join(" · ")}`
+                  : ""}
               </p>
-            </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close statement"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-pill border border-border bg-paper-50 text-ink-950 transition-colors hover:bg-paper-100"
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </div>
 
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Statement of account</p>
-                <p className="font-display text-xl font-bold text-ink-950">{data.learner}</p>
-                <p className="text-xs text-ink-500">
-                  {data.class_name ?? "—"} · {data.term}
-                </p>
+        {data && "error" in data ? (
+          <p className="py-12 text-center text-sm font-semibold text-danger">{data.error}</p>
+        ) : (
+          <div className="mt-4 grid gap-4">
+            {/* 3-Tile Schoolhouse KPI Strip */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div
+                className={`rounded-[var(--radius-sm)] border p-3.5 ${
+                  balanceCents > 0
+                    ? "border-accent bg-accent text-ink-950"
+                    : "border-border bg-paper-50 text-ink-950"
+                }`}
+              >
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] opacity-80">
+                  Current balance
+                </span>
+                <span className="mt-1 block font-display text-xl font-extrabold tabular-nums">
+                  <Money cents={balanceCents} />
+                </span>
+                <span className="mt-1 block text-[11.5px] opacity-85">
+                  {creditCents > 0
+                    ? `Credit of Ksh ${(creditCents / 100).toLocaleString("en-KE")} carried forward`
+                    : balanceCents > 0
+                      ? "Outstanding this term"
+                      : "Account settled"}
+                </span>
               </div>
-              <div className="text-right">
-                <p className="text-[11px] text-ink-500">Invoice no</p>
-                <p className="font-mono text-sm font-semibold text-ink-950">{data.invoice_no}</p>
-                <p className="text-[11px] text-ink-500">Issued {data.issued_on}</p>
+
+              <div className="rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3.5">
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  Total billed
+                </span>
+                <span className="mt-1 block font-display text-xl font-extrabold tabular-nums text-ink-950">
+                  <Money cents={billedCents} />
+                </span>
+                <span className="mt-1 block text-[11.5px] text-muted">
+                  {resolved ? `${resolved.items.length} fee ${resolved.items.length === 1 ? "line" : "lines"}` : "Loading fee lines…"}
+                </span>
+              </div>
+
+              <div className="rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  <span>Confirmed paid</span>
+                  <span className="tabular-nums text-ink-950">{paidPct}%</span>
+                </div>
+                <span className="mt-1 block font-display text-xl font-extrabold tabular-nums text-ok">
+                  <Money cents={paidCents} />
+                </span>
+                <Meter value={paidPct} ok={paidPct >= 80} className="mt-2" />
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[430px] text-sm">
-                <thead>
-                  <tr className="border-b border-paper-200 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-                    <th className="whitespace-nowrap py-2">Item</th>
-                    <th className="whitespace-nowrap py-2 pl-4 text-right">Billed</th>
-                    <th className="whitespace-nowrap py-2 pl-4 text-right">Paid</th>
-                    <th className="whitespace-nowrap py-2 pl-4 text-right">Balance</th>
-                    {canEditItems ? <th className="whitespace-nowrap py-2 pl-4 text-right">Action</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((it) => (
-                    <tr key={it.id} className="border-b border-paper-100">
-                      <td className="py-2 pr-2 text-ink-900">
-                        <span className="block">{it.name}</span>
-                        {it.last_changed_at ? (
-                          <span className="block text-[10.5px] text-muted" title={it.last_changed_at}>
-                            Changed by {it.last_changed_by ?? "staff"} ·{" "}
-                            {new Date(it.last_changed_at).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums">
-                        {it.billed_cents === 0 ? <span className="text-ink-500">Not billed</span> : <Money cents={it.billed_cents} />}
-                      </td>
-                      <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums text-ok">
-                        <Money cents={it.paid_cents} />
-                      </td>
-                      <td className="whitespace-nowrap py-2 pl-4 text-right tabular-nums text-ink-900">
-                        {it.balance_cents > 0 ? <Money cents={it.balance_cents} /> : <span className="text-ok">cleared</span>}
-                      </td>
-                      {canEditItems ? (
-                        <td className="whitespace-nowrap py-2 pl-4 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setNotice(null);
-                              setEditingItem(it);
-                            }}
-                          >
-                            Adjust
-                          </Button>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td className="py-2 font-semibold text-ink-950">Total</td>
-                    <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums">
-                      <Money cents={data.billed_cents} />
-                    </td>
-                    <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums text-ok">
-                      <Money cents={data.paid_cents} />
-                    </td>
-                    <td className="whitespace-nowrap py-2 pl-4 text-right font-semibold tabular-nums text-ink-950">
-                      <Money cents={data.balance_cents} />
-                    </td>
-                    {canEditItems ? <td /> : null}
-                  </tr>
-                </tfoot>
-              </table>
+            {/* Fee Items Card */}
+            <div className="rounded-[var(--radius-sm)] border border-border bg-surface p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-[12.5px] font-semibold text-ink-950">Fee items</h3>
+                <span className="text-[11.5px] text-muted">Same ledger shown to parent</span>
+              </div>
+              {!resolved ? (
+                <div className="grid gap-2 py-3">
+                  <div className="h-8 animate-pulse rounded-[8px] bg-paper-100" />
+                  <div className="h-8 animate-pulse rounded-[8px] bg-paper-100" />
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[440px] text-[13px]">
+                    <thead>
+                      <tr className="border-b border-border text-left text-[11px] font-semibold text-muted">
+                        <th className="whitespace-nowrap py-2">Item</th>
+                        <th className="whitespace-nowrap py-2 pl-3 text-right">Billed</th>
+                        <th className="whitespace-nowrap py-2 pl-3 text-right">Paid</th>
+                        <th className="whitespace-nowrap py-2 pl-3 text-right">Status / Balance</th>
+                        {canEditItems ? <th className="whitespace-nowrap py-2 pl-3 text-right">Action</th> : null}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resolved.items.map((it) => (
+                        <tr key={it.id} className="border-b border-border/60 last:border-b-0">
+                          <td className="py-2.5 pr-2 text-ink-950">
+                            <span className="block font-medium">{it.name}</span>
+                            {it.last_changed_at ? (
+                              <span className="block text-[11px] text-muted" title={it.last_changed_at}>
+                                Changed by {it.last_changed_by ?? "staff"} ·{" "}
+                                {new Date(it.last_changed_at).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pl-3 text-right tabular-nums">
+                            {it.billed_cents === 0 ? <span className="text-muted">Not billed</span> : <Money cents={it.billed_cents} />}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pl-3 text-right tabular-nums text-ok">
+                            <Money cents={it.paid_cents} />
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pl-3 text-right tabular-nums">
+                            {it.billed_cents === 0 ? (
+                              <StatusPill tone="neutral">Optional</StatusPill>
+                            ) : it.balance_cents > 0 ? (
+                              <StatusPill tone="warn">
+                                <Money cents={it.balance_cents} />
+                              </StatusPill>
+                            ) : (
+                              <StatusPill tone="ok">Cleared</StatusPill>
+                            )}
+                          </td>
+                          {canEditItems ? (
+                            <td className="whitespace-nowrap py-2.5 pl-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotice(null);
+                                  setEditingItem(it);
+                                }}
+                                className="inline-flex h-7 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                              >
+                                Adjust
+                              </button>
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
-            <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-500">Payments this term</p>
-              {data.payments.length === 0 ? (
-                <p className="text-sm text-ink-500">No payment recorded yet.</p>
+            {/* Payments History Card */}
+            <div className="rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3.5">
+              <p className="mb-2 text-[12px] font-semibold text-ink-950">Payments this term</p>
+              {!resolved ? (
+                <div className="h-7 animate-pulse rounded-[8px] bg-paper-100" />
+              ) : resolved.payments.length === 0 ? (
+                <p className="text-[12.5px] text-muted">No confirmed payment recorded yet this term.</p>
               ) : (
                 <ul className="grid gap-1.5">
-                  {data.payments.map((p) => (
-                    <li key={p.receipt_no} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                  {resolved.payments.map((p) => (
+                    <li
+                      key={p.receipt_no}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 text-[12.5px]"
+                    >
                       <span className="flex items-center gap-2">
                         <a
                           href={`/print/receipt?receiptNo=${encodeURIComponent(p.receipt_no)}`}
@@ -657,7 +801,7 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
                           {new Date(p.paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}
                         </span>
                       </span>
-                      <span className="text-ink-700">
+                      <span className="text-muted">
                         {methodLabel[p.method] ?? p.method}
                         {p.reference ? ` · ${p.reference}` : ""}
                       </span>
@@ -670,54 +814,44 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-paper-50 px-4 py-3">
-              <div>
-                <p className="text-xs text-ink-500">Current term balance</p>
-                <p className="font-display text-2xl font-bold tabular-nums text-ink-950">
-                  <Money cents={data.balance_cents} />
-                </p>
-                {data.credit_cents > 0 ? (
-                  <p className="mt-1 text-xs font-semibold text-ok">
-                    Overpayment of <Money cents={data.credit_cents} /> — shown honestly, carried for next term.
-                  </p>
+            {/* Footer Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border pt-3 print:hidden">
+              <div className="flex flex-wrap gap-2">
+                {balanceCents > 0 ? (
+                  <>
+                    <Link
+                      href={`/app/money/collect?learnerId=${encodeURIComponent(learnerId)}`}
+                      className="inline-flex h-9 items-center rounded-[10px] bg-ink-950 px-3.5 text-[12.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                    >
+                      Collect payment
+                    </Link>
+                    <Button variant="secondary" size="sm" disabled={reminding} onClick={handleSendReminder}>
+                      {reminding ? "Queueing…" : "Send reminder"}
+                    </Button>
+                  </>
                 ) : null}
               </div>
-              {data.balance_cents > 0 ? (
-                <div className="flex flex-wrap gap-2 print:hidden">
-                  <Button variant="secondary" size="sm" disabled={reminding} onClick={handleSendReminder}>
-                    {reminding ? "Queueing…" : "Send reminder"}
-                  </Button>
-                  <Link
-                    href={`/app/money/collect?learnerId=${encodeURIComponent(learnerId)}`}
-                    className="inline-flex h-9 items-center rounded-[10px] bg-ink-950 px-3.5 text-[12.5px] font-semibold text-bg transition-colors hover:opacity-90"
-                  >
-                    Collect payment
-                  </Link>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-3 print:hidden sm:flex-row sm:items-center sm:justify-between">
-              <p className="max-w-[36ch] text-xs leading-relaxed text-ink-500">
-                This is the same figure the parent sees — one ledger, no arguments.
-              </p>
               <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" onClick={onClose}>
-                  Close
-                </Button>
                 <Button
                   variant="secondary"
+                  size="sm"
                   onClick={() => window.open(`/print/statement?learnerId=${encodeURIComponent(learnerId)}`, "_blank", "noopener")}
                 >
-                  A4 print page
+                  A4 print
                 </Button>
                 <Button
                   variant="secondary"
+                  size="sm"
                   onClick={() => window.open(`/api/pdf?kind=statement&learnerId=${encodeURIComponent(learnerId)}`, "_blank", "noopener")}
                 >
                   Download PDF
                 </Button>
-                <Button onClick={() => window.print()}>Print / PDF</Button>
+                <Button size="sm" onClick={() => window.print()}>
+                  Print
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onClose}>
+                  Close
+                </Button>
               </div>
             </div>
           </div>
@@ -737,6 +871,7 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
             setNotice(message);
             notifyToast({ tone: "ok", title: "Invoice item updated", body: message });
             const refreshed = await getLearnerStatement(learnerId);
+            if (!("error" in refreshed)) statementCache.set(learnerId, refreshed);
             setData(refreshed);
           }}
         />
@@ -749,22 +884,37 @@ export function ViewStatementButton({
   learnerId,
   learner,
   canEditItems = false,
+  preview,
 }: {
   learnerId: string;
   learner: string;
   canEditItems?: boolean;
+  preview?: StatementPreview;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
+        onMouseEnter={() => {
+          void fetchStatementCached(learnerId);
+        }}
+        onFocus={() => {
+          void fetchStatementCached(learnerId);
+        }}
         onClick={() => setOpen(true)}
         className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 transition-colors hover:bg-paper-100"
       >
         {`Statement · ${learner.split(" ")[0]}`}
       </button>
-      {open ? <StatementSheet learnerId={learnerId} canEditItems={canEditItems} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <StatementSheet
+          learnerId={learnerId}
+          preview={preview}
+          canEditItems={canEditItems}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

@@ -2349,7 +2349,7 @@ export async function learnerTermStatement(
   dbName: string,
   session: { userId: string; role: string; guardianId?: string },
   learnerId: string,
-  termId: number,
+  termId?: number,
 ): Promise<LearnerTermStatement | { error: string }> {
   // Guard the UUID boundary BEFORE Postgres sees the value: a junk id in the
   // URL must answer "learner not found", never a raw 500 pg type error.
@@ -2357,6 +2357,16 @@ export async function learnerTermStatement(
     return { error: "learner not found" };
   }
   return withSession(dbName, session, async (c) => {
+    let resolvedTermId = termId;
+    if (!resolvedTermId) {
+      const activeTerm = await c.query<{ id: number }>(
+        `SELECT id FROM term
+         WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+         ORDER BY starts_on DESC LIMIT 1`,
+      );
+      resolvedTermId = activeTerm.rows[0]?.id;
+      if (!resolvedTermId) return { error: "no term exists" };
+    }
     // Guardians may only ever see their own children — enforced here AND by RLS.
     if (session.role === "guardian") {
       const own = await c.query(
@@ -2379,7 +2389,7 @@ export async function learnerTermStatement(
       `SELECT t.label, t.starts_on::text, t.ends_on::text, ay.year
        FROM term t JOIN academic_year ay ON ay.id = t.year_id
        WHERE t.id = $1`,
-      [termId],
+      [resolvedTermId],
     );
     if (!term.rowCount) return { error: "term not found" };
 
@@ -2408,7 +2418,7 @@ export async function learnerTermStatement(
        GROUP BY fi.id, fi.name, fi.amount, fi.is_optional, fi.consent_id, fi.created_at,
                 change.actor_name, change.changed_at
        ORDER BY fi.created_at, fi.name`,
-      [learnerId, termId],
+      [learnerId, resolvedTermId],
     );
     const poolRow = await c.query<{ pool: string }>(
       `SELECT COALESCE(SUM(p.amount), 0)::text AS pool
@@ -2464,7 +2474,7 @@ export async function learnerTermStatement(
              AND (fi.is_optional = false
                   OR EXISTS (SELECT 1 FROM consent cc WHERE cc.id = fi.consent_id AND cc.choice = 'granted')))
        ) x WHERE id = $2`,
-      [termId, learnerId],
+      [resolvedTermId, learnerId],
     );
     const yy = term.rows[0]!.year % 100;
     const invoiceNo = seq.rowCount

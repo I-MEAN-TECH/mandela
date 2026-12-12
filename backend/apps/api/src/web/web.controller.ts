@@ -532,13 +532,10 @@ export class WebController {
     if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
       return { error: "money roles only" };
     }
-    const termId = await web.currentTermId(tenant.dbName);
-    if (!termId) return { error: "no term exists" };
     return web.learnerTermStatement(
       tenant.dbName,
       { userId: principal.userId, role: principal.role ?? "admin" },
       learnerId,
-      termId,
     );
   }
 
