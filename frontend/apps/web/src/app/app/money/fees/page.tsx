@@ -73,7 +73,7 @@ export default async function FeeStructuresPage() {
           <KpiCard label="Avg fee per learner" value={<Money cents={avgFee} />} note={`${learnersCharged} ${noun(learnersCharged, "learner")} billed`} icon={<Receipt size={18} strokeWidth={1.9} />} />
         </div>
 
-        <div className="grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
           <Card className="min-w-0">
             <CardHead
               title="Fee structures"
@@ -97,7 +97,7 @@ export default async function FeeStructuresPage() {
                   { key: "apply", title: "" },
                 ]}
                 rows={rows.map((r) => ({
-                  name: r.name,
+                  name: <span className="font-semibold text-ink-950">{r.name}</span>,
                   class: r.class_name ?? "All classes",
                   amount: <Money cents={r.amount_cents} />,
                   lastChange: r.last_changed_at ? (
@@ -107,20 +107,18 @@ export default async function FeeStructuresPage() {
                   ) : <span className="text-xs text-muted">No change record</span>,
                   consent: (
                     <span className="inline-flex items-center gap-2">
-                      {r.is_optional ? (
-                        <span className="inline-flex items-center gap-1 rounded-pill bg-warn-bg px-2.5 py-1 text-xs font-semibold text-warn">after consent</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-pill bg-ok-bg px-2.5 py-1 text-xs font-semibold text-ok">automatic</span>
-                      )}
+                      <StatusPill tone={r.is_optional ? "warn" : "ok"}>
+                        {r.is_optional ? "After consent" : "Automatic"}
+                      </StatusPill>
                       <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
                     </span>
                   ),
                   apply: (
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {r.used_in_term ? (
-                        <StatusPill tone="neutral">In use this term</StatusPill>
+                        <StatusPill tone="neutral">In use</StatusPill>
                       ) : (
-                        <a href="#create-structure-form" className="text-xs font-semibold text-pine-700 underline-offset-4 hover:underline">
+                        <a href="#create-structure-form" className="text-xs font-semibold text-ink-950 underline-offset-4 hover:underline">
                           Edit
                         </a>
                       )}
@@ -131,7 +129,7 @@ export default async function FeeStructuresPage() {
               />
             )}
           </Card>
-          <div id="create-structure-form" className="grid gap-s3h scroll-mt-6">
+          <div id="create-structure-form" className="grid gap-3.5 scroll-mt-6 self-start">
             <StructureForm classes={classList} structures={rows} />
             <LevyConsentDesk
               structures={optional.map((o) => ({ id: Number(o.id), name: o.name }))}
@@ -140,8 +138,8 @@ export default async function FeeStructuresPage() {
           </div>
         </div>
 
-        <div className="grid gap-s3h">
-          <Card className="min-w-0">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+          <Card className="min-w-0 self-start">
             <CardHead title="Sibling discounts" sub="Family money — the Nth child pays less" />
             {discounts.length === 0 ? (
               <EmptyState title="No rules yet" body="Families with more than one child here deserve the family price. Add the rule on the right." />
@@ -165,8 +163,8 @@ export default async function FeeStructuresPage() {
           <DiscountForm classes={classList} />
         </div>
 
-        <div className="grid gap-s3h">
-          <Card className="min-w-0">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+          <Card className="min-w-0 self-start">
             <CardHead title="Instalment plans" sub="Live plans this term · what's paid vs scheduled" />
             {plans.length === 0 ? (
               <EmptyState title="No plans yet" body="When a parent can't pay all at once, agree the parts here — the balance gets a calendar, not a standoff." />

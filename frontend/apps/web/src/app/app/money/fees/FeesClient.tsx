@@ -21,8 +21,15 @@ import {
  */
 
 const inputCx =
-  "w-full rounded-sm border border-ink-200 bg-paper px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-pine focus:outline-none";
-const labelCx = "mb-1 block text-[13px] font-semibold text-ink-900";
+  "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
+const labelCx = "mb-1 block text-[12px] font-medium text-muted";
+
+function formatMoneyField(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const [whole = "", ...rest] = cleaned.split(".");
+  const formattedWhole = whole ? Number(whole).toLocaleString("en-KE") : "";
+  return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
+}
 
 export function StructureForm({ classes, structures }: { classes: { id: number; name: string }[]; structures: FeeStructureRow[] }) {
   const router = useRouter();
@@ -35,21 +42,25 @@ export function StructureForm({ classes, structures }: { classes: { id: number; 
   const [amount, setAmount] = useState("");
   const [isOptional, setIsOptional] = useState(false);
 
+  const selectedRow = structures.find((item) => item.id === selectedId);
+  const isLocked = Boolean(selectedRow?.used_in_term);
+
   function selectStructure(id: string) {
     setSelectedId(id);
     const row = structures.find((item) => item.id === id);
     setName(row?.name ?? "");
     setClassId(row?.class_id ? String(row.class_id) : "");
-    setAmount(row ? (Number(row.amount_cents) / 100).toFixed(2) : "");
+    setAmount(row ? formatMoneyField(String(Number(row.amount_cents) / 100)) : "");
     setIsOptional(row?.is_optional ?? false);
     setErr(null);
     setOk(false);
   }
 
   function submit() {
+    if (isLocked) return setErr("This structure is in use this term and cannot be edited.");
     const cleanName = name.trim();
     if (cleanName.length < 2) return setErr("Give the fee item a name (min 2 letters).");
-    const shillings = Number(amount);
+    const shillings = Number(amount.replace(/,/g, ""));
     if (!Number.isFinite(shillings) || shillings <= 0) return setErr("Enter the amount in Ksh (numbers only).");
     setErr(null);
     start(async () => {
@@ -75,7 +86,11 @@ export function StructureForm({ classes, structures }: { classes: { id: number; 
             <label className={labelCx} htmlFor="fee-edit-existing">Edit an existing rule</label>
             <select id="fee-edit-existing" value={selectedId} onChange={(event) => selectStructure(event.target.value)} className={inputCx}>
               <option value="">Create a new fee rule</option>
-              {structures.map((row) => <option key={row.id} value={row.id}>{row.name} · {row.class_name ?? "All classes"}</option>)}
+              {structures.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name} · {row.class_name ?? "All classes"}{row.used_in_term ? " (in use — locked)" : ""}
+                </option>
+              ))}
             </select>
           </div>
         ) : null}
@@ -95,16 +110,23 @@ export function StructureForm({ classes, structures }: { classes: { id: number; 
           </div>
           <div>
             <label className={labelCx} htmlFor="fee-amount">Amount (Ksh)</label>
-            <input id="fee-amount" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className={inputCx} placeholder="12500" required />
+            <input id="fee-amount" value={amount} onChange={(event) => setAmount(formatMoneyField(event.target.value))} inputMode="decimal" className={inputCx} placeholder="12,500" required />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" checked={isOptional} onChange={(event) => setIsOptional(event.target.checked)} className="h-4 w-4 accent-pine" />
+        <label className="flex items-center gap-2 text-[13px] text-ink-950">
+          <input type="checkbox" checked={isOptional} onChange={(event) => setIsOptional(event.target.checked)} className="h-4 w-4 accent-ink-950" />
           Optional levy — bills only after a guardian consents
         </label>
-        {err ? <p className="text-sm font-semibold text-danger">{err}</p> : null}
-        {ok ? <p className="text-sm font-semibold text-ok" role="status">Saved. The change is recorded in the audit history.</p> : null}
-        <Button onClick={submit} disabled={pending}>{pending ? "Saving…" : selectedId ? "Save changes" : "Create fee rule"}</Button>
+        {isLocked ? (
+          <p className="rounded-[10px] bg-warn-bg px-3 py-2 text-[12.5px] font-medium text-warn">
+            In use this term — editing is locked. Select “Create a new fee rule” to add another structure.
+          </p>
+        ) : null}
+        {err ? <p className="text-[13px] font-semibold text-danger">{err}</p> : null}
+        {ok ? <p className="text-[13px] font-semibold text-ok" role="status">Saved. The change is recorded in the audit history.</p> : null}
+        <Button variant="primary" size="sm" className="h-11 rounded-[12px]" onClick={submit} disabled={pending || isLocked}>
+          {pending ? "Saving…" : selectedId ? "Save changes" : "Create fee rule"}
+        </Button>
       </div>
     </Card>
   );
@@ -302,7 +324,7 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
     const name = String(fd.get("name") ?? "").trim() || "Term plan";
     if (!learnerId) return setErr("Pick the learner this plan is for.");
     const parts = Array.from({ length: nParts }, (_, i) => {
-      const amount = Number(String(fd.get(`p${i + 1}-amount`) ?? ""));
+      const amount = Number(String(fd.get(`p${i + 1}-amount`) ?? "").replace(/,/g, ""));
       return {
         label: String(fd.get(`p${i + 1}-label`) ?? `Part ${i + 1}`),
         dueOn: String(fd.get(`p${i + 1}-due`) ?? ""),
