@@ -318,7 +318,7 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
               )}
             </div>
 
-            <div className="rounded-sm bg-paper-50 px-4 py-3">
+            <div className="rounded-[14px] bg-paper-50 px-4 py-3">
               <p className="text-xs text-ink-500">Current term balance</p>
               <p className="font-display text-2xl font-bold tabular-nums text-ink-950">
                 <Money cents={data.balance_cents} />
@@ -363,6 +363,7 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
           onSaved={async (message) => {
             setEditingItem(null);
             setNotice(message);
+            notifyToast({ tone: "ok", title: "Invoice item updated", body: message });
             const refreshed = await getLearnerStatement(learnerId);
             setData(refreshed);
           }}
@@ -376,7 +377,13 @@ export function ViewStatementButton({ learnerId, learner, canEditItems = false }
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" onClick={() => setOpen(true)}>{`Statement · ${learner.split(" ")[0]}`}</Button>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 transition-colors hover:bg-paper-100"
+      >
+        {`Statement · ${learner.split(" ")[0]}`}
+      </button>
       {open ? <StatementSheet learnerId={learnerId} canEditItems={canEditItems} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -388,14 +395,14 @@ function AdjustInvoiceItemDialog({ item, onClose, onSaved }: {
   onSaved: (message: string) => void;
 }) {
   const [name, setName] = useState(item.name);
-  const [amount, setAmount] = useState((item.billed_cents / 100).toFixed(2));
+  const [amount, setAmount] = useState(formatMoneyField(String(item.billed_cents / 100)));
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const amountNumber = Number(amount);
+    const amountNumber = Number(amount.replace(/,/g, ""));
     if (!Number.isFinite(amountNumber) || amountNumber < 0) return setError("Enter a Ksh amount of zero or more.");
     setSaving(true);
     setError("");
@@ -407,7 +414,9 @@ function AdjustInvoiceItemDialog({ item, onClose, onSaved }: {
     });
     setSaving(false);
     if (!result.ok) {
-      setError(result.error ?? "This fee item could not be adjusted.");
+      const msg = result.error ?? "This fee item could not be adjusted.";
+      notifyToast({ tone: "danger", title: "Could not adjust item", body: msg });
+      setError(msg);
       return;
     }
     onSaved(amountNumber === 0 ? `${name} was waived. The change and reason are in the audit trail.` : `${name} was updated. The change and reason are in the audit trail.`);
@@ -415,19 +424,19 @@ function AdjustInvoiceItemDialog({ item, onClose, onSaved }: {
 
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-ink-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="adjust-fee-title">
-      <form className="w-full max-w-md rounded-sm border border-border bg-surface p-s5 shadow-lg" onSubmit={submit}>
+      <form className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onSubmit={submit}>
         <h3 id="adjust-fee-title" className="font-display text-lg font-bold text-ink-950">Adjust billed item</h3>
-        <p className="mt-1 text-sm text-muted">Only unpaid items in the current term can change. Set the amount to zero to waive it.</p>
-        <label htmlFor="adjust-fee-name" className="mt-s4 block text-sm font-semibold text-ink-800">Item name</label>
-        <input id="adjust-fee-name" required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} className={`${inputCx} mt-1`} />
-        <label htmlFor="adjust-fee-amount" className="mt-s3 block text-sm font-semibold text-ink-800">Amount (Ksh)</label>
-        <input id="adjust-fee-amount" required type="number" min="0" step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className={`${inputCx} mt-1`} />
-        <label htmlFor="adjust-fee-reason" className="mt-s3 block text-sm font-semibold text-ink-800">Reason for change</label>
-        <textarea id="adjust-fee-reason" required minLength={8} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} className={`${inputCx} mt-1 min-h-24`} placeholder="Why is the amount or item being changed?" />
-        {error ? <p className="mt-2 text-sm font-semibold text-danger" role="alert">{error}</p> : null}
-        <div className="mt-s4 flex justify-end gap-2">
-          <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={saving || reason.trim().length < 8}>{saving ? "Saving…" : "Save audited change"}</Button>
+        <p className="mt-1 text-[12.5px] text-muted">Only unpaid items in the current term can change. Set the amount to zero to waive it.</p>
+        <label htmlFor="adjust-fee-name" className={`mt-3 ${labelCx}`}>Item name</label>
+        <input id="adjust-fee-name" required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} className={inputCx} />
+        <label htmlFor="adjust-fee-amount" className={`mt-3 ${labelCx}`}>Amount (Ksh)</label>
+        <input id="adjust-fee-amount" required inputMode="decimal" value={amount} onChange={(event) => setAmount(formatMoneyField(event.target.value))} className={inputCx} />
+        <label htmlFor="adjust-fee-reason" className={`mt-3 ${labelCx}`}>Reason for change</label>
+        <textarea id="adjust-fee-reason" required minLength={8} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} className="w-full min-h-24 rounded-[10px] border border-border bg-surface p-3 text-[13px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none" placeholder="Why is the amount or item being changed?" />
+        {error ? <p className="mt-2 text-[12.5px] font-semibold text-danger" role="alert">{error}</p> : null}
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" size="sm" className="h-10 rounded-[12px]" type="submit" disabled={saving || reason.trim().length < 8}>{saving ? "Saving…" : "Save audited change"}</Button>
         </div>
       </form>
     </div>

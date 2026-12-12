@@ -55,11 +55,10 @@ export default async function InvoicesPage() {
       />
 
       <div className="mt-4 grid gap-3.5">
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <KpiCard hot label="Billed this term" value={<Money cents={billed} />} note={`${rows.length} ${noun(rows.length, "learner")} on ledger`} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <KpiCard hot label="Billed this term" value={<Money cents={billed} />} note={`${rows.length} ${noun(rows.length, "learner")} · ${cleared} cleared`} />
           <KpiCard label="Collected" value={<Money cents={paid} />} note={`${billed > 0 ? Math.round((paid / billed) * 100) : 0}% of billed`} />
-          <KpiCard label="Outstanding" value={<Money cents={billed - paid} />} note="biggest balances first" tone={billed - paid > 0 ? "warn" : "ok"} />
-          <KpiCard label="Cleared" value={`${clearedPct}%`} note={`${cleared} of ${rows.length} at zero`} meter={{ value: clearedPct, ok: clearedPct >= 80 }} />
+          <KpiCard label="Outstanding" value={<Money cents={Math.max(0, billed - paid)} />} note={`${clearedPct}% accounts at zero`} tone={billed - paid > 0 ? "warn" : "ok"} meter={{ value: clearedPct, ok: clearedPct >= 80 }} />
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
