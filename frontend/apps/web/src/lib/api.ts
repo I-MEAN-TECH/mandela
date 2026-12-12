@@ -1897,16 +1897,30 @@ export async function getPurchasesOverview() {
   return read<PurchasesData | { error: string }>("/web/admin/purchases", { error: "unavailable" });
 }
 export async function upsertSupplierAction(input: { id?: string; name: string; phone?: string | null; email?: string | null; category?: string; notes?: string | null }) {
-  return mutate("/web/admin/purchases/supplier", input);
+  const res = await mutate("/web/admin/purchases/supplier", input);
+  if (res.ok) revalidatePath("/app/money/purchases");
+  return res;
 }
 export async function toggleSupplierAction(input: { id: string; active: boolean }) {
-  return mutate("/web/admin/purchases/supplier-state", input);
+  const res = await mutate("/web/admin/purchases/supplier-state", input);
+  if (res.ok) revalidatePath("/app/money/purchases");
+  return res;
 }
 export async function raisePurchaseAction(input: { title: string; supplierId?: string | null; costCenter?: string; estCents: number; submit?: boolean; note?: string }) {
-  return mutate("/web/admin/purchases/raise", input);
+  const res = await mutate("/web/admin/purchases/raise", input);
+  if (res.ok) {
+    revalidatePath("/app/money/purchases");
+    revalidatePath("/app/money");
+  }
+  return res;
 }
 export async function movePurchaseAction(input: { id: string; action: "submit" | "approve" | "cancel" | "order" | "receive" | "pay"; reason?: string }) {
-  return mutate("/web/admin/purchases/move", input);
+  const res = await mutate("/web/admin/purchases/move", input);
+  if (res.ok) {
+    revalidatePath("/app/money/purchases");
+    revalidatePath("/app/money");
+  }
+  return res;
 }
 
 // ------------------------- BREADTH GAPS (flank batches) --------------------

@@ -1,30 +1,28 @@
 import { requireSession, requireBootstrap, getPurchasesOverview } from "@/lib/api";
-import { KpiCard, Money, SerifHeader } from "@mandela/ui";
+import { EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
 import { Building2, CheckSquare, ClipboardList, Package } from "lucide-react";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
 import { PurchasesClient } from "./PurchasesClient";
 
 /**
- * Purchases & Suppliers ㊳ (docs/BUILD-PHASES.md Phase 3) — the spending
- * side the owner runs: the supplier register and the purchase pipeline
- * draft → submitted → approved → ordered → received → paid, every step
- * audited. Roles: admin/bursar/principal.
+ * Purchases & Suppliers ㊳ — Schoolhouse workbench:
+ * supplier register + purchase pipeline (draft → submitted → approved → ordered → received → paid).
  */
 export default async function PurchasesPage() {
   const me = await requireSession();
   if (!me) redirect("/login");
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar", "principal"].includes(me.principal.role ?? "")) redirect("/app");
-  const boot = await requireBootstrap();
+  await requireBootstrap();
 
   const data = await getPurchasesOverview();
   if ("error" in data) {
     return (
-      <div className="flex flex-col gap-s6">
-        <AppLiveBar />
-        <SerifHeader crumb="Money / Purchases" title="Purchases & Suppliers" />
-        <p className="text-[13px] text-danger">Could not load purchases — is the API up?</p>
+      <div className="grid gap-3.5">
+        <SerifHeader crumb="Finances" title="Purchases & suppliers." actions={<AppLiveBar />} />
+        <EmptyState title="Purchases unavailable" body="Could not load purchases — is the API up?" />
       </div>
     );
   }
@@ -32,24 +30,57 @@ export default async function PurchasesPage() {
   const canDecide = me.principal.role === "admin" || me.principal.role === "principal";
   const open = data.requests.filter((r) => ["draft", "submitted", "approved", "ordered"].includes(r.state));
   const activeSuppliers = data.suppliers.filter((s) => s.active).length;
+  const submittedCount = data.requests.filter((r) => r.state === "submitted").length;
 
   return (
-    <div className="flex flex-col gap-s6">
+    <div>
       <SerifHeader
         crumb="Finances"
-        title="Every shilling out, on the record."
-        sub="The supplier book and the purchase pipeline — nothing is ordered, received or paid without a step on the trail."
-        actions={<AppLiveBar />}
+        title="Purchases & suppliers."
+        sub="The supplier register and purchase pipeline — nothing is ordered, received, or paid without an audited step."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="#raise-purchase-form" variant="primary" size="sm">
+              Raise purchase request
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <KpiCard hot label="Open commitments" value={<Money cents={Number(data.openTotalCents)} />} note="draft → ordered, not yet paid" icon={<ClipboardList size={18} strokeWidth={1.9} />} />
-        <KpiCard label="Open requests" value={open.length} note={open.length ? "move them along below" : "pipeline clear"} tone={open.length ? "warn" : "ok"} icon={<Package size={20} strokeWidth={1.8} />} />
-        <KpiCard label="Active suppliers" value={activeSuppliers} note={`${data.suppliers.length} on the book`} icon={<Building2 size={20} strokeWidth={1.8} />} />
-        <KpiCard label="Awaiting approval" value={data.requests.filter((r) => r.state === "submitted").length} note="leaders sign these" tone={data.requests.some((r) => r.state === "submitted") ? "warn" : "ok"} icon={<CheckSquare size={20} strokeWidth={1.8} />} />
-      </div>
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard
+            hot
+            label="Open commitments"
+            value={<Money cents={Number(data.openTotalCents)} />}
+            note="Draft → ordered, unpaid"
+            icon={<ClipboardList size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Open requests"
+            value={open.length}
+            note={open.length ? "Move them along below" : "Pipeline clear"}
+            tone={open.length ? "warn" : "ok"}
+            icon={<Package size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Active suppliers"
+            value={activeSuppliers}
+            note={`${data.suppliers.length} on the book`}
+            icon={<Building2 size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Awaiting approval"
+            value={submittedCount}
+            note={submittedCount ? "Leaders sign these" : "All caught up"}
+            tone={submittedCount ? "warn" : "ok"}
+            icon={<CheckSquare size={18} strokeWidth={1.9} />}
+          />
+        </div>
 
-      <PurchasesClient data={data} canDecide={canDecide} />
+        <PurchasesClient data={data} canDecide={canDecide} />
+      </div>
     </div>
   );
 }
