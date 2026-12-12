@@ -1,12 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Button, Card, CardHead, DataTable, EmptyState, Meter, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
-import type { InvoiceListRow } from "@/lib/api";
+import { sendFeeReminderAction, type InvoiceListRow } from "@/lib/api";
+import { ViewStatementButton } from "../money/invoices/InvoicesClient";
 import { FeeReportPdfButton } from "./FeeReportPdfButton";
+
+export function PrintReportButton() {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="min-h-[36px] rounded-[10px] sm:min-h-[32px]"
+      onClick={() => window.print()}
+    >
+      Print report
+    </Button>
+  );
+}
 
 const inputCx =
   "h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-[12.5px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
@@ -167,11 +181,13 @@ export function ClassReportCard({ rows }: { rows: ReportClassRow[] }) {
   );
 }
 
-export function DefaultersReportCard({ rows }: { rows: InvoiceListRow[] }) {
+export function DefaultersReportCard({ rows, termId }: { rows: InvoiceListRow[]; termId?: number }) {
   const [search, setSearch] = useState("");
   const [className, setClassName] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [remindingId, setRemindingId] = useState<string | null>(null);
+  const [, startReminder] = useTransition();
 
   const owing = useMemo(() => rows.filter((r) => Number(r.balance_cents) > 0), [rows]);
   const classes = useMemo(
@@ -296,12 +312,50 @@ export function DefaultersReportCard({ rows }: { rows: InvoiceListRow[] }) {
                   </StatusPill>
                 ),
                 action: (
-                  <Link
-                    href={`/app/money/collect?learnerId=${encodeURIComponent(r.learner_id)}`}
-                    className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
-                  >
-                    Collect
-                  </Link>
+                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">
+                    <ViewStatementButton
+                      learnerId={r.learner_id}
+                      learner={r.learner}
+                      termId={termId}
+                      preview={{
+                        learner: r.learner,
+                        className: r.class_name,
+                        billedCents: Number(r.billed_cents),
+                        paidCents: Number(r.paid_cents),
+                        balanceCents: Number(r.balance_cents),
+                        creditCents: Number(r.credit_cents),
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={remindingId === r.learner_id}
+                      onClick={() => {
+                        setRemindingId(r.learner_id);
+                        startReminder(async () => {
+                          const res = await sendFeeReminderAction({ learnerId: r.learner_id });
+                          setRemindingId(null);
+                          if (!res.ok) {
+                            notifyToast({ tone: "danger", title: "Reminder failed", body: res.error ?? "Could not send." });
+                            return;
+                          }
+                          notifyToast({
+                            tone: "ok",
+                            title: `Reminder sent · ${r.learner}`,
+                            body: "Delivered to parent dashboard & WhatsApp outbox.",
+                          });
+                        });
+                      }}
+                      className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 disabled:opacity-50 sm:min-h-[32px]"
+                    >
+                      {remindingId === r.learner_id ? "Sending…" : "Remind"}
+                    </button>
+                    <Link
+                      href={`/app/money/collect?learnerId=${encodeURIComponent(r.learner_id)}`}
+                      className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg hover:opacity-90 sm:min-h-[32px]"
+                    >
+                      Collect
+                    </Link>
+                  </div>
                 ),
               }))}
             />

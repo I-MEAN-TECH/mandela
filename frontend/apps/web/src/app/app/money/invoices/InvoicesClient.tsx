@@ -42,7 +42,15 @@ export interface UnbilledLearnerRow {
   className: string;
 }
 
-export function TermSelector({ terms, currentTermId }: { terms: InvoiceTermOption[]; currentTermId: number }) {
+export function TermSelector({
+  terms,
+  currentTermId,
+  basePath = "/app/money/invoices",
+}: {
+  terms: InvoiceTermOption[];
+  currentTermId: number;
+  basePath?: string;
+}) {
   const router = useRouter();
   return (
     <select
@@ -50,7 +58,7 @@ export function TermSelector({ terms, currentTermId }: { terms: InvoiceTermOptio
       value={String(currentTermId)}
       onChange={(e) => {
         const nextId = e.target.value;
-        router.push(`/app/money/invoices?termId=${encodeURIComponent(nextId)}`);
+        router.push(`${basePath}?termId=${encodeURIComponent(nextId)}`);
       }}
       className="h-9 rounded-pill border border-border bg-surface px-3 text-[12.5px] font-semibold text-ink-950 focus:border-ink-950 focus:outline-none"
     >
