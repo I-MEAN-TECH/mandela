@@ -1,31 +1,78 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { CsvFilePicker } from "@/components/CsvFilePicker";
+import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { notifyToast } from "@/components/ToastHost";
 import {
   confirmRailsAction,
   dismissRailsAction,
   importBankCsvAction,
   type RailsSuggestionRow,
 } from "@/lib/api";
-import { CsvFilePicker } from "@/components/CsvFilePicker";
 
-/**
- * Money Rails ⑭ — the ASSIST layer (docs/BUILD-PHASES.md Phase 2).
- * Daraja C2B and bank CSV both land as SUGGESTIONS; the bursar confirms in
- * one tap or keys by hand in Collect. The manual-entry share stays honestly
- * visible — rails never replace the hand (manual-first law).
- */
+const inputCx =
+  "h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-[12.5px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
 
-export function RailsQueue({ rows, learners }: {
+type MatchFilter = "" | "exact" | "guess" | "unmatched";
+
+export function RailsQueue({
+  rows,
+  learners,
+}: {
   rows: RailsSuggestionRow[];
   learners: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const [matchFilter, setMatchFilter] = useState<MatchFilter>("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const counts = useMemo(() => {
+    let exact = 0;
+    let guess = 0;
+    let unmatched = 0;
+    for (const r of rows) {
+      if (r.match_score == null) unmatched++;
+      else if (Number(r.match_score) >= 1) exact++;
+      else guess++;
+    }
+    return { all: rows.length, exact, guess, unmatched };
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter((r) => {
+      const isExact = r.match_score != null && Number(r.match_score) >= 1;
+      const isGuess = r.match_score != null && Number(r.match_score) < 1;
+      if (matchFilter === "exact" && !isExact) return false;
+      if (matchFilter === "guess" && !isGuess) return false;
+      if (matchFilter === "unmatched" && r.match_score != null) return false;
+      if (sourceFilter && r.source !== sourceFilter) return false;
+      if (q) {
+        const hay = `${r.payer_name ?? ""} ${r.payer_ref ?? ""} ${r.match_reason ?? ""} ${r.paid_on}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [rows, search, matchFilter, sourceFilter]);
+
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const hasFilters = Boolean(search || matchFilter || sourceFilter);
+
+  const chips: { key: MatchFilter; label: string; count: number }[] = [
+    { key: "", label: "All", count: counts.all },
+    { key: "exact", label: "Exact", count: counts.exact },
+    { key: "guess", label: "Guess", count: counts.guess },
+    { key: "unmatched", label: "Unmatched", count: counts.unmatched },
+  ];
 
   return (
     <Card className="min-w-0">
@@ -33,86 +80,190 @@ export function RailsQueue({ rows, learners }: {
         title="Suggestions queue"
         sub="Bank rows and M-Pesa callbacks wait here — nothing enters the ledger until you confirm."
       />
+
       {rows.length === 0 ? (
-        <p className="py-5 text-[13.5px] text-ink-500">
-          Queue clear. Import a bank statement below, or keep keying by hand — both always work.
-        </p>
+        <EmptyState
+          title="Suggestions queue is clear"
+          body="Import a bank statement on the right, or keep keying by hand in Collect Cashier."
+        />
       ) : (
-        <div className="flex flex-col divide-y divide-paper-200">
-          {rows.map((r) => {
-            const exact = Number(r.match_score) >= 1;
-            const pickedId = picked[r.id] ?? r.suggested_learner_id ?? "";
-            return (
-              <div key={r.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-[180px] flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[14px] font-semibold text-ink-950">{r.payer_name ?? "Unknown payer"}</p>
-                    <span className="rounded-pill bg-paper-100 px-2 py-0.5 font-mono text-[10px] uppercase text-ink-500">
-                      {r.source === "daraja-c2b" ? "M-Pesa" : "Bank CSV"}
-                    </span>
-                    {r.match_score != null ? (
-                      <StatusPill tone={exact ? "ok" : "warn"}>{exact ? "exact match" : "guess"}</StatusPill>
-                    ) : (
-                      <StatusPill tone="neutral">unmatched</StatusPill>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-ink-500">
-                    {r.paid_on} · {r.payer_ref ?? "no reference"}{r.match_reason ? ` · ${r.match_reason}` : ""}
-                  </p>
-                </div>
-                <p className="numeral text-[14px] font-semibold text-ink-950">
-                  Ksh {(Number(r.amount_cents) / 100).toLocaleString("en-KE")}
-                </p>
-                <select
-                  value={pickedId}
-                  onChange={(e) => setPicked((p) => ({ ...p, [r.id]: e.target.value }))}
-                  className="h-9 w-[190px] rounded-sm border border-paper-300 bg-surface px-2 text-[13px] text-ink-950"
-                >
-                  <option value="">Choose learner…</option>
-                  {learners.map((l) => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="primary"
-                    disabled={pending || !pickedId}
-                    onClick={() =>
-                      start(async () => {
-                        const res = await confirmRailsAction({
-                          id: r.id,
-                          learnerId: pickedId,
-                          method: r.source === "daraja-c2b" ? "mpesa" : "bank",
-                        });
-                        setMsg(res.ok ? { ok: true, text: `Receipted` } : { ok: false, text: res.error ?? "Failed" });
-                        if (res.ok) router.refresh();
-                      })
-                    }
+        <div className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by match confidence">
+              {chips.map((chip) => {
+                const active = matchFilter === chip.key;
+                return (
+                  <button
+                    key={chip.key || "all"}
+                    type="button"
+                    onClick={() => {
+                      setMatchFilter(chip.key);
+                      setPage(0);
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-[12px] font-semibold transition-colors ${
+                      active
+                        ? "border-ink-950 bg-ink-950 text-bg"
+                        : "border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
+                    }`}
                   >
-                    Confirm
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() =>
-                      start(async () => {
-                        const res = await dismissRailsAction({ id: r.id });
-                        setMsg(res.ok ? { ok: true, text: "Dismissed" } : { ok: false, text: res.error ?? "Failed" });
-                        if (res.ok) router.refresh();
-                      })
-                    }
-                  >
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
+                    <span>{chip.label}</span>
+                    <span className={active ? "text-bg/75" : "text-muted"}>{chip.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {hasFilters ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setSearch("");
+                  setMatchFilter("");
+                  setSourceFilter("");
+                  setPage(0);
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr]">
+            <input
+              type="search"
+              aria-label="Search suggestions"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Search payer, reference, or match…"
+              className={inputCx}
+            />
+            <select
+              aria-label="Filter by source"
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value);
+                setPage(0);
+              }}
+              className={inputCx}
+            >
+              <option value="">All sources</option>
+              <option value="bank-csv">Bank CSV</option>
+              <option value="daraja-c2b">M-Pesa C2B</option>
+            </select>
+          </div>
+
+          {filtered.length === 0 ? (
+            <p className="py-4 text-[13px] text-muted">No suggestions match these filters.</p>
+          ) : (
+            <DataTable
+              columns={[
+                { key: "payer", title: "Payer & reference" },
+                { key: "amount", title: "Amount", align: "right" },
+                { key: "learner", title: "Matched learner" },
+                { key: "actions", title: "", align: "right" },
+              ]}
+              rows={visible.map((r) => {
+                const exact = r.match_score != null && Number(r.match_score) >= 1;
+                const pickedId = picked[r.id] ?? r.suggested_learner_id ?? "";
+                return {
+                  payer: (
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-ink-950">{r.payer_name ?? "Unknown payer"}</span>
+                        {r.match_score != null ? (
+                          <StatusPill tone={exact ? "ok" : "warn"}>{exact ? "Exact" : "Guess"}</StatusPill>
+                        ) : (
+                          <StatusPill tone="neutral">Unmatched</StatusPill>
+                        )}
+                      </div>
+                      <span className="block text-[11.5px] text-muted">
+                        {r.source === "daraja-c2b" ? "M-Pesa" : "Bank CSV"} · {r.paid_on} · {r.payer_ref ?? "no ref"}
+                        {r.match_reason ? ` · ${r.match_reason}` : ""}
+                      </span>
+                    </div>
+                  ),
+                  amount: <Money cents={r.amount_cents} />,
+                  learner: (
+                    <select
+                      aria-label={`Learner for ${r.payer_name ?? r.id}`}
+                      value={pickedId}
+                      onChange={(e) => setPicked((p) => ({ ...p, [r.id]: e.target.value }))}
+                      className="h-9 w-full min-w-[170px] rounded-[8px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 focus:border-ink-950 focus:outline-none"
+                    >
+                      <option value="">Choose learner…</option>
+                      {learners.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  ),
+                  actions: (
+                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={pending || !pickedId}
+                        onClick={() =>
+                          start(async () => {
+                            const res = await confirmRailsAction({
+                              id: r.id,
+                              learnerId: pickedId,
+                              method: r.source === "daraja-c2b" ? "mpesa" : "bank",
+                            });
+                            if (!res.ok) {
+                              notifyToast({ tone: "danger", title: "Could not confirm suggestion", body: res.error ?? "Failed" });
+                              return;
+                            }
+                            notifyToast({
+                              tone: "ok",
+                              title: "Suggestion receipted",
+                              body: `${r.payer_name ?? "Payment"} confirmed into school ledger.`,
+                            });
+                            router.refresh();
+                          })
+                        }
+                        className="inline-flex h-8 items-center rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                          start(async () => {
+                            const res = await dismissRailsAction({ id: r.id });
+                            if (!res.ok) {
+                              notifyToast({ tone: "danger", title: "Could not dismiss", body: res.error ?? "Failed" });
+                              return;
+                            }
+                            notifyToast({ tone: "warn", title: "Suggestion dismissed" });
+                            router.refresh();
+                          })
+                        }
+                        className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-muted hover:bg-paper-100 hover:text-ink-950 disabled:opacity-50"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ),
+                };
+              })}
+            />
+          )}
+
+          <TablePaginationBar
+            total={filtered.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            noun="suggestions"
+          />
         </div>
       )}
-      {msg ? (
-        <p className={msg.ok ? "mt-3 text-[12.5px] text-pine-700" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
-      ) : null}
     </Card>
   );
 }
@@ -140,25 +291,32 @@ const BANK_TEMPLATE =
 export function CsvImportCard() {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [text, setText] = useState("");
 
   const importRows = (rows: { paidOn: string; payerName?: string; payerRef?: string; amountCents: number }[], fileName: string) => {
     if (!rows.length) {
-      setMsg({ ok: false, text: "No valid rows — need: date, payer, reference, amount" });
+      const msg = "No valid rows — need: date (YYYY-MM-DD), payer, reference, amount";
+      setErr(msg);
+      notifyToast({ tone: "danger", title: "Invalid CSV", body: msg });
       return;
     }
+    setErr(null);
     start(async () => {
       const res = await importBankCsvAction({ fileName, rows });
-      setMsg(
-        res.ok && "data" in res
-          ? { ok: true, text: `Imported ${rows.length} suggestion${rows.length === 1 ? "" : "s"} — confirm or dismiss each below.` }
-          : { ok: false, text: res.error ?? "Failed" },
-      );
-      if (res.ok) {
-        setText("");
-        router.refresh();
+      if (!res.ok) {
+        const msg = res.error ?? "Import failed.";
+        setErr(msg);
+        notifyToast({ tone: "danger", title: "Bank CSV import failed", body: msg });
+        return;
       }
+      setText("");
+      notifyToast({
+        tone: "ok",
+        title: `Imported ${rows.length} ${rows.length === 1 ? "suggestion" : "suggestions"}`,
+        body: "Review matches on the left and confirm each receipt.",
+      });
+      router.refresh();
     });
   };
 
@@ -166,17 +324,18 @@ export function CsvImportCard() {
     <Card>
       <CardHead
         title="Import bank statement (CSV)"
-        sub="Upload the bank's export file, or paste rows as: date, payer, reference, amount. Each row becomes a suggestion — the engine guesses, you decide."
+        sub="Upload the bank export file, or paste rows as: date, payer, reference, amount."
       />
       <div className="flex flex-col gap-3">
         <CsvFilePicker
           onFile={(fileText, filename) => {
             const rows = parseBankRows(fileText);
             if (!rows.length) {
-              setMsg({ ok: false, text: `No valid rows in ${filename} — each line needs: date, payer, reference, amount` });
+              const msg = `No valid rows in ${filename} — each line needs: date, payer, reference, amount`;
+              setErr(msg);
+              notifyToast({ tone: "danger", title: "Could not parse CSV", body: msg });
               return;
             }
-            setMsg(null);
             importRows(rows, filename);
           }}
           loading={pending}
@@ -186,10 +345,10 @@ export function CsvImportCard() {
           sub="Click to browse, or drop the bank's CSV export here"
         />
 
-        <details className="rounded-sm border border-paper-200 bg-paper-50 px-3 py-2">
-          <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-800">Or paste rows instead</summary>
+        <details className="rounded-[12px] border border-border bg-paper-50 px-3 py-2.5">
+          <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-950">Or paste rows instead</summary>
           <form
-            className="mt-2 flex flex-col gap-3"
+            className="mt-2.5 flex flex-col gap-2.5"
             onSubmit={(e) => {
               e.preventDefault();
               importRows(parseBankRows(text), `paste-${new Date().toISOString().slice(0, 10)}`);
@@ -198,18 +357,22 @@ export function CsvImportCard() {
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              rows={5}
+              rows={4}
               placeholder={"2026-09-10, Jane Wanjiku, PAYSLIP-8812 2005001, 4500\n2026-09-10, M-PESA BANK, 254733000001, 3000"}
-              className="w-full rounded-sm border border-paper-300 bg-surface p-3 font-mono text-[12.5px] text-ink-950"
+              className="w-full rounded-[10px] border border-border bg-surface p-3 font-mono text-[12px] text-ink-950 focus:border-ink-950 focus:outline-none"
             />
             <div>
-              <Button type="submit" variant="secondary" size="sm" disabled={pending || !text.trim()}>Import pasted rows</Button>
+              <Button type="submit" variant="secondary" size="sm" disabled={pending || !text.trim()}>
+                {pending ? "Importing…" : "Import pasted rows"}
+              </Button>
             </div>
           </form>
         </details>
 
-        {msg ? (
-          <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p>
+        {err ? (
+          <p className="text-[12.5px] font-semibold text-danger" role="status">
+            {err}
+          </p>
         ) : null}
       </div>
     </Card>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
@@ -8,6 +8,7 @@ import { notifyToast } from "@/components/ToastHost";
 import {
   confirmBulkPaymentsAction,
   confirmPaymentAction,
+  getPayments,
   reversePaymentAction,
   updatePaymentAction,
   type PaymentDetails,
@@ -50,14 +51,22 @@ function proofSummary(p: PendingPaymentRow): string {
 export function ReconcileClient({
   initialPending,
   initialConfirmed = [],
+  initialConfirmedTotal = 0,
 }: {
   initialPending: PendingPaymentRow[];
   initialConfirmed?: PaymentRow[];
+  initialConfirmedTotal?: number;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"pending" | "confirmed">("pending");
   const [rows, setRows] = useState(initialPending);
   const [confirmedRows, setConfirmedRows] = useState(initialConfirmed);
+  const [confirmedTotal, setConfirmedTotal] = useState(initialConfirmedTotal || initialConfirmed.length);
+  const [confirmedSearch, setConfirmedSearch] = useState("");
+  const [confirmedPage, setConfirmedPage] = useState(0);
+  const [confirmedPageSize, setConfirmedPageSize] = useState(10);
+  const [confirmedLoading, setConfirmedLoading] = useState(false);
+  const didMountConfirmed = useRef(false);
   const [search, setSearch] = useState("");
   const [method, setMethod] = useState("");
   const [className, setClassName] = useState("");
@@ -102,18 +111,39 @@ export function ReconcileClient({
     });
   }, [rows, search, method, className, sortBy]);
 
-  const filteredConfirmed = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return confirmedRows;
-    return confirmedRows.filter((r) =>
-      `${r.receipt_no} ${r.learner} ${r.class_name ?? ""} ${r.reference ?? ""}`.toLowerCase().includes(q),
-    );
-  }, [confirmedRows, search]);
+  useEffect(() => {
+    if (!didMountConfirmed.current) {
+      didMountConfirmed.current = true;
+      return;
+    }
+    if (tab !== "confirmed") return;
+    let active = true;
+    setConfirmedLoading(true);
+    const timer = window.setTimeout(() => {
+      void getPayments({
+        state: "confirmed",
+        page: confirmedPage,
+        pageSize: confirmedPageSize,
+        search: confirmedSearch || undefined,
+      })
+        .then((res) => {
+          if (active) {
+            setConfirmedRows(res.payments);
+            setConfirmedTotal(res.total);
+          }
+        })
+        .finally(() => {
+          if (active) setConfirmedLoading(false);
+        });
+    }, confirmedSearch ? 250 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [tab, confirmedPage, confirmedPageSize, confirmedSearch]);
 
-  const activeTotal = tab === "pending" ? filtered.length : filteredConfirmed.length;
-  const safePage = Math.min(page, Math.max(0, Math.ceil(activeTotal / pageSize) - 1));
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
   const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
-  const visibleConfirmed = filteredConfirmed.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const selectedReceipts = useMemo(
     () => visible.map((r) => r.receipt_no).filter((no) => selected[no]),
@@ -273,7 +303,7 @@ export function ReconcileClient({
               tab === "confirmed" ? "bg-surface text-ink-950 shadow-sm" : "text-muted hover:text-ink-950"
             }`}
           >
-            Recently confirmed ({confirmedRows.length})
+            Recently confirmed ({confirmedTotal})
           </button>
         </div>
 
@@ -295,17 +325,18 @@ export function ReconcileClient({
         <>
           <input
             type="search"
-            aria-label="Search recently confirmed receipts"
-            value={search}
+            aria-label="Search confirmed receipts"
+            value={confirmedSearch}
             onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
+              setConfirmedSearch(e.target.value);
+              setConfirmedPage(0);
             }}
             placeholder="Search receipt, learner, class, or reference…"
             className={inputCx}
           />
-          {filteredConfirmed.length === 0 ? (
-            <EmptyState title="No confirmed receipts yet" body="Confirmed bank slips, cheques, and M-Pesa payments appear here." />
+          {confirmedLoading ? <p className="text-[12px] text-muted" role="status">Updating confirmed receipts…</p> : null}
+          {confirmedRows.length === 0 ? (
+            <EmptyState title="No confirmed receipts found" body="Confirmed bank slips, cheques, and M-Pesa payments appear here." />
           ) : (
             <DataTable
               columns={[
@@ -316,7 +347,7 @@ export function ReconcileClient({
                 { key: "status", title: "Status" },
                 { key: "open", title: "", align: "right" },
               ]}
-              rows={visibleConfirmed.map((p) => ({
+              rows={confirmedRows.map((p) => ({
                 receipt: (
                   <div>
                     <span className="font-mono text-xs font-semibold text-ink-950">{p.receipt_no}</span>
@@ -353,12 +384,12 @@ export function ReconcileClient({
             />
           )}
           <TablePaginationBar
-            total={filteredConfirmed.length}
-            page={safePage}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            noun="receipts"
+            total={confirmedTotal}
+            page={confirmedPage}
+            pageSize={confirmedPageSize}
+            onPageChange={setConfirmedPage}
+            onPageSizeChange={setConfirmedPageSize}
+            noun="confirmed receipts"
           />
         </>
       ) : rows.length === 0 ? (

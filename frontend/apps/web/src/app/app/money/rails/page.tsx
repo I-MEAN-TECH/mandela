@@ -2,18 +2,17 @@ import { requireSession, requireBootstrap, getRailsOverview, getLearners } from 
 import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { CheckCheck, HelpCircle, Keyboard, Sparkles } from "lucide-react";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
 import { CsvImportCard, RailsQueue } from "./RailsClient";
 
 /**
- * Money Rails 14 (docs/BUILD-PHASES.md Phase 2) — the assist layer.
- * Daraja C2B + bank CSV land as suggestions; the bursar confirms in one tap.
- * The manual-entry share is kept honestly visible — rails never replace the
- * hand (manual-first law). Roles: admin/bursar.
+ * Money Rails 14 — Daraja C2B + bank CSV land as suggestions;
+ * the bursar confirms in one tap or keys by hand in Collect.
  */
 export default async function RailsPage() {
   const me = await requireSession();
-  const boot = await requireBootstrap();
+  await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
 
@@ -22,7 +21,6 @@ export default async function RailsPage() {
 
   const learnerList = learners.learners
     .filter((l) => l.status === "active")
-    .slice(0, 300)
     .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}` }));
 
   return (
@@ -31,26 +29,58 @@ export default async function RailsPage() {
         crumb="Finances"
         title={<>Money rails, assist only.</>}
         sub="Bank statements and M-Pesa callbacks become suggestions — you confirm before any receipt posts."
-        actions={<AppLiveBar />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/reconcile" variant="secondary" size="sm">
+              Confirm queue
+            </ButtonLink>
+            <ButtonLink href="/app/money/collect" variant="primary" size="sm">
+              Collect cashier
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="Exact matches" value={rails.stats.auto} note="admission no in the reference" icon={<CheckCheck size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Name guesses" value={rails.stats.suggested} note="verify before confirming" icon={<Sparkles size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Unmatched" value={rails.stats.unmatched} note="pick the learner by hand" icon={<HelpCircle size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Manual-entry share" value={`${rails.stats.manualShare}%`} note="kept visible — the hand still leads" icon={<Keyboard size={20} strokeWidth={1.8} />} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            hot
+            label="Exact matches"
+            value={rails.stats.auto}
+            note="Admission no in reference"
+            icon={<CheckCheck size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Name guesses"
+            value={rails.stats.suggested}
+            note="Verify before confirming"
+            tone={rails.stats.suggested > 0 ? "warn" : "ok"}
+            icon={<Sparkles size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Unmatched"
+            value={rails.stats.unmatched}
+            note="Pick the learner by hand"
+            icon={<HelpCircle size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Manual-entry share"
+            value={`${rails.stats.manualShare}%`}
+            note="Kept visible — hand still leads"
+            icon={<Keyboard size={18} strokeWidth={1.9} />}
+          />
         </div>
 
-        <div className="grid gap-s3h">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
           <RailsQueue rows={rails.suggestions} learners={learnerList} />
-          <div className="flex flex-col gap-s3h">
+          <div className="flex min-w-0 flex-col gap-3.5 self-start">
             <CsvImportCard />
             <Card>
               <CardHead title="Daraja C2B" sub="M-Pesa callbacks land here as suggestions" />
               <EmptyState
                 title="Rail not connected yet"
-                body="Turn it on in Settings › Integrations. Until then, STK/C2B rows key in by hand — the manual-first law means nothing blocks."
+                body="Turn it on in Settings › Integrations. Until then, STK/C2B rows key in by hand — nothing blocks."
               />
             </Card>
           </div>

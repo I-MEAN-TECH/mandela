@@ -14,7 +14,7 @@ export default async function ReconcilePage() {
 
   const [paymentQueue, confirmedLedger] = await Promise.all([
     getPendingPayments(),
-    getPayments({ state: "confirmed", page: 0, pageSize: 25 }),
+    getPayments({ state: "confirmed", page: 0, pageSize: 10 }),
   ]);
   const pending = paymentQueue.pending;
   const count = paymentQueue.summary.count;
@@ -87,7 +87,11 @@ export default async function ReconcilePage() {
               title="Confirmation workbench"
               sub="Inspect proof, correct mistyped slips, confirm individually or in bulk, or review recent clearances"
             />
-            <ReconcileClient initialPending={pending} initialConfirmed={confirmedLedger.payments} />
+            <ReconcileClient
+              initialPending={pending}
+              initialConfirmed={confirmedLedger.payments}
+              initialConfirmedTotal={confirmedLedger.total}
+            />
           </Card>
         )}
       </div>
