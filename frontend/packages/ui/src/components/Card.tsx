@@ -24,12 +24,12 @@ export function Card({ className, children, id }: { className?: string; children
  */
 export function CardHead({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
   return (
-    <header className="mb-s4 flex items-start justify-between gap-s3">
-      <div className="min-w-0">
+    <header className="mb-3.5 flex flex-wrap items-start justify-between gap-2.5">
+      <div className="min-w-[180px] flex-1">
         <h2 className="font-display text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink-950">{title}</h2>
         {sub ? <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{sub}</p> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
     </header>
   );
 }
@@ -37,7 +37,7 @@ export function CardHead({ title, sub, action }: { title: string; sub?: string; 
 /** CardTitle — legacy API (uppercase micro title). Kept for older screens. */
 export function CardTitle({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
-    <header className="mb-s4 flex items-center justify-between">
+    <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
       <h2 className="microlabel">{title}</h2>
       {action}
     </header>
