@@ -1,16 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { Card, CardHead, StatusPill } from "@mandela/ui";
+import { ArrowRight } from "lucide-react";
+import { Card, CardHead, KpiCard, StatusPill } from "@mandela/ui";
 
 /**
- * PrincipalSections — §6.1: "If the admin holds the Principal hat, a Principal
- * view toggle surfaces the §6.2 sections inside this same Pulse — one account,
- * both worlds." Renders the §6.2 KPI strip (attendance today, approvals with
- * age, discipline 7d, sections vitals) plus the two §6.2 feeds (approvals
- * oldest-first, duty-roster pointer). Data is already in AdminPulseData — no
- * new endpoint needed.
+ * PrincipalSections — academic health and daily operations rendered with
+ * the shared Schoolhouse KpiCard grid so phone and desktop stay crisp.
  */
 export function PrincipalSections({
   pulse,
@@ -26,46 +22,74 @@ export function PrincipalSections({
     : null;
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHead
         title="Principal view"
-        sub="Academic health and daily operations, from the same account"
+        sub="Academic health and daily operations"
       />
-      <div className="grid grid-cols-2 gap-s3 sm:grid-cols-4">
-        <Kpi label="Attendance marked" value={att !== null ? `${att}%` : "—"} note={`${pulse.attendance_today.marked} marked · ${pulse.attendance_today.present} present`} tone={att !== null && att < 85 ? "warn" : "ok"} />
-        <Kpi
+      <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Attendance marked"
+          value={att !== null ? `${att}%` : "—"}
+          note={`${pulse.attendance_today.marked} marked · ${pulse.attendance_today.present} present`}
+        >
+          <StatusPill tone={att === null ? "neutral" : att < 85 ? "warn" : "ok"}>
+            {att === null ? "No rosters" : att < 85 ? "Needs review" : "On track"}
+          </StatusPill>
+        </KpiCard>
+
+        <KpiCard
           label="Approvals pending"
           value={String(pulse.approvals.pending)}
-          note={pulse.approvals.oldest_days !== null ? `oldest ${pulse.approvals.oldest_days}d` : undefined}
-          tone={pulse.approvals.pending > 0 ? "warn" : "ok"}
-        />
-        <Kpi label="Section events (7d)" value={String(pulse.sections.events_week)} tone="neutral" />
-        <Kpi label="Kit low" value={String(pulse.sections.kit_low)} tone={pulse.sections.kit_low > 0 ? "warn" : "neutral"} />
+          note={pulse.approvals.oldest_days !== null ? `Oldest ${pulse.approvals.oldest_days}d` : "All caught up"}
+        >
+          <StatusPill tone={pulse.approvals.pending > 0 ? "warn" : "ok"}>
+            {pulse.approvals.pending > 0 ? "Needs review" : "On track"}
+          </StatusPill>
+        </KpiCard>
+
+        <KpiCard
+          label="Section events (7d)"
+          value={String(pulse.sections.events_week)}
+          note="Logged this week"
+        >
+          <StatusPill tone="neutral">This week</StatusPill>
+        </KpiCard>
+
+        <KpiCard
+          label="Kit low"
+          value={String(pulse.sections.kit_low)}
+          note={pulse.sections.kit_low > 0 ? "Needs restock" : "All stocked"}
+        >
+          <StatusPill tone={pulse.sections.kit_low > 0 ? "warn" : "ok"}>
+            {pulse.sections.kit_low > 0 ? "Needs review" : "On track"}
+          </StatusPill>
+        </KpiCard>
       </div>
-      <div className="mt-s4 flex flex-wrap gap-s3 border-t border-border pt-s3">
-        <Link href="/app/approve" className="text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
+
+      <div className="mt-3.5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+        <Link
+          href="/app/approve"
+          className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-border bg-paper-50 px-3.5 text-[13px] font-semibold text-ink-950 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+        >
           Review approvals
+          <ArrowRight size={14} aria-hidden className="text-muted" />
         </Link>
-        <Link href="/app/operations/rosters" className="text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
+        <Link
+          href="/app/operations/rosters"
+          className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-border bg-paper-50 px-3.5 text-[13px] font-semibold text-ink-950 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+        >
           Duty roster today
+          <ArrowRight size={14} aria-hidden className="text-muted" />
         </Link>
-        <Link href="/app/people/conduct" className="text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
+        <Link
+          href="/app/people/conduct"
+          className="inline-flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-border bg-paper-50 px-3.5 text-[13px] font-semibold text-ink-950 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+        >
           Discipline (7d)
+          <ArrowRight size={14} aria-hidden className="text-muted" />
         </Link>
       </div>
     </Card>
-  );
-}
-
-function Kpi({ label, value, note, tone }: { label: string; value: string; note?: string; tone: "ok" | "warn" | "neutral" }) {
-  return (
-    <div className="rounded-sm border border-border bg-paper-50/50 p-s3h">
-      <p className="microlabel">{label}</p>
-      <p className="mt-1.5 text-[22px] font-semibold leading-none tabular-nums text-ink-950">{value}</p>
-      {note ? <p className="mt-1.5 text-xs text-muted">{note}</p> : null}
-      <div className="mt-2.5">
-        <StatusPill tone={tone}>{tone === "ok" ? "On track" : tone === "warn" ? "Needs review" : "This week"}</StatusPill>
-      </div>
-    </div>
   );
 }
