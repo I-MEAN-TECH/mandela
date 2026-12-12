@@ -2095,7 +2095,9 @@ export async function getLaundryCustody() {
   return read<{ rows: LaundryRow[] } | { error: string }>("/web/admin/laundry", { error: "unavailable" });
 }
 export async function recordLaundryMoveAction(input: { learnerId: string; direction: "out" | "in"; items?: string | null; bagRef?: string | null }) {
-  return mutate("/web/admin/laundry/move", input);
+  const res = await mutate("/web/admin/laundry/move", input);
+  if (res.ok) revalidatePath("/app/money/pocket");
+  return res;
 }
 
 export async function getOfflineState() {
@@ -2153,7 +2155,9 @@ export async function getPocketWallets() {
   return read<{ wallets: PocketWallet[] } | { error: string }>("/web/admin/pocket", { error: "unavailable" });
 }
 export async function recordPocketTxnAction(input: { learnerId: string; direction: "topup" | "spend"; amountCents: number; note?: string | null }) {
-  return mutate("/web/admin/pocket/txn", input);
+  const res = await mutate("/web/admin/pocket/txn", input);
+  if (res.ok) revalidatePath("/app/money/pocket");
+  return res;
 }
 
 export interface AlumniRow { learner_id: string; learner: string; adm: string; graduated_on: string; final_class: string | null; mentor_available: boolean }
