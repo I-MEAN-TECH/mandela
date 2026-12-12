@@ -220,7 +220,7 @@ export function FeesWorkbench({
                 </StatusPill>
               ),
               actions: (
-                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                <div className="inline-flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">
                   <ApplyButton structureId={r.id} name={r.name} />
                   {!r.used_in_term ? (
                     confirmDeleteId === r.id ? (
@@ -229,14 +229,14 @@ export function FeesWorkbench({
                           type="button"
                           disabled={pending}
                           onClick={() => removeStructure(r.id)}
-                          className="h-7 rounded-[8px] bg-danger px-2 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="h-8 whitespace-nowrap rounded-[8px] bg-danger px-2.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           Delete
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="h-7 rounded-[8px] border border-border bg-surface px-2 text-[11px] font-medium text-muted hover:bg-paper-100"
+                          className="h-8 whitespace-nowrap rounded-[8px] border border-border bg-surface px-2.5 text-[11px] font-medium text-muted hover:bg-paper-100"
                         >
                           Cancel
                         </button>
@@ -247,7 +247,7 @@ export function FeesWorkbench({
                           type="button"
                           onClick={() => startEdit(r)}
                           title="Edit fee structure"
-                          className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
                         >
                           <Pencil size={11} aria-hidden /> Edit
                         </button>
@@ -255,7 +255,7 @@ export function FeesWorkbench({
                           type="button"
                           onClick={() => setConfirmDeleteId(r.id)}
                           title="Delete unused fee structure"
-                          className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
+                          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
                         >
                           <Trash2 size={11} aria-hidden /> Delete
                         </button>
@@ -407,7 +407,7 @@ export function ApplyButton({ structureId, name }: { structureId: string; name: 
         type="button"
         onClick={apply}
         disabled={pending}
-        className="h-7 rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="h-8 shrink-0 whitespace-nowrap rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         {pending ? "Applying…" : "Apply to class"}
       </button>
