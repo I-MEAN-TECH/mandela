@@ -25,7 +25,7 @@ export default async function CollectPaymentPage() {
   const pendingOnPage = payments.payments.filter((p) => p.state === "pending").length;
 
   return (
-    <div className="grid min-w-0 gap-s5">
+    <div className="grid min-w-0 gap-3.5">
       <SerifHeader
         crumb="Finances"
         title={<>Collect cashier.</>}
@@ -33,13 +33,13 @@ export default async function CollectPaymentPage() {
         actions={<AppLiveBar />}
       />
 
-      <section aria-label="Cashier summary" className="grid grid-cols-1 gap-s3 sm:grid-cols-3">
+      <section aria-label="Cashier summary" className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
         <KpiCard
-          ink
+          hot
           label="Learners on roll"
           value={learners.learners.length}
           note={`${Object.keys(learnerBalances).length} with active term ledger`}
-          icon={<Users size={20} strokeWidth={1.8} />}
+          icon={<Users size={18} strokeWidth={1.9} />}
         />
         <KpiCard
           label="Receipts recorded"

@@ -33,18 +33,18 @@ export default async function PocketPage() {
         actions={<AppLiveBar />}
       />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard ink label="Held for learners" value={<Money cents={total} />} note="a liability, not income" icon={<Wallet size={20} strokeWidth={1.8} />} />
-        <KpiCard label="Wallets" value={wallets.length} icon={<Users size={20} strokeWidth={1.8} />} />
-        <KpiCard label="Boarders" value={boarders.length} note="weekly spenders" icon={<BedDouble size={20} strokeWidth={1.8} />} />
-        <KpiCard label="Day scholars" value={wallets.length - boarders.length} icon={<Sun size={20} strokeWidth={1.8} />} />
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard hot label="Held for learners" value={<Money cents={total} />} note="a liability, not income" icon={<Wallet size={18} strokeWidth={1.9} />} />
+        <KpiCard label="Wallets" value={wallets.length} icon={<Users size={18} strokeWidth={1.9} />} />
+        <KpiCard label="Boarders" value={boarders.length} note="weekly spenders" icon={<BedDouble size={18} strokeWidth={1.9} />} />
+        <KpiCard label="Day scholars" value={wallets.length - boarders.length} icon={<Sun size={18} strokeWidth={1.9} />} />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-3.5">
         <PocketClient wallets={wallets} />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-3.5">
         <LaundryClient rows={laundry} boarders={boarders.map((w) => ({ id: w.learner_id, name: w.learner }))} outNow={outNow} />
       </div>
     </>

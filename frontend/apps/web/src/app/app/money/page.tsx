@@ -57,7 +57,7 @@ export default async function FinanceOverviewPage() {
   const openPurchaseCommitments = "error" in purchases ? null : Number(purchases.openTotalCents);
 
   return (
-    <div className="grid min-w-0 gap-s5">
+    <div className="grid min-w-0 gap-3.5">
       <SerifHeader
         crumb={`Finances · ${termLabel}`}
         title={<>Finances, at a glance.</>}
@@ -71,7 +71,7 @@ export default async function FinanceOverviewPage() {
           body={collections.error ?? "Try again when the school finance service is available."}
         />
       ) : (
-        <section aria-label="Term fee position" className="grid grid-cols-1 gap-s3 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Term fee position" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard
             hot
             label="Billed this term"
@@ -104,7 +104,7 @@ export default async function FinanceOverviewPage() {
         </section>
       )}
 
-      <section aria-label="Finance actions" className="grid gap-s3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Finance actions" className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
         <ButtonLink href="/app/money/collect" variant="primary" className="justify-between">
           Record payment <ArrowRight size={16} aria-hidden />
         </ButtonLink>

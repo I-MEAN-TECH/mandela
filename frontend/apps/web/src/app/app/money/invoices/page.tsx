@@ -54,15 +54,15 @@ export default async function InvoicesPage() {
         }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="Billed this term" value={<Money cents={billed} />} note={`${rows.length} ${noun(rows.length, "learner")} on the ledger`} />
-          <KpiCard label="Collected against bills" value={<Money cents={paid} />} note={`${billed > 0 ? Math.round((paid / billed) * 100) : 0}% of billed`} />
-          <KpiCard label="Outstanding" value={<Money cents={billed - paid} />} note="the chase list, biggest first" />
-          <KpiCard label="Cleared" value={`${clearedPct}%`} note={`${cleared} of ${rows.length} accounts at zero`} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard hot label="Billed this term" value={<Money cents={billed} />} note={`${rows.length} ${noun(rows.length, "learner")} on ledger`} />
+          <KpiCard label="Collected" value={<Money cents={paid} />} note={`${billed > 0 ? Math.round((paid / billed) * 100) : 0}% of billed`} />
+          <KpiCard label="Outstanding" value={<Money cents={billed - paid} />} note="biggest balances first" tone={billed - paid > 0 ? "warn" : "ok"} />
+          <KpiCard label="Cleared" value={`${clearedPct}%`} note={`${cleared} of ${rows.length} at zero`} meter={{ value: clearedPct, ok: clearedPct >= 80 }} />
         </div>
 
-        <div className="grid gap-s3h">
+        <div className="grid gap-3.5">
           <Card className="min-w-0">
             <CardHead
               title="Learner accounts"

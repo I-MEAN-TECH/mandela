@@ -65,15 +65,15 @@ export default async function FeeStructuresPage() {
         }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="Required per learner" value={<Money cents={totalRequired} />} note={`${required.length} automatic ${required.length === 1 ? "item" : "items"}`} />
-          <KpiCard label="Optional levies" value={optional.length} note="billed after consent" />
-          <KpiCard label="Discount rules" value={discounts.filter((d) => d.active).length} note="active sibling rules" />
-          <KpiCard ink label="Avg fee per learner" value={<Money cents={avgFee} />} note={`${learnersCharged} ${noun(learnersCharged, "learner")} billed`} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard hot label="Required per learner" value={<Money cents={totalRequired} />} note={`${required.length} automatic ${required.length === 1 ? "item" : "items"}`} icon={<Banknote size={18} strokeWidth={1.9} />} />
+          <KpiCard label="Optional levies" value={optional.length} note="billed after consent" icon={<Tag size={18} strokeWidth={1.9} />} />
+          <KpiCard label="Discount rules" value={discounts.filter((d) => d.active).length} note="active sibling rules" icon={<Percent size={18} strokeWidth={1.9} />} />
+          <KpiCard label="Avg fee per learner" value={<Money cents={avgFee} />} note={`${learnersCharged} ${noun(learnersCharged, "learner")} billed`} icon={<Receipt size={18} strokeWidth={1.9} />} />
         </div>
 
-        <div className="grid gap-s3h">
+        <div className="grid gap-3.5">
           <Card className="min-w-0">
             <CardHead
               title="Fee structures"
