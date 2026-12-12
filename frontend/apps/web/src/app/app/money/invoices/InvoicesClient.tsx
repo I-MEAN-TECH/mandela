@@ -229,7 +229,7 @@ export function InvoicesTable({
                   setBalanceState(chip.key);
                   setPage(0);
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-[12px] font-semibold transition-colors ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[32px] ${
                   active
                     ? "border-ink-950 bg-ink-950 text-bg"
                     : "border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
@@ -515,7 +515,7 @@ export function AddItemForm({
             setMode("learner");
             setErr(null);
           }}
-          className={`h-8 rounded-[8px] text-[12px] font-semibold transition-colors ${
+          className={`min-h-[40px] whitespace-nowrap rounded-[8px] px-2.5 py-1.5 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
             mode === "learner" ? "bg-surface text-ink-950 shadow-sm" : "text-muted hover:text-ink-950"
           }`}
         >
@@ -527,7 +527,7 @@ export function AddItemForm({
             setMode("class");
             setErr(null);
           }}
-          className={`h-8 rounded-[8px] text-[12px] font-semibold transition-colors ${
+          className={`min-h-[40px] whitespace-nowrap rounded-[8px] px-2.5 py-1.5 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
             mode === "class" ? "bg-surface text-ink-950 shadow-sm" : "text-muted hover:text-ink-950"
           }`}
         >

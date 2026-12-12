@@ -185,7 +185,7 @@ export function FeesWorkbench({
                   setFilter(tab.key);
                   setPage(0);
                 }}
-                className={`h-8 rounded-pill px-3 text-[12px] font-semibold transition-colors ${
+                className={`inline-flex min-h-[36px] items-center whitespace-nowrap rounded-pill px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[32px] ${
                   filter === tab.key
                     ? "bg-ink-950 text-bg"
                     : "border border-border bg-paper-50 text-muted hover:bg-paper-100 hover:text-ink-950"

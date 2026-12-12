@@ -280,18 +280,18 @@ export function ReconcileClient({
     <div className="grid gap-3">
       {/* Queue vs Recently confirmed switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-        <div className="inline-flex rounded-[10px] border border-border bg-paper-50 p-1">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-[10px] border border-border bg-paper-50 p-1 sm:inline-flex sm:w-auto">
           <button
             type="button"
             onClick={() => {
               setTab("pending");
               setPage(0);
             }}
-            className={`h-8 rounded-[8px] px-3 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
               tab === "pending" ? "bg-surface text-ink-950 shadow-sm" : "text-muted hover:text-ink-950"
             }`}
           >
-            Pending queue ({rows.length})
+            Pending ({rows.length})
           </button>
           <button
             type="button"
@@ -299,11 +299,11 @@ export function ReconcileClient({
               setTab("confirmed");
               setPage(0);
             }}
-            className={`h-8 rounded-[8px] px-3 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition-colors sm:min-h-[34px] ${
               tab === "confirmed" ? "bg-surface text-ink-950 shadow-sm" : "text-muted hover:text-ink-950"
             }`}
           >
-            Recently confirmed ({confirmedTotal})
+            Confirmed ({confirmedTotal})
           </button>
         </div>
 
@@ -375,7 +375,7 @@ export function ReconcileClient({
                     href={`/print/receipt?receiptNo=${encodeURIComponent(p.receipt_no)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                    className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-3 text-[12px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
                   >
                     Receipt
                   </a>
@@ -410,7 +410,7 @@ export function ReconcileClient({
                     setMethod(chip.key);
                     setPage(0);
                   }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-[12px] font-semibold transition-colors ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[32px] ${
                     active
                       ? "border-ink-950 bg-ink-950 text-bg"
                       : "border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
@@ -542,14 +542,14 @@ export function ReconcileClient({
                       type="button"
                       disabled={busyReceipt === p.receipt_no || bulkPending}
                       onClick={() => handleConfirmOne(p)}
-                      className="inline-flex h-8 items-center rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-[32px]"
                     >
                       {busyReceipt === p.receipt_no ? "Confirming…" : "Confirm"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setViewing(p)}
-                      className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                      className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
                     >
                       Proof
                     </button>
@@ -558,14 +558,14 @@ export function ReconcileClient({
                         <button
                           type="button"
                           onClick={() => setEditing(p)}
-                          className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                          className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
                         >
                           Correct
                         </button>
                         <button
                           type="button"
                           onClick={() => setReversing(p)}
-                          className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
+                          className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-danger hover:bg-danger-bg sm:min-h-[32px]"
                         >
                           Reject
                         </button>

@@ -100,7 +100,7 @@ export function RailsQueue({
                       setMatchFilter(chip.key);
                       setPage(0);
                     }}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-[12px] font-semibold transition-colors ${
+                    className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-[12px] font-semibold transition-colors sm:min-h-[32px] ${
                       active
                         ? "border-ink-950 bg-ink-950 text-bg"
                         : "border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
@@ -225,7 +225,7 @@ export function RailsQueue({
                             router.refresh();
                           })
                         }
-                        className="inline-flex h-8 items-center rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] bg-ink-950 px-3 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-[32px]"
                       >
                         Confirm
                       </button>
@@ -243,7 +243,7 @@ export function RailsQueue({
                             router.refresh();
                           })
                         }
-                        className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-muted hover:bg-paper-100 hover:text-ink-950 disabled:opacity-50"
+                        className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-muted hover:bg-paper-100 hover:text-ink-950 disabled:opacity-50 sm:min-h-[32px]"
                       >
                         Dismiss
                       </button>
