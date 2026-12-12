@@ -111,10 +111,10 @@ export default async function PeoplePage() {
             <SchoolhouseStackedChart
               title="Class roll"
               primaryLabel="Learners"
-              secondaryLabel="Open seats"
+              secondaryLabel="Empty"
               items={classRows.slice(0, 8).map((c) => {
                 const count = Number(c.learners);
-                return { label: c.code || c.name, primary: count, secondary: Math.max(0, 40 - count) };
+                return { label: c.code || c.name, primary: count, secondary: 0 };
               })}
             />
           ) : (

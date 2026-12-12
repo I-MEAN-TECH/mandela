@@ -37,35 +37,36 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
 
   const staffPct = pulse.staff_total > 0 ? Math.round((pulse.staff_active / pulse.staff_total) * 100) : 0;
   const presentPct = expected > 0 ? Math.round((present / expected) * 100) : 0;
-  const approvalsClearPct = pulse.approvals.pending === 0 ? 100 : Math.max(15, 100 - pulse.approvals.pending * 10);
+  const tasksOnTime = Math.max(0, pulse.tasks.open - pulse.tasks.overdue);
+  const tasksOnTimePct = pulse.tasks.open > 0 ? Math.round((tasksOnTime / pulse.tasks.open) * 100) : 100;
   const snapshotRows = [
     {
       label: "Attendance present",
       meta: expected > 0 ? `${present} of ${expected}` : "No active rosters",
-      value: `${presentPct}%`,
+      value: expected > 0 ? `${presentPct}%` : "—",
       pct: presentPct,
       tone: expected === 0 ? ("neutral" as const) : presentPct >= 85 ? ("ok" as const) : ("warn" as const),
     },
     {
       label: "Staff active",
       meta: `${pulse.staff_active} of ${pulse.staff_total}`,
-      value: `${staffPct}%`,
+      value: pulse.staff_total > 0 ? `${staffPct}%` : "—",
       pct: staffPct,
-      tone: staffPct >= 80 ? ("ok" as const) : ("warn" as const),
+      tone: pulse.staff_total === 0 ? ("neutral" as const) : staffPct >= 80 ? ("ok" as const) : ("warn" as const),
     },
     {
       label: "Fees collected",
       meta: `${compactKes(collectedCents)} of ${compactKes(billedCents)}`,
-      value: `${collectionPct}%`,
+      value: billedCents > 0 ? `${collectionPct}%` : "—",
       pct: collectionPct,
       tone: billedCents === 0 ? ("neutral" as const) : collectionPct >= 80 ? ("ok" as const) : ("warn" as const),
     },
     {
-      label: "Approvals queue",
-      meta: pulse.approvals.pending === 0 ? "All clear" : `${pulse.approvals.pending} waiting review`,
-      value: pulse.approvals.pending === 0 ? "Clear" : `${pulse.approvals.pending}`,
-      pct: approvalsClearPct,
-      tone: pulse.approvals.pending === 0 ? ("ok" as const) : ("warn" as const),
+      label: "Tasks on track",
+      meta: pulse.tasks.open === 0 ? "No open tasks" : `${pulse.tasks.overdue} overdue of ${pulse.tasks.open}`,
+      value: pulse.tasks.open === 0 ? "Clear" : `${tasksOnTimePct}%`,
+      pct: tasksOnTimePct,
+      tone: pulse.tasks.overdue === 0 ? ("ok" as const) : ("warn" as const),
     },
   ];
 
@@ -102,7 +103,7 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
 
           <div className="mt-auto rounded-[var(--radius-sm)] bg-paper-50 p-3">
             <p className="text-[12px] font-medium text-muted">
-              {term ? `${term.label} · ends ${formatDate(term.ends_on)}` : "Term accounts"}
+              {term ? `${term.label} · ${term.days_left >= 0 ? `${term.days_left}d left` : "Ended"}` : "No active term"}
             </p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               <div className="rounded-[12px] bg-surface p-2.5">
@@ -250,10 +251,6 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
 function humanize(value: string) {
   const text = value.replace(/[._-]+/g, " ").trim();
   return text ? text[0]!.toUpperCase() + text.slice(1) : "School record updated";
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-KE", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" }).format(new Date(`${value.slice(0, 10)}T12:00:00+03:00`));
 }
 
 function formatDateTime(value: string) {
