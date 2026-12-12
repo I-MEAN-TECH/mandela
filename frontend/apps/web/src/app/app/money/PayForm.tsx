@@ -437,21 +437,28 @@ export function PayForm({
       doneTitle="Payment recorded"
       doneHint="Use the receipt number with the payer. If no number appears, check Recent payments before recording again."
       renderDoneActions={() => (
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-center">
           {savedReceiptNo ? (
             <a
               href={`/print/receipt?receiptNo=${encodeURIComponent(savedReceiptNo)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center rounded-sm border border-border bg-surface px-4 text-sm font-semibold text-ink-900 hover:bg-paper-100"
-            >Open / print receipt</a>
+              className="inline-flex h-11 w-full items-center justify-center rounded-[12px] border border-border bg-surface px-4 text-[13px] font-semibold text-ink-950 hover:bg-paper-100 sm:w-auto"
+            >
+              Open / print receipt
+            </a>
           ) : null}
-          <Button variant="primary" size="lg" onClick={() => {
-            setResetKey((key) => key + 1);
-            setMethod("mpesa");
-            setPendingVerification(false);
-            setSavedReceiptNo(null);
-          }}>
+          <Button
+            variant="primary"
+            size="sm"
+            className="h-11 w-full rounded-[12px] px-4 text-[13px] font-semibold sm:w-auto"
+            onClick={() => {
+              setResetKey((key) => key + 1);
+              setMethod("mpesa");
+              setPendingVerification(false);
+              setSavedReceiptNo(null);
+            }}
+          >
             Record another payment
           </Button>
         </div>

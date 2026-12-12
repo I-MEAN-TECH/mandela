@@ -58,14 +58,14 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
 
   if (receipt !== null) {
     return (
-      <div className="rounded-sm border border-ok/30 bg-ok/5 p-s5 text-center" role="status">
-        <p className="text-3xl font-bold text-ok" aria-hidden>
+      <div className="rounded-[var(--radius-sm)] border border-ok/30 bg-ok-bg/40 p-4 text-center sm:p-5" role="status">
+        <p className="text-2xl font-bold text-ok" aria-hidden>
           <DoneGlyph />
         </p>
-        <h3 className="mt-2 text-lg font-bold">{doneTitle}</h3>
-        <p className="mx-auto mt-2 max-w-sm font-mono text-lg font-semibold tracking-wide">{receipt}</p>
-        {doneHint ? <p className="mt-2 text-sm text-muted">{doneHint}</p> : null}
-        {renderDoneActions ? <div className="mt-s4 flex flex-wrap items-center justify-center gap-s3">{renderDoneActions()}</div> : null}
+        <h3 className="mt-1.5 text-[16px] font-bold text-ink-950">{doneTitle}</h3>
+        <p className="mx-auto mt-1.5 max-w-sm break-words font-mono text-[14px] font-semibold tracking-wide text-ink-950 sm:text-[16px]">{receipt}</p>
+        {doneHint ? <p className="mt-1.5 text-[12.5px] text-muted">{doneHint}</p> : null}
+        {renderDoneActions ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{renderDoneActions()}</div> : null}
       </div>
     );
   }
