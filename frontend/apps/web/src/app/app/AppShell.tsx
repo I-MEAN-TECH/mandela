@@ -9,7 +9,6 @@ import { BellMenu } from "@/components/BellMenu";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { NAV_CHILDREN, iconForTab, labelForRoleTab, tabToHref } from "./navModules";
 import { SyncBanner } from "@/components/SyncBanner";
-import { InstallPrompt } from "@/components/InstallPrompt";
 import { LogOut } from "lucide-react";
 import { SubChips } from "./SubChips";
 import { MobileNav } from "./MobileNav";
@@ -191,7 +190,6 @@ export function AppShell({
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="mb-3 flex flex-col gap-2">
               <SyncBanner />
-              <InstallPrompt />
               <SubChips />
             </div>
             <main
