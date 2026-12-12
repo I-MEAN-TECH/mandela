@@ -6,7 +6,7 @@ import { AppLiveBar } from "../../LiveBar";
 import { PayForm } from "../PayForm";
 import { PaymentsLedger } from "../PaymentsLedger";
 
-/** Cashier workbench: record payment proof left, live cashier rings right, ledger below. */
+/** Cashier workbench: 3 compact KPIs across top, payment wizard + status rings below, ledger at bottom. */
 export default async function CollectPaymentPage() {
   const me = await requireSession();
   await requireBootstrap();
@@ -37,8 +37,32 @@ export default async function CollectPaymentPage() {
         actions={<AppLiveBar />}
       />
 
-      {/* Row 1: Payment wizard left · Compact KPIs & live rings right */}
-      <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+      {/* 3 compact KPI cards in one row on desktop */}
+      <section aria-label="Cashier summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          hot
+          label="Learners on roll"
+          value={learners.learners.length}
+          note={`${withLedgerCount} billed this term`}
+          icon={<Users size={18} strokeWidth={1.9} />}
+        />
+        <KpiCard
+          label="Receipts recorded"
+          value={payments.total}
+          note="Total in school ledger"
+          icon={<ReceiptText size={18} strokeWidth={1.9} />}
+        />
+        <KpiCard
+          label="Pending confirm"
+          value={pendingOnPage}
+          note={pendingOnPage ? "Review in Confirmations" : "All shown receipts confirmed"}
+          tone={pendingOnPage ? "warn" : "ok"}
+          icon={<FileCheck2 size={18} strokeWidth={1.9} />}
+        />
+      </section>
+
+      {/* Payment wizard left · Live cashier status rings right */}
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.75fr)]">
         <Card className="min-w-0">
           <CardHead
             title="Record a payment"
@@ -53,54 +77,33 @@ export default async function CollectPaymentPage() {
           />
         </Card>
 
-        <div className="flex min-w-0 flex-col gap-3.5">
-          <div className="grid grid-cols-2 gap-3">
-            <KpiCard
-              hot
-              label="Learners on roll"
-              value={learners.learners.length}
-              note={`${withLedgerCount} billed this term`}
-              icon={<Users size={18} strokeWidth={1.9} />}
+        <Card className="flex min-w-0 flex-col justify-between">
+          <CardHead title="Cashier status" sub="Current ledger snapshot" />
+          <div className="grid grid-cols-2 gap-2.5">
+            <RadialGauge
+              label="Confirmed"
+              value={pageCount > 0 ? `${confirmedPct}%` : "—"}
+              sub={`${confirmedOnPage} of ${pageCount} shown`}
+              pct={confirmedPct}
+              tone="ok"
             />
-            <KpiCard
-              label="Total receipts"
-              value={payments.total}
-              note="In school ledger"
-              icon={<ReceiptText size={18} strokeWidth={1.9} />}
+            <RadialGauge
+              label="Billed roll"
+              value={learners.learners.length > 0 ? `${ledgerPct}%` : "—"}
+              sub={`${withLedgerCount} of ${learners.learners.length} billed`}
+              pct={ledgerPct}
+              tone={pendingOnPage > 0 ? "warn" : "ink"}
             />
           </div>
-
-          <Card className="min-w-0">
-            <CardHead title="Cashier status" sub="Current ledger snapshot" />
-            <div className="grid grid-cols-2 gap-2.5">
-              <RadialGauge
-                label="Confirmed"
-                value={pageCount > 0 ? `${confirmedPct}%` : "—"}
-                sub={`${confirmedOnPage} of ${pageCount} shown`}
-                pct={confirmedPct}
-                tone="ok"
-              />
-              <RadialGauge
-                label="Billed roll"
-                value={learners.learners.length > 0 ? `${ledgerPct}%` : "—"}
-                sub={`${pendingOnPage} pending confirm`}
-                pct={ledgerPct}
-                tone={pendingOnPage > 0 ? "warn" : "ink"}
-              />
-            </div>
-          </Card>
-
-          <KpiCard
-            label="Pending on this page"
-            value={pendingOnPage}
-            note={pendingOnPage ? "Review in Confirmations" : "All shown receipts confirmed"}
-            tone={pendingOnPage ? "warn" : "ok"}
-            icon={<FileCheck2 size={18} strokeWidth={1.9} />}
-          />
-        </div>
+          <p className="mt-3 rounded-[10px] bg-paper-50 px-3 py-2 text-[12px] text-muted">
+            {pendingOnPage > 0
+              ? `${pendingOnPage} pending receipt${pendingOnPage === 1 ? "" : "s"} awaiting confirmation.`
+              : "All shown receipts are confirmed and posted."}
+          </p>
+        </Card>
       </div>
 
-      {/* Row 2: Searchable & filterable payment ledger */}
+      {/* Searchable & filterable payment ledger */}
       <PaymentsLedger
         initial={payments}
         canEdit={["admin", "bursar"].includes(me.principal.role ?? "")}

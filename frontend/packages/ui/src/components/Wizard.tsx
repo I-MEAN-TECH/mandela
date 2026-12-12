@@ -104,22 +104,22 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
         </li>
       </ol>
 
-      <div className="mt-s4">
-        <h3 ref={headingRef} tabIndex={-1} className="text-base font-bold outline-none">
+      <div className="mt-3">
+        <h3 ref={headingRef} tabIndex={-1} className="text-[15px] font-bold text-ink-950 outline-none">
           {isCheck ? "Check everything is right" : step.title}
         </h3>
-        {!isCheck && step.hint ? <p className="mt-0.5 text-sm text-muted">{step.hint}</p> : null}
+        {!isCheck && step.hint ? <p className="mt-0.5 text-[12.5px] text-muted">{step.hint}</p> : null}
 
         {error ? (
-          <p role="alert" className="mt-s3 rounded-sm border-l-4 border-danger bg-danger/5 px-4 py-3 text-sm font-semibold text-danger">
+          <p role="alert" className="mt-2.5 rounded-[12px] border-l-4 border-danger bg-danger-bg px-3.5 py-2.5 text-[13px] font-semibold text-danger">
             {error}
           </p>
         ) : null}
 
-        <div className="mt-s3h">{isCheck ? <CheckAnswers steps={steps} /> : step.content}</div>
+        <div className="mt-3">{isCheck ? <CheckAnswers steps={steps} /> : step.content}</div>
       </div>
 
-      <div className="mt-s5 flex items-center gap-s3">
+      <div className="mt-4 flex items-center gap-2.5">
         {index > 0 ? (
           <button
             type="button"
@@ -128,7 +128,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
               setIndex(index - 1);
               focusHeading();
             }}
-              className="h-12 rounded-pill border border-border px-5 text-sm font-semibold hover:bg-paper-100"
+              className="h-11 rounded-[12px] border border-border bg-paper-50 px-4 text-[13px] font-semibold text-ink-950 hover:bg-paper-100"
           >
             ‹ Back
           </button>
@@ -146,7 +146,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
               setIndex(index + 1);
               focusHeading();
             }}
-            className="h-12 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90"
+            className="h-11 rounded-[12px] bg-ink-950 px-5 text-[13px] font-semibold text-bg hover:opacity-90"
           >
             Continue
           </button>
@@ -167,7 +167,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
                 .catch(() => setError("Could not confirm the save. Check the record before trying again."))
                 .finally(() => setBusy(false));
             }}
-            className="h-12 rounded-pill bg-primary px-6 text-sm font-semibold text-on-primary hover:opacity-90 disabled:opacity-60"
+            className="h-11 rounded-[12px] bg-ink-950 px-5 text-[13px] font-semibold text-bg hover:opacity-90 disabled:opacity-60"
           >
             {busy ? "Saving…" : "Yes — save it"}
           </button>

@@ -122,51 +122,58 @@ export function PayForm({
           title: "Who",
           hint: "Pick the learner this payment is for.",
           content: (
-            <div className="grid gap-2">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+            <div className="grid gap-2.5">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
+                <label className="grid gap-1 text-[12px] font-medium text-muted">
                   Search learner
                   <input
                     value={learnerQuery}
                     onChange={(event) => { setLearnerQuery(event.target.value); setLearnerId(""); }}
                     type="search"
                     placeholder="Name or admission number"
-                    className="h-12 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-10 rounded-pill border border-border bg-paper-50 px-3.5 text-[13px] font-normal text-ink-950 outline-none focus:border-ink-950 focus:bg-surface"
                   />
                 </label>
-                <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                <label className="grid gap-1 text-[12px] font-medium text-muted">
                   Class
                   <select
                     value={classFilter}
                     onChange={(event) => { setClassFilter(event.target.value); setLearnerId(""); }}
-                    className="h-12 rounded-sm border border-border bg-surface px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-10 rounded-[10px] border border-border bg-surface px-3 text-[13px] font-normal text-ink-950 outline-none focus:border-ink-950"
                   >
                     <option value="">All classes</option>
                     {classNames.map((className) => <option key={className} value={className}>{className}</option>)}
                   </select>
                 </label>
               </div>
-              {learnerChoices.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  aria-pressed={learnerId === l.id}
-                  onClick={() => setLearnerId(l.id)}
-                  className={`flex h-14 items-center justify-between rounded-sm border px-4 text-left text-sm font-semibold ${
-                    learnerId === l.id ? "border-primary bg-primary/5" : "border-border bg-surface hover:bg-paper-100"
-                  }`}
-                >
-                  <span>
-                    {l.name} <span className="font-normal text-muted">· {l.class ?? l.admission_no}</span>
-                  </span>
-                  {learnerId === l.id ? <Check aria-hidden size={16} className="shrink-0 text-primary" /> : null}
-                </button>
-              ))}
-              {filteredLearnerCount === 0 ? <p className="py-2 text-sm text-muted">No learners match these filters.</p> : null}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {learnerChoices.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-pressed={learnerId === l.id}
+                    onClick={() => setLearnerId(l.id)}
+                    className={`flex min-h-[46px] items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2 text-left text-[13px] font-semibold transition-colors ${
+                      learnerId === l.id
+                        ? "border-ink-950 bg-ink-950 text-bg"
+                        : "border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">
+                      {l.name}{" "}
+                      <span className={learnerId === l.id ? "font-normal text-white/75" : "font-normal text-muted"}>
+                        · {l.class ?? l.admission_no}
+                      </span>
+                    </span>
+                    {learnerId === l.id ? <Check aria-hidden size={15} className="shrink-0 text-accent" /> : null}
+                  </button>
+                ))}
+              </div>
+              {filteredLearnerCount === 0 ? <p className="py-1 text-[13px] text-muted">No learners match these filters.</p> : null}
               {filteredLearnerCount > INITIAL_LEARNER_LIMIT ? (
                 <Link
                   href={paymentLearnerWorkspaceHref()}
-                  className="inline-flex h-12 items-center rounded-sm border border-border bg-surface px-3 text-sm font-semibold text-primary hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="inline-flex h-9 w-fit items-center rounded-pill border border-border bg-paper-50 px-3.5 text-[12px] font-semibold text-ink-950 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
                 >
                   {`View all ${filteredLearnerCount} learners`}
                 </Link>
