@@ -1,73 +1,92 @@
-import { requireSession, requireBootstrap, getPendingPayments, confirmPaymentAction } from "@/lib/api";
-import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader, StatusPill } from "@mandela/ui";
+import { requireSession, requireBootstrap, getPendingPayments } from "@/lib/api";
+import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
 import { Calendar, Clock3, Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
-import { TwinLinks } from "@/components/TwinLinks";
+import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../LiveBar";
-import { ConfirmButtons } from "./ConfirmButtons";
+import { ReconcileClient } from "./ReconcileClient";
 
-/** Reconcile — the pending queue: confirm bank/cheque payments in one tap. */
+/** Payment confirmations — Schoolhouse workbench for pending bank slips, cheques, and flagged entries. */
 export default async function ReconcilePage() {
   const me = await requireSession();
-  const boot = await requireBootstrap();
+  await requireBootstrap();
   if (me.principal.kind !== "staff" || !["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
+
   const paymentQueue = await getPendingPayments();
   const pending = paymentQueue.pending;
+  const count = paymentQueue.summary.count;
+  const totalCents = paymentQueue.summary.amountCents;
 
-  const total = pending.reduce((s, p) => s + Number(p.amount_cents), 0);
+  const bankCount = pending.filter((p) => p.method === "bank").length;
+  const chequeCount = pending.filter((p) => p.method === "cheque").length;
+  const otherCount = pending.length - bankCount - chequeCount;
+  const breakdown = [
+    bankCount ? `${bankCount} bank` : "",
+    chequeCount ? `${chequeCount} cheque` : "",
+    otherCount ? `${otherCount} other` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const oldest = pending[0];
+  const oldestLabel = oldest
+    ? new Date(oldest.paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" })
+    : "—";
 
   return (
     <div>
       <SerifHeader
         crumb="Finances"
         title={<>Payment confirmations.</>}
-        sub="Bank slips and cheques wait here until you confirm them. Confirming is audit-logged and issues the receipt."
-        actions={<AppLiveBar />}
+        sub="Bank slips and cheques wait here until you confirm them against your statement. Confirming updates collections and queues the parent receipt."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/money/rails" variant="secondary" size="sm">
+              Rails (CSV &amp; M-Pesa)
+            </ButtonLink>
+            <ButtonLink href="/app/money/collect" variant="primary" size="sm">
+              Collect cashier
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <TwinLinks
-          label="Confirm & Rails"
-          twins={[
-            { href: "/app/reconcile", label: "Confirm queue" },
-            { href: "/app/money/rails", label: "Rails (CSV & M-Pesa)" },
-          ]}
-        />
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard ink label="Awaiting confirmation" value={pending.length} note="payments in the queue" icon={<Clock3 size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Value pending" tone="warn" value={<Money cents={total} />} note="not yet in collections" icon={<Wallet size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Oldest waiting" value={pending[0] ? new Date(pending[0].paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }) : "—"} note="first in, first confirmed" icon={<Calendar size={20} strokeWidth={1.8} />} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <KpiCard
+            hot
+            label="Awaiting confirmation"
+            value={count}
+            note={breakdown || "All queues clear"}
+            icon={<Clock3 size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Value pending"
+            tone={count > 0 ? "warn" : "ok"}
+            value={<Money cents={totalCents} />}
+            note={count > 0 ? "Not yet in collections" : "Nothing held back"}
+            icon={<Wallet size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Oldest waiting"
+            value={oldestLabel}
+            note={oldest ? `${oldest.learner} · ${oldest.receipt_no}` : "Queue is up to date"}
+            icon={<Calendar size={18} strokeWidth={1.9} />}
+          />
         </div>
 
-        {paymentQueue.error ? <EmptyState title="Payment queue unavailable" body={paymentQueue.error} /> : null}
-        {!paymentQueue.error ? <Card>
-          <CardHead title="Pending payments" sub="Oldest first — confirm when the money lands" />
-          {pending.length === 0 ? (
-            <EmptyState
-              title="Queue is clear — done"
-              body="Nothing is waiting. Pending payments appear here the moment they're recorded or flagged."
+        {paymentQueue.error ? (
+          <EmptyState title="Payment queue unavailable" body={paymentQueue.error} />
+        ) : (
+          <Card className="min-w-0">
+            <CardHead
+              title="Pending confirmation queue"
+              sub="Oldest first — inspect proof, confirm individually or in bulk, or reject invalid slips"
             />
-          ) : (
-            <div>
-              {pending.map((p) => (
-                <div key={p.receipt_no} className="flex flex-wrap items-center justify-between gap-s3 border-t border-paper-200 py-s3 first:border-t-0 first:pt-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-semibold">
-                      {p.learner} · <Money cents={p.amount_cents} />
-                    </p>
-                    <p className="truncate font-mono text-[11.5px] text-muted">
-                      {p.receipt_no} · {p.method}{p.reference ? ` · ${p.reference}` : ""} · {new Date(p.paid_at).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <StatusPill tone="warn">pending</StatusPill>
-                    <ConfirmButtons receiptNo={p.receipt_no} action={confirmPaymentAction} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card> : null}
+            <ReconcileClient initialPending={pending} />
+          </Card>
+        )}
       </div>
     </div>
   );

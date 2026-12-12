@@ -1168,6 +1168,24 @@ export async function updatePayment(
   });
 }
 
+export async function confirmBulkPayments(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  receiptNos: string[],
+): Promise<{ confirmed: string[]; failed: string[] }> {
+  const confirmed: string[] = [];
+  const failed: string[] = [];
+  for (const receiptNo of receiptNos) {
+    try {
+      await confirmPayment(dbName, principal, receiptNo);
+      confirmed.push(receiptNo);
+    } catch {
+      failed.push(receiptNo);
+    }
+  }
+  return { confirmed, failed };
+}
+
 /** Reverse a mistaken or duplicate manual receipt without deleting its history. */
 export async function reversePayment(
   dbName: string,
@@ -1775,7 +1793,15 @@ export async function listLevies(dbName: string, principal: Extract<Principal, {
 }
 
 export interface PendingPaymentRow {
-  receipt_no: string; learner: string; amount_cents: string; method: string; reference: string | null; paid_at: string;
+  id: string;
+  receipt_no: string;
+  learner: string;
+  class_name: string | null;
+  amount_cents: string;
+  method: string;
+  reference: string | null;
+  details: Record<string, string | undefined> | null;
+  paid_at: string;
 }
 
 export async function listPendingPayments(
@@ -1784,11 +1810,14 @@ export async function listPendingPayments(
 ): Promise<PendingPaymentRow[]> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<PendingPaymentRow>(
-      `SELECT p.receipt_no, l.first_name || ' ' || l.last_name AS learner,
-              p.amount::text AS amount_cents, p.method::text, p.reference, p.paid_at::text
-       FROM payments p JOIN learner l ON l.id = p.learner_id
+      `SELECT p.id::text, p.receipt_no, l.first_name || ' ' || l.last_name AS learner,
+              cl.name AS class_name,
+              p.amount::text AS amount_cents, p.method::text, p.reference, p.details, p.paid_at::text
+       FROM payments p
+       JOIN learner l ON l.id = p.learner_id
+       LEFT JOIN class cl ON cl.id = l.class_id
        WHERE p.state = 'pending'
-       ORDER BY p.paid_at ASC LIMIT 50`,
+       ORDER BY p.paid_at ASC LIMIT 500`,
     );
     return r.rows;
   });

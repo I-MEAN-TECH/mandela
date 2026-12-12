@@ -409,7 +409,26 @@ export async function createAnnouncementAction(input: { title: string; body: str
 }
 
 export async function confirmPaymentAction(input: { receiptNo: string }) {
-  return mutate("/web/money/payments/confirm", input);
+  const result = await mutate("/web/money/payments/confirm", input);
+  if (result.ok) {
+    revalidatePath("/app/reconcile");
+    revalidatePath("/app/money");
+    revalidatePath("/app/money/collect");
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/reports");
+  }
+  return result;
+}
+export async function confirmBulkPaymentsAction(input: { receiptNos: string[] }) {
+  const result = await mutate("/web/money/payments/confirm-bulk", input);
+  if (result.ok) {
+    revalidatePath("/app/reconcile");
+    revalidatePath("/app/money");
+    revalidatePath("/app/money/collect");
+    revalidatePath("/app/money/invoices");
+    revalidatePath("/app/reports");
+  }
+  return result as { ok: boolean; error?: string; data?: { confirmed?: string[]; failed?: string[] } };
 }
 
 export async function updateSettingsAction(input: Record<string, unknown>) {
@@ -1244,7 +1263,15 @@ export async function getLevies() {
 }
 
 export interface PendingPaymentRow {
-  receipt_no: string; learner: string; amount_cents: string; method: string; reference: string | null; paid_at: string;
+  id?: string;
+  receipt_no: string;
+  learner: string;
+  class_name?: string | null;
+  amount_cents: string;
+  method: string;
+  reference: string | null;
+  details?: PaymentDetails | null;
+  paid_at: string;
 }
 export interface PendingPaymentData {
   pending: PendingPaymentRow[];

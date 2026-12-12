@@ -1484,6 +1484,19 @@ export class WebController {
     return { ok: true, ...result };
   }
 
+  @Post("money/payments/confirm-bulk")
+  @HttpCode(200)
+  async confirmBulkPayments(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ receiptNos: z.array(z.string().min(3).max(40)).min(1).max(100) }).strict().parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff" || !["admin", "bursar"].includes(principal.role)) {
+      return { ok: false, error: "money roles only" };
+    }
+    const result = await web.confirmBulkPayments(tenant.dbName, principal, input.receiptNos);
+    return { ok: result.confirmed.length > 0, ...result };
+  }
+
   // -- settings: the school edits its own identity ----------------------------------
 
   @Get("settings")
