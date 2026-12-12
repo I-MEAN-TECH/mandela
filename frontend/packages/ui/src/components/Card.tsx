@@ -1,8 +1,7 @@
 import { cn } from "../cn";
 
 /**
- * Card — the reference's surface: white, 16px radius, sage hairline,
- * barely-there shadow. Flat color only — depth is hairline + space.
+ * Card — Schoolhouse UI surface: white, 20px radius, 1px border, no shadows.
  */
 export function Card({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
   return (
@@ -10,9 +9,7 @@ export function Card({ className, children, id }: { className?: string; children
       id={id}
       data-card=""
       className={cn(
-        // The alive surface: a 2px lift + deeper shadow on hover — flat at
-        // rest like the comp, responsive to the hand. Reduced motion: none.
-        "rounded border border-border bg-surface p-s5 shadow-1 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-0.5 hover:shadow-2 motion-reduce:hover:translate-y-0 motion-reduce:hover:shadow-1 motion-reduce:transition-none",
+        "rounded-[var(--radius)] border border-border bg-surface p-[18px]",
         className,
       )}
     >
@@ -67,65 +64,20 @@ export function Money({ cents, className }: { cents: number | bigint | string; c
 
 export type StatusTone = "ok" | "warn" | "danger" | "neutral";
 
-const tones: Record<StatusTone, string> = {
-  ok: "bg-ok-bg text-ok",
-  warn: "bg-warn-bg text-warn",
-  danger: "bg-danger-bg text-danger",
-  neutral: "bg-paper-100 text-muted",
+const dotTones: Record<StatusTone, string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  danger: "bg-danger",
+  neutral: "bg-ink-400",
 };
 
-/** StatusPill — paid / partial / due / overdue states, colorblind-safe (icon + text). */
+/** StatusPill — Schoolhouse dot + plain words. Never a filled badge in tables. */
 export function StatusPill({ tone, children }: { tone: StatusTone; children: React.ReactNode }) {
   return (
-    <span
-      className={cn("inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-semibold", tones[tone])}
-    >
-      <PillIcon tone={tone} />
-      {children}
+    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-950">
+      <span aria-hidden className={cn("h-[7px] w-[7px] shrink-0 rounded-full", dotTones[tone])} />
+      <span>{children}</span>
     </span>
-  );
-}
-
-/** StatusPill's leading mark — real vector glyphs, never text dingbats. */
-function PillIcon({ tone }: { tone: StatusTone }) {
-  const common = {
-    viewBox: "0 0 24 24",
-    width: 11,
-    height: 11,
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 3.5,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-    style: { flexShrink: 0 },
-  };
-  if (tone === "ok") {
-    return (
-      <svg {...common}>
-        <path d="M20 6 9 17l-5-5" />
-      </svg>
-    );
-  }
-  if (tone === "danger") {
-    return (
-      <svg {...common} strokeWidth={3}>
-        <path d="M18 6 6 18M6 6l12 12" />
-      </svg>
-    );
-  }
-  if (tone === "warn") {
-    return (
-      <svg {...common} strokeWidth={3}>
-        <path d="M12 5v9" />
-        <circle cx="12" cy="19" r="0.5" fill="currentColor" stroke="none" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common} strokeWidth={0}>
-      <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
-    </svg>
   );
 }
 

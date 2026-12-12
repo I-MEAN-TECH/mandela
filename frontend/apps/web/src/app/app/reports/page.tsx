@@ -1,5 +1,5 @@
 import { requireSession, requireBootstrap, getCollections, getPayments } from "@/lib/api";
-import { Card, CardHead, CashflowChart, DataTable, DonutLegend, EmptyState, KpiCard, Money, SerifHeader, StatisticDonut, compactKes } from "@mandela/ui";
+import { Card, CardHead, DataTable, DonutLegend, EmptyState, KpiCard, Money, SchoolhouseStackedChart, SerifHeader, StatisticDonut, compactKes } from "@mandela/ui";
 import { AlertCircle, CheckCheck, WalletCards } from "lucide-react";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
@@ -28,23 +28,24 @@ export default async function ReportsPage() {
 
       <div className="mt-s7 grid gap-s3h">
         {collections.error ? <EmptyState title="Term totals are unavailable" body={collections.error} /> : <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard ink label="Billed this term" value={<Money cents={billed} />} note={`${collections.collections.length} ${noun(collections.collections.length, "class", "classes")}`} icon={<WalletCards size={20} strokeWidth={1.8} />} />
+          <KpiCard hot label="Billed this term" value={<Money cents={billed} />} note={`${collections.collections.length} ${noun(collections.collections.length, "class", "classes")}`} icon={<WalletCards size={18} strokeWidth={1.9} />} />
           <KpiCard label="Collected" tone="ok" value={<Money cents={paid} />} note={`${rate}% of billed`} icon={<CheckCheck size={20} strokeWidth={1.8} />} />
           <KpiCard label="Gap" tone={billed - paid > 0 ? "danger" : "ok"} value={<Money cents={Math.max(billed - paid, 0)} />} note="still with guardians" icon={<AlertCircle size={20} strokeWidth={1.8} />} />
         </div>}
 
         {!collections.error && collections.collections.length > 0 ? (
-          <div className="grid gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+          <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
             <Card className="min-w-0">
-              <CardHead title="Billed vs collected by class" sub="Confirmed receipts above, remaining gap below" />
-              <CashflowChart
-                months={collections.collections.slice(0, 8).map((c) => ({
+              <CardHead title="Billed vs collected by class" sub="Confirmed solid, remaining gap hatched" />
+              <SchoolhouseStackedChart
+                items={collections.collections.slice(0, 8).map((c) => ({
                   label: c.class,
-                  up: Number(c.paid_cents),
-                  down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+                  primary: Number(c.paid_cents),
+                  secondary: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
                 }))}
-                upLabel="Collected"
-                downLabel="Gap"
+                title="Term fees"
+                primaryLabel="Collected"
+                secondaryLabel="Gap"
               />
             </Card>
             <Card className="min-w-0">
@@ -107,17 +108,18 @@ export default async function ReportsPage() {
         </Card>
 
         {!collections.error && collections.collections.length > 0 ? (
-          <div className="grid gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+          <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
             <Card className="min-w-0">
-              <CardHead title="Billed vs collected by class" sub="Confirmed receipts above, remaining gap below" />
-              <CashflowChart
-                months={collections.collections.slice(0, 8).map((c) => ({
+              <CardHead title="Billed vs collected by class" sub="Confirmed solid, remaining gap hatched" />
+              <SchoolhouseStackedChart
+                items={collections.collections.slice(0, 8).map((c) => ({
                   label: c.class,
-                  up: Number(c.paid_cents),
-                  down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+                  primary: Number(c.paid_cents),
+                  secondary: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
                 }))}
-                upLabel="Collected"
-                downLabel="Gap"
+                title="Term fees"
+                primaryLabel="Collected"
+                secondaryLabel="Gap"
               />
             </Card>
             <Card className="min-w-0">

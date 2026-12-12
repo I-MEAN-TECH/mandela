@@ -21,9 +21,9 @@ export function SerifHeader({
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-s4", className)}>
       <div className="min-w-0">
-        {crumb ? <p className="microlabel mb-s1">{crumb}</p> : null}
-        <h2 className="display text-display text-ink-950">{title}</h2>
-        {sub ? <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{sub}</p> : null}
+        {crumb ? <p className="mb-1 text-[12.5px] font-medium text-muted">{crumb}</p> : null}
+        <h2 className="font-display text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink-950 md:text-[32px]">{title}</h2>
+        {sub ? <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-muted">{sub}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-s2.5">{actions}</div> : null}
     </div>

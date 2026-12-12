@@ -60,8 +60,32 @@ export function SubChips() {
   });
 
   return (
-    <div className="md:hidden">
-      {/* The bar — where am I, and what else lives in this module */}
+    <>
+      {/* Desktop sub-module pill bar — pairs with the 64px icon rail */}
+      <nav aria-label={`${parent} sections`} className="hidden flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-border bg-surface p-1.5 md:flex">
+        {children.map((c) => {
+          const [cPath, cHash] = c.href.split("#");
+          const isActive = cPath === pathname && (!cHash || hash === `#${cHash}`);
+          return (
+            <Link
+              key={c.href}
+              href={c.href}
+              aria-current={isActive ? "page" : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2 ${
+                isActive
+                  ? "bg-ink-950 font-semibold text-bg"
+                  : "text-muted hover:bg-paper-100 hover:text-ink-950"
+              }`}
+            >
+              {iconForChild(c.label)}
+              <span>{c.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="md:hidden">
+        {/* The bar — where am I, and what else lives in this module */}
       <button
         ref={barRef}
         onClick={() => setOpen(true)}
@@ -135,6 +159,7 @@ export function SubChips() {
           </div>
         </div>
       ) : null}
-    </div>
+      </div>
+    </>
   );
 }

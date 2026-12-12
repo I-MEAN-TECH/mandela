@@ -1,153 +1,208 @@
-import { ArrowRight, BookUser, BriefcaseBusiness, CheckCheck, WalletCards } from "lucide-react";
-import { Card, CardHead, CountUp, DonutLegend, EmptyState, KpiCard, Money, StatisticDonut, compactKes } from "@mandela/ui";
-import { ButtonLink } from "@/components/ButtonLink";
+import Link from "next/link";
+import { ArrowRight, BookUser, BriefcaseBusiness, CheckCheck, Clock3 } from "lucide-react";
+import {
+  Card,
+  CardHead,
+  CountUp,
+  DataTable,
+  EmptyState,
+  KpiCard,
+  Meter,
+  Money,
+  SchoolhouseStackedChart,
+  StatusPill,
+  compactKes,
+} from "@mandela/ui";
 import type { AdminPulseData } from "@/lib/api";
-import { termMoneyBarWidths } from "./termCollections";
 
 export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string } }) {
   if ("error" in pulse) {
-    return <EmptyState title="Dashboard data is unavailable" body="Try again shortly. Your school records have not been changed." />;
+    return (
+      <EmptyState
+        title="Dashboard data is unavailable"
+        body="Try again shortly. Your school records have not been changed."
+      />
+    );
   }
 
   const expected = pulse.attendance_today.expected;
   const marked = pulse.attendance_today.marked;
+  const present = pulse.attendance_today.present;
   const attendanceRate = expected > 0 ? Math.round((marked / expected) * 100) : null;
   const term = pulse.term;
   const billedCents = Number(pulse.money.billed_term_cents);
   const collectedCents = Number(pulse.money.collected_term_cents);
-  const moneyWidths = termMoneyBarWidths(pulse.money.billed_term_cents, pulse.money.collected_term_cents);
+  const outstandingCents = Math.max(0, billedCents - collectedCents);
+  const collectionPct = billedCents > 0 ? Math.min(100, Math.round((collectedCents / billedCents) * 100)) : 0;
+
+  const staffInactive = Math.max(0, pulse.staff_total - pulse.staff_active);
+  const unmarked = Math.max(0, expected - marked);
+  const snapshotBars = [
+    { label: "Attend.", primary: present, secondary: unmarked },
+    { label: "Staff", primary: pulse.staff_active, secondary: staffInactive },
+    { label: "Fees %", primary: collectionPct, secondary: Math.max(0, 100 - collectionPct) },
+    { label: "Approvals", primary: Math.max(0, 10 - Math.min(10, pulse.approvals.pending)), secondary: Math.min(10, pulse.approvals.pending) },
+  ];
 
   return (
-    <div data-admin-dashboard="" className="grid min-w-0 gap-s5">
-      <section aria-label="School overview" className="grid grid-cols-1 gap-s3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          label="Active learners"
-          value={<CountUp value={pulse.learners_active} />}
-          note="Currently on the school roll"
-          icon={<BookUser size={20} strokeWidth={1.8} />}
-        />
-        <KpiCard
-          label="Active staff"
-          value={<CountUp value={pulse.staff_active} />}
-          note={`${pulse.staff_total} staff records in total`}
-          icon={<BriefcaseBusiness size={20} strokeWidth={1.8} />}
-        />
-        <KpiCard
-          label="Attendance marked"
-          value={attendanceRate === null ? "—" : <>{attendanceRate}<span className="text-xl font-medium text-muted">%</span></>}
-          note={expected === 0 ? "No active class rosters" : `${marked} of ${expected} marked · ${pulse.attendance_today.present} present`}
-          tone={attendanceRate === null ? "neutral" : attendanceRate >= 85 ? "ok" : "warn"}
-          meter={attendanceRate !== null ? { value: attendanceRate, ok: attendanceRate >= 85 } : undefined}
-          icon={<CheckCheck size={20} strokeWidth={1.8} />}
-        />
-        <KpiCard
-          label="Collected this term"
-          value={term ? <Money cents={pulse.money.collected_term_cents} /> : "—"}
-          note={term ? `Confirmed receipts · ${term.label}` : "No active term"}
-          tone="ok"
-          meter={term && billedCents > 0 ? { value: Math.min(100, Math.round((collectedCents / billedCents) * 100)), ok: true } : undefined}
-          icon={<WalletCards size={20} strokeWidth={1.8} />}
-        />
-      </section>
+    <div data-admin-dashboard="" className="grid min-w-0 gap-3.5">
+      {/* Row 1 — exact 3-column Schoolhouse overview grid */}
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.1fr)]">
+        {/* Col 1: Hero fee card + two action buttons + inner tinted panel */}
+        <Card className="flex min-w-0 flex-col">
+          <p className="text-[13px] font-medium text-muted">Fees collected this term</p>
+          <p className="numeral mt-1 text-[28px] font-bold tracking-[-0.02em] text-ink-950 md:text-[30px]">
+            {term ? <Money cents={collectedCents} /> : "—"}
+          </p>
+          <div className="mt-1.5">
+            <span className="inline-flex items-center rounded-pill bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok">
+              {term ? `${collectionPct}% of billed` : "No active term"}
+            </span>
+          </div>
 
-      <section aria-label="Common tasks" className="grid gap-s3 sm:grid-cols-2 xl:grid-cols-4">
-        <ButtonLink href="/app/people" variant="primary" className="justify-between">
-          Manage learners <ArrowRight size={16} aria-hidden />
-        </ButtonLink>
-        <ButtonLink href="/app/directory" variant="secondary" className="justify-between">
-          Manage staff <ArrowRight size={16} aria-hidden />
-        </ButtonLink>
-        <ButtonLink href="/app/inbox" variant="secondary" className="justify-between">
-          Review requests <ArrowRight size={16} aria-hidden />
-        </ButtonLink>
-        <ButtonLink href="/app/money" variant="secondary" className="justify-between">
-          Open finance <ArrowRight size={16} aria-hidden />
-        </ButtonLink>
-      </section>
+          <div className="my-3.5 grid grid-cols-2 gap-2.5">
+            <Link
+              href="/app/money/collect"
+              className="flex h-11 items-center justify-center rounded-[var(--radius-sm)] bg-ink-950 px-3 text-[13px] font-semibold text-bg transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+            >
+              Record payment
+            </Link>
+            <Link
+              href="/app/money/fees"
+              className="flex h-11 items-center justify-center rounded-[var(--radius-sm)] bg-paper-100 px-3 text-[13px] font-semibold text-ink-950 transition-colors hover:bg-paper-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+            >
+              Fee structures
+            </Link>
+          </div>
 
-      <div className="grid min-w-0 gap-s5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]">
-        <Card className="min-w-0">
-          <CardHead title="Recent changes" sub="Latest entries from the school audit trail" />
-          {pulse.recent_audit.length === 0 ? (
-            <EmptyState title="No changes recorded yet" body="Important school updates will appear here." />
-          ) : (
-            <ol className="divide-y divide-border">
-              {pulse.recent_audit.map((entry, index) => (
-                <li key={`${entry.at}-${entry.action}-${index}`} className="-mx-s2 flex min-w-0 flex-wrap items-center justify-between gap-x-s4 gap-y-1 rounded-sm px-s2 py-s3 transition-colors first:pt-s2 last:pb-s2 hover:bg-paper-50">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink-950">{humanize(entry.action)}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted">{entry.entity} · {entry.actor_kind}</p>
-                  </div>
-                  <time className="shrink-0 text-xs tabular-nums text-muted" dateTime={entry.at}>{formatDateTime(entry.at)}</time>
-                </li>
-              ))}
-            </ol>
-          )}
+          <div className="mt-auto rounded-[var(--radius-sm)] bg-paper-50 p-3">
+            <p className="text-[12px] font-medium text-muted">
+              {term ? `${term.label} · ends ${formatDate(term.ends_on)}` : "Term accounts"}
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div className="rounded-[12px] bg-surface p-2.5">
+                <span className="block text-[11px] text-muted">Billed</span>
+                <b className="numeral mt-1 block truncate text-[13px] font-bold text-ink-950">
+                  {compactKes(billedCents)}
+                </b>
+              </div>
+              <div className="rounded-[12px] bg-surface p-2.5">
+                <span className="block text-[11px] text-muted">Paid</span>
+                <b className="numeral mt-1 block truncate text-[13px] font-bold text-ok">
+                  {compactKes(collectedCents)}
+                </b>
+              </div>
+              <div className="rounded-[12px] bg-surface p-2.5">
+                <span className="block text-[11px] text-muted">Balance</span>
+                <b className="numeral mt-1 block truncate text-[13px] font-bold text-ink-950">
+                  {compactKes(outstandingCents)}
+                </b>
+              </div>
+            </div>
+          </div>
         </Card>
 
-        <Card className="min-w-0 self-start">
-          <CardHead
-            title="Fees this term"
-            sub={term ? `${term.label} · ends ${formatDate(term.ends_on)}` : "No active term"}
+        {/* Col 2: 2x2 compact stat tiles (first tile = marigold hot accent) */}
+        <div className="grid min-w-0 grid-cols-2 gap-3">
+          <KpiCard
+            hot
+            label="Active learners"
+            value={<CountUp value={pulse.learners_active} />}
+            note="On the school roll"
+            icon={<BookUser size={18} strokeWidth={1.9} />}
           />
-          {term ? (
-            <figure aria-label={`Required fees billed and confirmed payments collected for ${term.label}`} className="grid gap-s4">
-              {billedCents > 0 || collectedCents > 0 ? (() => {
-                const remaining = Math.max(0, billedCents - collectedCents);
-                const slices = [
-                  { label: "Confirmed collected", value: collectedCents },
-                  { label: "Remaining balance", value: remaining },
-                ];
-                const total = collectedCents + remaining;
-                const pct = billedCents > 0 ? Math.min(100, Math.round((collectedCents / billedCents) * 100)) : 100;
-                return (
-                  <div className="grid items-center gap-s4 sm:grid-cols-[auto_minmax(0,1fr)]">
-                    <StatisticDonut
-                      slices={slices}
-                      size={140}
-                      thickness={18}
-                      centerLabel="Collected"
-                      centerValue={`${pct}%`}
-                    />
-                    <DonutLegend slices={slices} total={total} />
-                  </div>
-                );
-              })() : (
-                <p className="text-[12.5px] leading-relaxed text-muted">
-                  Required fees billed and confirmed payments received in this term.
-                </p>
-              )}
-              <dl className="grid gap-s3 border-t border-border pt-s3">
-                <TermBar label="Billed" cents={pulse.money.billed_term_cents} width={moneyWidths.billed} tone="bg-ink-900" />
-                <TermBar label="Collected" cents={pulse.money.collected_term_cents} width={moneyWidths.collected} tone="bg-pine-700" />
-              </dl>
-              {moneyWidths.billed === 0 ? (
-                <p role="status" className="border-t border-border pt-s3 text-[12px] leading-relaxed text-muted">
-                  No required fees are billed for this term yet. Collections can include other fee items.
-                </p>
-              ) : null}
-              <figcaption className="sr-only">
-                Billed {compactKes(billedCents)} and collected {compactKes(collectedCents)}.
-              </figcaption>
-            </figure>
-          ) : (
-            <EmptyState title="No active term" body="Add a school term to compare billed fees with confirmed collections." />
-          )}
+          <KpiCard
+            label="Attendance"
+            value={attendanceRate === null ? "—" : `${attendanceRate}%`}
+            note={expected === 0 ? "No active rosters" : `${marked}/${expected} marked`}
+            icon={<CheckCheck size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Active staff"
+            value={<CountUp value={pulse.staff_active} />}
+            note={`of ${pulse.staff_total} total`}
+            icon={<BriefcaseBusiness size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Approvals"
+            value={<CountUp value={pulse.approvals.pending} />}
+            note={pulse.approvals.oldest_days !== null ? `Oldest ${pulse.approvals.oldest_days}d` : "All caught up"}
+            tone={pulse.approvals.pending > 0 ? "warn" : "ok"}
+            icon={<Clock3 size={18} strokeWidth={1.9} />}
+          />
+        </div>
+
+        {/* Col 3: Schoolhouse stacked hatched bar chart */}
+        <Card className="min-w-0 md:col-span-2 xl:col-span-1">
+          <CardHead title="School snapshot" sub="Live status across today & current term" />
+          <SchoolhouseStackedChart
+            items={snapshotBars}
+            title="Live mix"
+            primaryLabel="Active / paid"
+            secondaryLabel="Remaining"
+          />
         </Card>
       </div>
-    </div>
-  );
-}
 
-function TermBar({ label, cents, width, tone }: { label: string; cents: string; width: number; tone: string }) {
-  return (
-    <div className="grid gap-1.5">
-      <div className="flex items-baseline justify-between gap-s3 text-[12.5px]">
-        <dt className="font-medium text-ink-700">{label}</dt>
-        <dd className="numeral shrink-0 font-semibold text-ink-950"><Money cents={cents} /></dd>
-      </div>
-      <div aria-hidden="true" className="h-3 overflow-hidden rounded-sm bg-paper-100">
-        <div className={`h-full ${tone}`} style={{ width: `${width}%` }} />
+      {/* Row 2 — Col 1 target + shortcuts, Cols 2-3 recent activity table */}
+      <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)]">
+        <div className="flex min-w-0 flex-col gap-3.5">
+          <Card>
+            <p className="text-[15px] font-bold text-ink-950">Term fee target</p>
+            <Meter value={collectionPct} className="my-3" />
+            <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+              <span>
+                <b className="numeral text-ink-950">{compactKes(collectedCents)}</b> collected of
+              </span>
+              <span className="numeral">{compactKes(billedCents)}</span>
+            </div>
+          </Card>
+
+          <Card>
+            <p className="text-[15px] font-bold text-ink-950">Quick shortcuts</p>
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <Link
+                href="/app/people"
+                className="flex min-h-[112px] flex-col justify-between rounded-[var(--radius-sm)] bg-ink-950 p-3.5 text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+              >
+                <span className="text-[11px] opacity-75">Directory</span>
+                <span className="flex items-center justify-between gap-1 text-[14px] font-bold">
+                  People
+                  <ArrowRight size={14} aria-hidden />
+                </span>
+              </Link>
+              <Link
+                href="/app/money"
+                className="schoolhouse-hot flex min-h-[112px] flex-col justify-between rounded-[var(--radius-sm)] p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+              >
+                <span className="text-[11px] opacity-80">Collections</span>
+                <span className="flex items-center justify-between gap-1 text-[14px] font-bold">
+                  Finances
+                  <ArrowRight size={14} aria-hidden />
+                </span>
+              </Link>
+            </div>
+          </Card>
+        </div>
+
+        <Card className="min-w-0">
+          <CardHead title="Recent activity" sub="Latest entries from the school audit trail" />
+          <DataTable
+            columns={[
+              { key: "action", title: "Activity" },
+              { key: "entity", title: "Area" },
+              { key: "status", title: "Actor" },
+              { key: "when", title: "Date", align: "right" },
+            ]}
+            rows={pulse.recent_audit.slice(0, 8).map((entry) => ({
+              action: <span className="font-medium text-ink-950">{humanize(entry.action)}</span>,
+              entity: <span className="capitalize text-muted">{entry.entity}</span>,
+              status: <StatusPill tone="ok">{entry.actor_kind}</StatusPill>,
+              when: <time className="tabular-nums text-muted" dateTime={entry.at}>{formatDateTime(entry.at)}</time>,
+            }))}
+            empty={<EmptyState title="No changes recorded yet" body="Important school updates will appear here." />}
+          />
+        </Card>
       </div>
     </div>
   );

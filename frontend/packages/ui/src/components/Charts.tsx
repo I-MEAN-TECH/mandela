@@ -341,3 +341,89 @@ export function DonutLegend({
     </ul>
   );
 }
+
+export interface StackedBarItem {
+  label: string;
+  /** Primary solid ink segment (e.g. Present / Collected). */
+  primary: number;
+  /** Secondary hatched marigold segment (e.g. Absent / Remaining). */
+  secondary: number;
+}
+
+/**
+ * SchoolhouseStackedChart — stacked vertical bars in the exact Schoolhouse UI grammar:
+ * bottom solid `--ink-950`, top 135deg hatched marigold (`.schoolhouse-hatch-accent`),
+ * sitting on a 1px `--paper-400` baseline inside a `--paper-50` container.
+ */
+export function SchoolhouseStackedChart({
+  items,
+  title = "Term overview",
+  primaryLabel = "Primary",
+  secondaryLabel = "Remaining",
+  className,
+}: {
+  items: StackedBarItem[];
+  title?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  className?: string;
+}) {
+  const maxTotal = Math.max(1, ...items.map((x) => Math.max(0, x.primary) + Math.max(0, x.secondary)));
+  return (
+    <figure className={cn("rounded-[var(--radius-sm)] bg-paper-50 p-3.5", className)}>
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold text-ink-950">
+        <span>{title}</span>
+        <span className="flex items-center gap-3 text-[11.5px] font-medium text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="inline-block h-2 w-2 rounded-[2px] bg-ink-950" />
+            {primaryLabel}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="schoolhouse-hatch-accent inline-block h-2 w-2 rounded-[2px]" />
+            {secondaryLabel}
+          </span>
+        </span>
+      </figcaption>
+      <div className="mt-3.5 flex h-[170px] items-end gap-2.5 border-b border-paper-400">
+        {items.map((item, i) => {
+          const p = Math.max(0, item.primary);
+          const s = Math.max(0, item.secondary);
+          const pPct = Math.round((p / maxTotal) * 92);
+          const sPct = Math.round((s / maxTotal) * 92);
+          return (
+            <div
+              key={`${item.label}-${i}`}
+              className="flex h-full min-w-0 flex-1 flex-col justify-end"
+              title={`${item.label}: ${primaryLabel} ${p.toLocaleString()} · ${secondaryLabel} ${s.toLocaleString()}`}
+            >
+              {s > 0 ? (
+                <div
+                  aria-hidden
+                  className="schoolhouse-hatch-accent w-full rounded-t-[8px] transition-[height] duration-500 motion-reduce:transition-none"
+                  style={{ height: `${Math.max(4, sPct)}%` }}
+                />
+              ) : null}
+              {p > 0 ? (
+                <div
+                  aria-hidden
+                  className={cn(
+                    "w-full bg-ink-950 transition-[height] duration-500 motion-reduce:transition-none",
+                    s > 0 ? "rounded-b-[8px]" : "rounded-[8px]",
+                  )}
+                  style={{ height: `${Math.max(4, pPct)}%` }}
+                />
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex gap-2.5 text-[11px] text-muted">
+        {items.map((item, i) => (
+          <span key={`${item.label}-lbl-${i}`} className="min-w-0 flex-1 truncate text-center">
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </figure>
+  );
+}

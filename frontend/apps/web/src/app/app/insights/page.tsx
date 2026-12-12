@@ -1,5 +1,5 @@
 import { requireSession, requireBootstrap, getInsights, type InsightsData } from "@/lib/api";
-import { Card, CardHead, CashflowChart, KpiCard, Meter, Money, DataTable, EmptyState, SerifHeader, SparklineStrip } from "@mandela/ui";
+import { Card, CardHead, KpiCard, Meter, Money, DataTable, EmptyState, SchoolhouseStackedChart, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { AiDrafts } from "./AiDrafts";
@@ -34,7 +34,7 @@ export default async function InsightsPage() {
 
       <div className="mt-s7 grid gap-s3h">
         <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="Active learners" value={data.learners.active} note={`${data.learners.boarding} boarding`} />
+          <KpiCard hot label="Active learners" value={data.learners.active} note={`${data.learners.boarding} boarding`} />
           <KpiCard label="Collection rate" tone={rate >= 80 ? "ok" : rate >= 50 ? "warn" : "danger"} value={<>{rate}<span className="text-xl font-medium text-ink-500">%</span></>} note="of billed this term" meter={{ value: rate, ok: rate >= 80 }} />
           <KpiCard label="Parents on WhatsApp" value={<>{waRate}<span className="text-xl font-medium text-ink-500">%</span></>} note={`${data.guardians.total} ${noun(Number(data.guardians.total), "guardian")} connected`} />
           <KpiCard label="Money · this term" tone="neutral" value={<Money cents={totalPaid} />} note={`collected of Ksh ${new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(totalBilled / 100)} billed`} />
@@ -46,13 +46,14 @@ export default async function InsightsPage() {
             <EmptyState title="No marks yet" body="Attendance appears here the moment teachers start marking." />
           ) : (
             <>
-              <SparklineStrip
-                className="py-s2"
-                label="7-day attendance rate"
-                points={data.attendance7.map((d) => ({
+              <SchoolhouseStackedChart
+                title="Last 7 days"
+                primaryLabel="Present"
+                secondaryLabel="Absent / other"
+                items={data.attendance7.map((d) => ({
                   label: d.day,
-                  value: Number(d.present),
-                  of: Number(d.total) > 0 ? Number(d.present) / Number(d.total) : 0,
+                  primary: Number(d.present),
+                  secondary: Math.max(0, Number(d.total) - Number(d.present)),
                 }))}
               />
               <div className="mt-s4">
@@ -77,15 +78,16 @@ export default async function InsightsPage() {
 
         {data.collection.length > 0 ? (
           <Card>
-            <CardHead title="Fee collection by class" sub="Confirmed receipts vs outstanding balance this term" />
-            <CashflowChart
-              months={data.collection.slice(0, 8).map((c) => ({
+            <CardHead title="Fee collection by class" sub="Confirmed solid vs outstanding hatched" />
+            <SchoolhouseStackedChart
+              title="Term collections"
+              primaryLabel="Collected"
+              secondaryLabel="Outstanding"
+              items={data.collection.slice(0, 8).map((c) => ({
                 label: c.class,
-                up: Number(c.paid_cents),
-                down: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
+                primary: Number(c.paid_cents),
+                secondary: Math.max(0, Number(c.billed_cents) - Number(c.paid_cents)),
               }))}
-              upLabel="Collected"
-              downLabel="Outstanding"
             />
           </Card>
         ) : null}

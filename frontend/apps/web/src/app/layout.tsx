@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Poppins, Geist_Mono } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, Poppins, Geist_Mono } from "next/font/google";
 import { SwRegister } from "@/components/SwRegister";
 import { viewBootstrapScript } from "@mandela/ui";
 import { getBootstrapSafe } from "@/lib/api";
@@ -8,6 +8,12 @@ import { ThemeVars } from "./ThemeVars";
 import "./globals.css";
 
 /** The reference's three families: Poppins display/headings · Inter UI · Geist Mono micro-labels. */
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--jakarta",
+  display: "swap",
+});
 const inter = Inter({ subsets: ["latin"], variable: "--inter", display: "swap" });
 const poppins = Poppins({
   subsets: ["latin"],
@@ -53,7 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // down) simply means the product default tokens stand.
   const boot = await getBootstrapSafe();
   return (
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${poppins.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${inter.variable} ${poppins.variable} ${mono.variable}`}>
       <body>
         <ThemeVars theme={boot?.theme} />
         {children}

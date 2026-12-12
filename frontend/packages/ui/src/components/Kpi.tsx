@@ -14,6 +14,7 @@ export function KpiCard({
   note,
   tone,
   ink,
+  hot,
   meter,
   delta,
   icon,
@@ -26,6 +27,8 @@ export function KpiCard({
   note?: string;
   tone?: "ok" | "danger" | "warn" | "neutral";
   ink?: boolean;
+  /** Schoolhouse UI: the ONE marigold gradient stat tile per screen. */
+  hot?: boolean;
   meter?: { value: number; ok?: boolean }; // 0..100
   delta?: { text: string; tone: "ok" | "warn" | "danger" | "neutral" };
   /** Icon rendered in the card's upper-right metric well. */
@@ -36,44 +39,55 @@ export function KpiCard({
   children?: React.ReactNode;
 }) {
   const toneText =
-    tone === "ok" ? "text-ok" : tone === "danger" ? "text-danger" : tone === "warn" ? "text-warn" : undefined;
+    hot ? "text-ink-950" : tone === "ok" ? "text-ok" : tone === "danger" ? "text-danger" : tone === "warn" ? "text-warn" : undefined;
 
   return (
     <section
       data-kpi=""
       className={cn(
-        "flex min-w-0 flex-col rounded border p-s5 shadow-1 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-0.5 hover:shadow-2 motion-reduce:hover:translate-y-0 motion-reduce:hover:shadow-1 motion-reduce:transition-none",
-        ink ? "border-brand-deep bg-brand-deep text-brand-deep-contrast" : "border-border bg-surface",
+        "flex min-w-0 flex-col rounded-[var(--radius)] border p-4",
+        hot
+          ? "schoolhouse-hot border-0 text-ink-950"
+          : ink
+            ? "border-brand-deep bg-brand-deep text-brand-deep-contrast"
+            : "border-border bg-paper-50",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-s3">
-        <p className={cn("numeral min-w-0 text-[clamp(1.5rem,1.25rem+1.2vw,2rem)] font-semibold tracking-[-0.01em]", toneText ?? (ink ? "text-brand-deep-contrast" : "text-ink-950"))}>
-          {value}
-        </p>
+        <div className="min-w-0">
+          <p className={cn("text-[13px] font-medium", hot ? "text-ink-950/75" : ink ? "text-white/75" : "text-muted")}>{label}</p>
+          <p className={cn("numeral mt-1 min-w-0 text-[clamp(1.5rem,1.25rem+1vw,1.875rem)] font-bold tracking-[-0.02em]", toneText ?? (ink ? "text-brand-deep-contrast" : "text-ink-950"))}>
+            {value}
+          </p>
+        </div>
         <div className="flex shrink-0 items-start gap-2">
           {action ? <div className={cn("text-ink-400", ink && "text-white/60")}>{action}</div> : null}
-          <span
-            aria-hidden
-            className={cn("grid h-11 w-11 place-items-center rounded-sm", ink ? "bg-white/10 text-lime-300" : "bg-paper-100 text-pine-700")}
-          >
-            {icon ?? <MetricGlyph />}
-          </span>
+          {icon ? (
+            <span
+              aria-hidden
+              className={cn(
+                "grid h-10 w-10 place-items-center rounded-[var(--radius-sm)]",
+                hot ? "bg-white/45 text-ink-950" : ink ? "bg-white/10 text-accent" : "bg-surface text-ink-950 border border-border",
+              )}
+            >
+              {icon}
+            </span>
+          ) : null}
         </div>
       </div>
-      <p className={cn("mt-s3 text-[13.5px] font-semibold", ink ? "text-brand-deep-contrast" : "text-ink-950")}>{label}</p>
-      {note ? <p className={cn("mt-0.5 text-[12.5px] leading-snug", ink ? "text-white/60" : "text-muted")}>{note}</p> : null}
+      {note ? <p className={cn("mt-1.5 text-[12px] leading-snug", hot ? "text-ink-950/80" : ink ? "text-white/70" : "text-muted")}>{note}</p> : null}
       {meter ? (
-        <div className={cn("mt-auto pt-s4", meter.value >= 0 && "w-full")}>
+        <div className={cn("mt-auto pt-s3", meter.value >= 0 && "w-full")}>
           <Meter value={meter.value} ok={meter.ok} onInk={ink} />
         </div>
       ) : null}
       {delta ? (
-        <div className="mt-s4">
+        <div className="mt-s3">
           <Delta tone={delta.tone}>{delta.text}</Delta>
         </div>
       ) : null}
-      {children ? <div className="mt-s4">{children}</div> : null}
+      {children ? <div className="mt-s3">{children}</div> : null}
     </section>
   );
 }
@@ -86,7 +100,7 @@ function MetricGlyph() {
   );
 }
 
-/** Meter — the reference's progress bar: lime fill on paper-100 track. */
+/** Meter — Schoolhouse 12px pill: hatched track + solid marigold fill. */
 export function Meter({ value, ok, onInk, className }: { value: number; ok?: boolean; onInk?: boolean; className?: string }) {
   const pct = Math.max(0, Math.min(100, value));
   return (
@@ -95,13 +109,12 @@ export function Meter({ value, ok, onInk, className }: { value: number; ok?: boo
       aria-valuenow={Math.round(pct)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cn("h-2 w-full overflow-hidden rounded-pill", onInk ? "bg-white/15" : "bg-paper-100", className)}
+      className={cn("h-3 w-full overflow-hidden rounded-pill", onInk ? "bg-white/15" : "schoolhouse-hatch", className)}
     >
       <div
-        className={cn("h-full rounded-pill", ok ? "bg-ok" : "bg-accent")}
+        className={cn("h-full rounded-pill", ok === false ? "bg-danger" : "bg-accent")}
         style={{ width: `${pct}%` }}
       />
-      {pct === 0 ? null : null}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
   requireBootstrap,
   requireSession,
 } from "@/lib/api";
-import { Card, CardHead, CashflowChart, DataTable, DonutLegend, EmptyState, KpiCard, Meter, Money, SerifHeader, StatisticDonut, StatusPill, compactKes } from "@mandela/ui";
+import { Card, CardHead, DataTable, DonutLegend, EmptyState, KpiCard, Meter, Money, SchoolhouseStackedChart, SerifHeader, StatisticDonut, StatusPill, compactKes } from "@mandela/ui";
 import {
   AlertCircle,
   ArrowRight,
@@ -73,11 +73,11 @@ export default async function FinanceOverviewPage() {
       ) : (
         <section aria-label="Term fee position" className="grid grid-cols-1 gap-s3 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
-            ink
+            hot
             label="Billed this term"
             value={<Money cents={billed} />}
             note={`${termLabel} · ${rows.length} ${rows.length === 1 ? "class" : "classes"}`}
-            icon={<WalletCards size={20} strokeWidth={1.8} />}
+            icon={<WalletCards size={18} strokeWidth={1.9} />}
           />
           <KpiCard
             label="Confirmed receipts"
@@ -126,10 +126,10 @@ export default async function FinanceOverviewPage() {
       </section>
 
       {!hasCollectionsError && rows.length > 0 ? (() => {
-        const chartMonths = rows.slice(0, 8).map((row) => ({
+        const stackedItems = rows.slice(0, 8).map((row) => ({
           label: row.class,
-          up: Number(row.paid_cents),
-          down: Math.max(0, Number(row.billed_cents) - Number(row.paid_cents)),
+          primary: Number(row.paid_cents),
+          secondary: Math.max(0, Number(row.billed_cents) - Number(row.paid_cents)),
         }));
         const uncollectedAfterPending = Math.max(0, outstanding - awaitingValue);
         const slices = [
@@ -139,10 +139,15 @@ export default async function FinanceOverviewPage() {
         ];
         const sliceTotal = slices.reduce((s, x) => s + x.value, 0);
         return (
-          <div className="grid min-w-0 gap-s5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+          <div className="grid min-w-0 gap-3.5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
             <Card className="min-w-0">
-              <CardHead title="Collections vs outstanding by class" sub={`${termLabel} · confirmed above, outstanding below`} />
-              <CashflowChart months={chartMonths} upLabel="Confirmed" downLabel="Outstanding" />
+              <CardHead title="Collections by class" sub={`${termLabel} · confirmed solid, outstanding hatched`} />
+              <SchoolhouseStackedChart
+                items={stackedItems}
+                title="Term collections"
+                primaryLabel="Confirmed"
+                secondaryLabel="Outstanding"
+              />
             </Card>
             <Card className="min-w-0">
               <CardHead title="Term fee breakdown" sub={billed > 0 ? `${compactKes(billed)} total billed` : termLabel} />

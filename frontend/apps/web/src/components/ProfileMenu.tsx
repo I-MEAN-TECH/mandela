@@ -54,18 +54,18 @@ export function ProfileMenu({ name, meta }: { name: string; meta: string }) {
         aria-expanded={open}
         aria-label="Account menu"
         className={cn(
-          "flex items-center gap-2.5 rounded-pill border border-border bg-surface p-0.5 sm:py-0.5 sm:pl-3.5 sm:pr-0.5",
-          "transition-[background-color,border-color,box-shadow] duration-150",
-          "hover:border-paper-400 hover:bg-paper-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500",
-          open && "border-pine-300 ring-2 ring-lime-300",
+          "flex items-center gap-2 rounded-pill p-0.5 sm:pl-2 sm:pr-0.5",
+          "transition-[background-color,box-shadow] duration-150",
+          "hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2",
+          open && "ring-2 ring-accent-2",
         )}
       >
-        <span className="hidden min-w-0 max-w-[160px] text-left sm:block">
-          <span className="block truncate text-[12.5px] font-semibold leading-tight text-ink-950">{name}</span>
-          <span className="block truncate text-[10.5px] leading-tight text-ink-500">{meta}</span>
-        </span>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lime-100 text-[12px] font-bold text-pine-800">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-[11.5px] font-bold text-ink-950">
           {initials}
+        </span>
+        <span className="hidden min-w-0 max-w-[140px] pr-2 text-left sm:block">
+          <span className="block truncate text-[12.5px] font-semibold leading-tight text-ink-950">{name}</span>
+          <span className="block truncate text-[10.5px] leading-tight text-muted">{meta}</span>
         </span>
       </button>
 

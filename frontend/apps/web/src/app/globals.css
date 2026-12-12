@@ -50,6 +50,7 @@
   --color-pine-900: var(--pine-900);
   --color-pine-950: var(--pine-950);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
@@ -105,8 +106,8 @@
   --text-hero: var(--text-hero);
 
   /* next/font families (layout.tsx) with system fallbacks */
-  --font-sans: var(--inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: var(--poppins), var(--inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--jakarta), var(--inter), "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--jakarta), var(--poppins), "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: var(--mandela-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --ease-mandela: cubic-bezier(.22,1,.36,1);
@@ -314,6 +315,19 @@ body {
     padding-top: 0.45rem;
     padding-bottom: 0.45rem;
   }
+}
+
+/* Schoolhouse UI surface & hatch utilities */
+.schoolhouse-hot {
+  background: linear-gradient(160deg, var(--accent), var(--accent-2));
+  color: var(--ink-950);
+  border-color: transparent;
+}
+.schoolhouse-hatch {
+  background: repeating-linear-gradient(135deg, var(--paper-100) 0 4px, var(--paper-200) 4px 8px);
+}
+.schoolhouse-hatch-accent {
+  background: repeating-linear-gradient(135deg, var(--accent) 0 3px, var(--accent-2) 3px 6px);
 }
 
 /* Crisp ledger row hover across all data tables */

@@ -67,8 +67,8 @@ zod-validation-expert.
 | Task | Skills to load |
 |---|---|
 | Internet research / URLs / platforms | `agent-reach` (Exa + Jina via mcporter; doctor first for socials) |
-| New feature design, UX flows | `brainstorming`, `product-design`, `frontend-design`, `high-end-visual-design` |
-| UI implementation (web) | `frontend-developer`, `frontend-dev-guidelines`, `nextjs-app-router-patterns`, `vercel-react-best-practices`, `web-design-guidelines`, `accessibility` |
+| New feature design, UX flows | `schoolhouse-ui`, `brainstorming`, `product-design`, `frontend-design`, `high-end-visual-design`, `design-taste-frontend`, `antigravity-design-expert`, `kpi-dashboard-design` |
+| UI implementation (web) | `schoolhouse-ui`, `frontend-developer`, `frontend-dev-guidelines`, `nextjs-app-router-patterns`, `vercel-react-best-practices`, `web-design-guidelines`, `accessibility`, `baseline-ui`, `react-ui-patterns`, `fixing-motion-performance` |
 | Brand website copy / SEO | `copywriting`, `seo-audit` |
 | Next.js / React architecture | `vercel-composition-patterns`, `nextjs-app-router-patterns` |
 | Mobile app (deferred; only if reprioritized) | `mobile-design`, `vercel-react-native-skills` + Expo cluster: `expo-dev-client`, `expo-tailwind-setup`, `expo-deployment`, `expo-cicd-workflows`, `expo-api-routes`, `upgrading-expo`, `react-native-architecture` |
@@ -84,7 +84,7 @@ zod-validation-expert.
 | Plans & specs | `writing-plans`, `executing-plans` (only active queue: `docs/DELIVERY-PHASES.md`) |
 | Design-system extraction / image-to-code | `extract-design-system`, `image-to-code` |
 | Extending the agent itself | `skill-creator`, `mcp-builder`, `find-skills` (install new skills with `npx skills add <pkg> -y`) |
-| Redesigning existing screens | `redesign-existing-projects` |
+| Redesigning existing screens | `schoolhouse-ui`, `redesign-existing-projects`, `ux-audit`, `kpi-dashboard-design` |
 | Video (🔮 future marketing) | `remotion-best-practices` |
 
 ## Rules

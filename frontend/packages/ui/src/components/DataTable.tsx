@@ -24,16 +24,16 @@ export function DataTable({
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
   return (
-    <div className={cn("min-w-0 overflow-x-auto", className)}>
-      <table className="w-full border-collapse text-sm">
+    <div className={cn("min-w-0 overflow-x-auto rounded-[var(--radius-sm)] border border-border", className)}>
+      <table className="w-full border-collapse text-[13px]">
         <thead>
-          <tr className="border-b border-border">
+          <tr>
             {columns.map((c) => (
               <th
                 key={c.key}
                 scope="col"
                 className={cn(
-                  "microlabel px-s3 pb-s2 pt-s1 font-medium",
+                  "bg-paper-50 px-3 py-3 text-[13px] font-medium text-muted",
                   c.align === "right" ? "text-right" : "text-left",
                 )}
               >
@@ -44,14 +44,14 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="border-b border-paper-200 last:border-0 hover:bg-paper-50">
+            <tr key={i} className="border-t border-paper-200 transition-colors hover:bg-paper-50">
               {columns.map((c) => {
                 const cell = (row as Record<string, unknown>)[c.key];
                 return (
                   <td
                     key={c.key}
                     className={cn(
-                      "px-s3 py-s3 text-[13.5px]",
+                      "px-3 py-3 text-[13px] text-ink-950",
                       c.align === "right" ? "text-right font-semibold tabular-nums" : "text-left",
                     )}
                   >
