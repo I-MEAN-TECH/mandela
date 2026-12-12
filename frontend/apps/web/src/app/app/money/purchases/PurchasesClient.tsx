@@ -57,12 +57,12 @@ export function PurchasesClient({ data, canDecide }: { data: PurchasesData; canD
         {data.requests.length === 0 ? (
           <p className="px-s5 pb-s5 text-[13px] text-ink-500">No requests yet — raise the first one above.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
+          <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
+            <table className="w-full min-w-[720px] border-collapse text-[13px]">
               <thead>
-                <tr className="border-b border-border">
+                <tr>
                   {["Ref", "What", "Supplier", "Estimate", "State", ""].map((h) => (
-                    <th key={h} className="microlabel px-s3 pb-s2 pt-s1 text-left">{h}</th>
+                    <th key={h} className="bg-paper-50 px-3 py-3 text-left text-[13px] font-medium text-muted">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -276,12 +276,12 @@ function SupplierCard({ suppliers, onDone }: { suppliers: PurchasesData["supplie
       {suppliers.length === 0 ? (
         <p className="px-s5 pb-s5 text-[13px] text-ink-500">No suppliers yet — add the first one above.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+        <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
+          <table className="w-full min-w-[640px] border-collapse text-[13px]">
             <thead>
-              <tr className="border-b border-border">
+              <tr>
                 {["Name", "Phone", "Category", "Status", ""].map((h) => (
-                  <th key={h} className="microlabel px-s3 pb-s2 pt-s1 text-left">{h}</th>
+                  <th key={h} className="bg-paper-50 px-3 py-3 text-left text-[13px] font-medium text-muted">{h}</th>
                 ))}
               </tr>
             </thead>
@@ -311,10 +311,10 @@ function SupplierCard({ suppliers, onDone }: { suppliers: PurchasesData["supplie
 
       {open ? (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label="Supplier form">
-          <div className="w-full max-w-[480px] rounded bg-surface p-s6 shadow-2">
+          <div className="w-full max-w-[480px] rounded-[var(--radius)] border border-border bg-surface p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="microlabel">{editing ? "Edit supplier" : "Add supplier"}</p>
+                <p className="text-[12.5px] font-medium text-muted">{editing ? "Edit supplier" : "Add supplier"}</p>
                 <p className="font-display text-xl font-bold text-ink-950">{editing ? editing.name : "New on the book"}</p>
               </div>
               <Button variant="ghost" size="sm2" onClick={() => setOpen(false)}>Close</Button>

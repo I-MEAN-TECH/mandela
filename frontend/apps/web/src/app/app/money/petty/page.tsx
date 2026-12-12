@@ -42,8 +42,8 @@ export default async function PettyPage() {
         actions={<AppLiveBar />}
       />
 
-      <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard ink label="Till balance" value={<Money cents={Number(petty.balanceCents)} />} note="top-ups minus approved spends" icon={<Wallet size={20} strokeWidth={1.8} />} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KpiCard hot label="Till balance" value={<Money cents={Number(petty.balanceCents)} />} note="top-ups minus approved spends" icon={<Wallet size={18} strokeWidth={1.9} />} />
         <KpiCard label="Awaiting decision" value={petty.pending.length} note={petty.pending.length ? "decide below" : "nothing waiting"} tone={petty.pending.length ? "warn" : "ok"} icon={<Clock3 size={20} strokeWidth={1.8} />} />
         <KpiCard label="Spent this term" value={<Money cents={spentTerm} />} note="all cost centers" icon={<Receipt size={20} strokeWidth={1.8} />} />
         <KpiCard

@@ -132,23 +132,23 @@ export function RunDetail({ run, slips, isAdmin, canPrepare }: {
         sub={`${run.headcount} payslips · ${run.working_days} working days · ${run.state}`}
         action={<StatusPill tone={run.state === "draft" ? "neutral" : run.state === "computed" ? "warn" : "ok"}>{run.state}</StatusPill>}
       />
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-[13px]">
+      <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
+        <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-paper-200">
-              <th className="microlabel !mb-0 py-2 pr-3">Staff</th>
-              <th className="microlabel !mb-0 py-2 pr-3">Pop.</th>
-              <th className="microlabel !mb-0 py-2 pr-3 text-right">Basic</th>
-              <th className="microlabel !mb-0 py-2 pr-3 text-right">PAYE</th>
-              <th className="microlabel !mb-0 py-2 pr-3 text-right">SHIF</th>
-              <th className="microlabel !mb-0 py-2 pr-3 text-right">Housing</th>
-              <th className="microlabel !mb-0 py-2 pr-3 text-right">NSSF</th>
-              <th className="microlabel !mb-0 py-2 text-right">Net</th>
+            <tr>
+              <th className="bg-paper-50 px-3 py-3 text-[13px] font-medium text-muted">Staff</th>
+              <th className="bg-paper-50 px-3 py-3 text-[13px] font-medium text-muted">Pop.</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">Basic</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">PAYE</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">SHIF</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">Housing</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">NSSF</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[13px] font-medium text-muted">Net</th>
             </tr>
           </thead>
           <tbody>
             {slips.map((s) => (
-              <tr key={s.id} className="border-b border-paper-200 last:border-b-0">
+              <tr key={s.id} className="border-t border-paper-200 transition-colors hover:bg-paper-50">
                 <td className="py-2.5 pr-3 font-semibold text-ink-950">{s.staff_name}</td>
                 <td className="py-2.5 pr-3"><span className="rounded-pill bg-paper-100 px-2 py-0.5 font-mono text-[10px] uppercase text-ink-500">{s.population}</span></td>
                 <td className="numeral py-2.5 pr-3 text-right"><Money cents={Number(s.basic_cents)} /></td>

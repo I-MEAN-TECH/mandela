@@ -42,8 +42,8 @@ export default async function PurchasesPage() {
         actions={<AppLiveBar />}
       />
 
-      <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard ink label="Open commitments" value={<Money cents={Number(data.openTotalCents)} />} note="draft → ordered, not yet paid" icon={<ClipboardList size={20} strokeWidth={1.8} />} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KpiCard hot label="Open commitments" value={<Money cents={Number(data.openTotalCents)} />} note="draft → ordered, not yet paid" icon={<ClipboardList size={18} strokeWidth={1.9} />} />
         <KpiCard label="Open requests" value={open.length} note={open.length ? "move them along below" : "pipeline clear"} tone={open.length ? "warn" : "ok"} icon={<Package size={20} strokeWidth={1.8} />} />
         <KpiCard label="Active suppliers" value={activeSuppliers} note={`${data.suppliers.length} on the book`} icon={<Building2 size={20} strokeWidth={1.8} />} />
         <KpiCard label="Awaiting approval" value={data.requests.filter((r) => r.state === "submitted").length} note="leaders sign these" tone={data.requests.some((r) => r.state === "submitted") ? "warn" : "ok"} icon={<CheckSquare size={20} strokeWidth={1.8} />} />

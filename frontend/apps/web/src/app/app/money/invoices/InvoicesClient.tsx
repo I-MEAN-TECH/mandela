@@ -196,7 +196,7 @@ function StatementSheet({ learnerId, onClose, canEditItems }: { learnerId: strin
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label="Learner statement">
-      <div data-statement className="w-full max-w-[720px] rounded bg-surface p-6 shadow-2 sm:p-8">
+      <div data-statement className="w-full max-w-[720px] rounded-[var(--radius)] border border-border bg-surface p-6 sm:p-8">
         {data === null ? (
           <p className="py-16 text-center text-sm text-ink-500">Loading statement…</p>
         ) : "error" in data ? (

@@ -54,9 +54,9 @@ export default async function PayrollPage() {
         actions={<AppLiveBar />}
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard ink label="On the school's payroll" value={active.length} note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`} icon={<Users size={20} strokeWidth={1.8} />} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard hot label="On the school's payroll" value={active.length} note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`} icon={<Users size={18} strokeWidth={1.9} />} />
           <KpiCard label="Monthly wage bill" value={<Money cents={Math.round(monthlyBill)} />} note="basic only · termly ÷ 3" icon={<Banknote size={20} strokeWidth={1.8} />} />
           <KpiCard label="Runs" value={runs.runs.length} note={latestRun ? `latest ${latestRun.period} · ${latestRun.state}` : "none yet"} icon={<CalendarCheck2 size={20} strokeWidth={1.8} />} />
           <KpiCard label="Disbursed this run" value={<Money cents={paidThisPeriod} />} note={latestRun?.disbursed_how ? `via ${latestRun.disbursed_how}` : "awaiting disbursement"} icon={<HandCoins size={20} strokeWidth={1.8} />} />
