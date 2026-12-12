@@ -62,23 +62,22 @@ export default async function InvoicesPage() {
           <KpiCard label="Cleared" value={`${clearedPct}%`} note={`${cleared} of ${rows.length} at zero`} meter={{ value: clearedPct, ok: clearedPct >= 80 }} />
         </div>
 
-        <div className="grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
           <Card className="min-w-0">
             <CardHead
               title="Learner accounts"
               sub={`${invoices.term} · billed − confirmed payments = balance`}
-              action={<ButtonLink href="#bill-learner-form" variant="primary" size="sm">Bill a learner</ButtonLink>}
             />
             {rows.length === 0 ? (
               <EmptyState
                 title="No learner is billed yet"
-                body="Apply a fee structure in Fees, or key the first bill on the right — the statement builds itself from the ledger."
+                body="Apply a fee structure in Fees, or bill a learner on the right — the statement builds itself from the ledger."
               />
             ) : (
               <InvoicesTable rows={rows} canEditItems={["admin", "bursar"].includes(me.principal.role ?? "")} />
             )}
           </Card>
-          <div id="bill-learner-form" className="scroll-mt-6">
+          <div id="bill-learner-form" className="scroll-mt-6 self-start">
             <AddItemForm learners={learnerList} />
           </div>
         </div>

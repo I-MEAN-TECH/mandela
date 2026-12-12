@@ -1,11 +1,11 @@
 import { requireSession, requireBootstrap, getClasses, getLearners, getFeeStructures, getFeeDiscounts, getFeePlans, getFeeExtras } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money } from "@mandela/ui";
+import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money, StatusPill } from "@mandela/ui";
 import { Banknote, Layers, Receipt } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
-import { FeesWorkbench, DiscountForm, PlanForm } from "./FeesClient";
+import { FeesWorkbench, DiscountActions, DiscountForm, PlanForm } from "./FeesClient";
 
 /** Fee Structures — compact Schoolhouse workbench: see active vs draft, create, edit, apply, or delete unused rules. */
 export default async function FeeStructuresPage() {
@@ -105,14 +105,21 @@ export default async function FeeStructuresPage() {
               columns={[
                 { key: "name", title: "Rule" },
                 { key: "scope", title: "Scope" },
-                { key: "nth", title: "From child", align: "right" },
                 { key: "off", title: "Off", align: "right" },
+                { key: "status", title: "Status" },
+                { key: "actions", title: "", align: "right" },
               ]}
               rows={discounts.map((d) => ({
-                name: d.name,
+                name: (
+                  <div>
+                    <span className="font-semibold text-ink-950">{d.name}</span>
+                    <span className="block text-[11.5px] text-muted">From child #{d.applies_from}</span>
+                  </div>
+                ),
                 scope: d.class_name ?? "All classes",
-                nth: `#${d.applies_from}`,
                 off: `${d.percent_off}%`,
+                status: <StatusPill tone={d.active ? "ok" : "neutral"}>{d.active ? "Active" : "Paused"}</StatusPill>,
+                actions: <DiscountActions id={d.id} name={d.name} active={d.active} />,
               }))}
             />
           )}

@@ -2,21 +2,20 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, DataTable, Money } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, Money, StatusPill } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import { adjustInvoiceItemAction, createInvoiceItemAction, getLearnerStatement, type InvoiceListRow, type LearnerTermStatement, type StatementItemLine } from "@/lib/api";
 
-/**
- * Invoices & Statements 13 — the editor + the statement sheet.
- * Forms follow docs/FORM-NAV-STANDARDS.md: one column, top labels, inline
- * validation. Manual-first law: the bursar keys the invoice line by hand —
- * no auto-generation exists to depend on. The statement sheet renders the
- * SAME payload the guardian app calls, and prints on real paper (a receipt
- * or a statement the parent can hold) — paper-proof exports, law of trust.
- */
-
 const inputCx =
-  "w-full rounded-sm border border-ink-200 bg-paper px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-pine focus:outline-none";
-const labelCx = "mb-1 block text-[13px] font-semibold text-ink-900";
+  "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
+const labelCx = "mb-1 block text-[12px] font-medium text-muted";
+
+function formatMoneyField(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const [whole = "", ...rest] = cleaned.split(".");
+  const formattedWhole = whole ? Number(whole).toLocaleString("en-KE") : "";
+  return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
+}
 
 const INVOICE_PAGE_SIZE = 50;
 
@@ -55,40 +54,54 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
     link.download = `learner-balances-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(href);
+    notifyToast({ tone: "ok", title: "Statement CSV exported", body: `${filtered.length} learner accounts exported.` });
   }
 
   return (
-    <div className="grid gap-s3">
-      <div className="grid gap-s2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <label className="text-[12px] font-semibold text-ink-700">Class
-          <select value={className} onChange={(event) => { setClassName(event.target.value); setPage(0); }} className="mt-1 min-h-12 w-full rounded-sm border border-border bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+    <div className="grid gap-3">
+      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="text-[12px] font-medium text-muted">Class
+          <select value={className} onChange={(event) => { setClassName(event.target.value); setPage(0); }} className={`mt-1 ${inputCx}`}>
             <option value="">All classes</option>{classes.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
-        <label className="text-[12px] font-semibold text-ink-700">Account balance
-          <select value={balanceState} onChange={(event) => { setBalanceState(event.target.value); setPage(0); }} className="mt-1 min-h-12 w-full rounded-sm border border-border bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <label className="text-[12px] font-medium text-muted">Account balance
+          <select value={balanceState} onChange={(event) => { setBalanceState(event.target.value); setPage(0); }} className={`mt-1 ${inputCx}`}>
             <option value="">All accounts</option><option value="owing">Owing</option><option value="cleared">Cleared</option><option value="credit">Credit</option>
           </select>
         </label>
-        <Button variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>Export {filtered.length} rows</Button>
+        <Button variant="secondary" size="sm" className="h-10 rounded-[10px]" onClick={exportCsv} disabled={filtered.length === 0}>Export {filtered.length} rows</Button>
       </div>
-      <p className="text-xs text-muted" role="status">{filtered.length} accounts · outstanding balances are shown first. Export follows the current filters.</p>
-      {filtered.length === 0 ? <p className="py-s4 text-sm text-muted">No accounts match these filters.</p> : (
+      <p className="text-[12px] text-muted" role="status">{filtered.length} accounts · outstanding balances first.</p>
+      {filtered.length === 0 ? <p className="py-4 text-[13px] text-muted">No accounts match these filters.</p> : (
         <DataTable
           columns={[
-            { key: "learner", title: "Learner" }, { key: "class", title: "Class" },
-            { key: "items", title: "Bills", align: "right" }, { key: "billed", title: "Billed", align: "right" },
-            { key: "paid", title: "Paid", align: "right" }, { key: "balance", title: "Balance", align: "right" }, { key: "credit", title: "Credit", align: "right" },
-            { key: "open", title: "" },
+            { key: "learner", title: "Learner" },
+            { key: "billed", title: "Billed", align: "right" },
+            { key: "paid", title: "Paid", align: "right" },
+            { key: "balance", title: "Status" },
+            { key: "open", title: "", align: "right" },
           ]}
-          rows={visible.map((row) => ({
-            learner: <span className="font-semibold text-ink-950">{row.learner}</span>,
-            class: row.class_name ?? "—", items: row.items,
-            billed: <Money cents={row.billed_cents} />, paid: <Money cents={row.paid_cents} />,
-            balance: Number(row.balance_cents) > 0 ? <span className="font-semibold"><Money cents={row.balance_cents} /></span> : <span className="text-ok">cleared</span>,
-            credit: Number(row.credit_cents) > 0 ? <span className="text-ok"><Money cents={row.credit_cents} /></span> : "—",
-            open: <ViewStatementButton learnerId={row.learner_id} learner={row.learner} canEditItems={canEditItems} />,
-          }))}
+          rows={visible.map((row) => {
+            const bal = Number(row.balance_cents);
+            const cred = Number(row.credit_cents);
+            return {
+              learner: (
+                <div>
+                  <span className="font-semibold text-ink-950">{row.learner}</span>
+                  <span className="block text-[11.5px] text-muted">{row.class_name ?? "—"} · {row.items} {row.items === 1 ? "bill" : "bills"}</span>
+                </div>
+              ),
+              billed: <Money cents={row.billed_cents} />,
+              paid: <Money cents={row.paid_cents} />,
+              balance: bal > 0
+                ? <StatusPill tone="warn"><Money cents={row.balance_cents} /></StatusPill>
+                : cred > 0
+                  ? <StatusPill tone="ok">Credit <Money cents={row.credit_cents} /></StatusPill>
+                  : <StatusPill tone="ok">Cleared</StatusPill>,
+              open: <ViewStatementButton learnerId={row.learner_id} learner={row.learner} canEditItems={canEditItems} />,
+            };
+          })}
         />
       )}
       {filtered.length > INVOICE_PAGE_SIZE ? <div className="flex items-center justify-between gap-3 text-sm text-muted">
@@ -113,17 +126,26 @@ export function AddItemForm({ learners }: { learners: { id: string; name: string
   function submit(fd: FormData) {
     const learnerId = String(fd.get("learnerId") ?? "");
     const name = String(fd.get("name") ?? "").trim();
-    const amount = Number(String(fd.get("amount") ?? ""));
+    const amount = Number(String(fd.get("amount") ?? "").replace(/,/g, ""));
     if (!learnerId) return setErr("Choose the learner this bill is for.");
     if (name.length < 2) return setErr("Give the invoice line a name (min 2 letters).");
     if (!Number.isFinite(amount) || amount <= 0) return setErr("Enter the amount in Ksh (numbers only).");
     setErr(null);
     start(async () => {
       const r = await createInvoiceItemAction({ learnerId, name, amountCents: Math.round(amount * 100) });
-      if (r && "error" in r) return setErr(r.error ?? "Could not save.");
+      if (r && "error" in r) {
+        const msg = r.error ?? "Could not save.";
+        notifyToast({ tone: "danger", title: "Could not bill learner", body: msg });
+        return setErr(msg);
+      }
       const okMsg = (r as { ok?: boolean; error?: string });
-      if (okMsg && okMsg.ok === false) return setErr(okMsg.error ?? "Could not save.");
+      if (okMsg && okMsg.ok === false) {
+        const msg = okMsg.error ?? "Could not save.";
+        notifyToast({ tone: "danger", title: "Could not bill learner", body: msg });
+        return setErr(msg);
+      }
       setOk(`“${name}” billed — the statement updates below.`);
+      notifyToast({ tone: "ok", title: "Learner billed", body: `“${name}” added to ledger.` });
       setTimeout(() => setOk(null), 3000);
       router.refresh();
     });
@@ -151,12 +173,20 @@ export function AddItemForm({ learners }: { learners: { id: string; name: string
           </div>
           <div>
             <label className={labelCx} htmlFor="inv-amount">Amount (Ksh)</label>
-            <input id="inv-amount" name="amount" inputMode="decimal" className={inputCx} placeholder="2500" required />
+            <input
+              id="inv-amount"
+              name="amount"
+              inputMode="decimal"
+              onInput={(e) => { e.currentTarget.value = formatMoneyField(e.currentTarget.value); }}
+              className={inputCx}
+              placeholder="2,500"
+              required
+            />
           </div>
         </div>
-        {err ? <p className="text-sm font-semibold text-danger">{err}</p> : null}
-        {ok ? <p className="text-sm font-semibold text-ok">{ok}</p> : null}
-        <Button type="submit" disabled={pending}>{pending ? "Billing…" : "Bill learner"}</Button>
+        {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+        {ok ? <p className="text-[12.5px] font-semibold text-ok">{ok}</p> : null}
+        <Button type="submit" variant="primary" size="sm" className="h-11 rounded-[12px]" disabled={pending}>{pending ? "Billing…" : "Bill learner"}</Button>
       </form>
     </Card>
   );

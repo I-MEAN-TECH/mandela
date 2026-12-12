@@ -446,6 +446,32 @@ export class WebController {
     return web.upsertDiscount(tenant.dbName, principal, input);
   }
 
+  @Post("admin/fees/discounts/toggle")
+  @HttpCode(200)
+  async toggleFeeDiscount(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string(), active: z.boolean() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Only admin, principal or bursar can edit discounts" };
+    }
+    return web.toggleDiscount(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/fees/discounts/delete")
+  @HttpCode(200)
+  async deleteFeeDiscount(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Only admin, principal or bursar can delete discounts" };
+    }
+    return web.deleteDiscount(tenant.dbName, principal, input.id);
+  }
+
   /** Instalment plans (per learner-term). */
   @Get("admin/fees/plans")
   async feePlans(@Req() req: Request) {

@@ -10,6 +10,8 @@ import {
   applyFeeStructureAction,
   deleteFeeStructureAction,
   upsertFeeDiscountAction,
+  toggleFeeDiscountAction,
+  deleteFeeDiscountAction,
   createFeePlanAction,
   setFeeConsentAction,
   answerLevyAction,
@@ -561,6 +563,57 @@ export function LevyConsentDesk({
   );
 }
 
+export function DiscountActions({ id, name, active }: { id: string; name: string; active: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+
+  function toggle() {
+    start(async () => {
+      const r = await toggleFeeDiscountAction({ id, active: !active });
+      if (r.ok) {
+        notifyToast({ tone: "ok", title: active ? "Discount paused" : "Discount activated", body: name });
+        router.refresh();
+      } else {
+        notifyToast({ tone: "danger", title: "Could not update discount", body: r.error ?? "Failed" });
+      }
+    });
+  }
+
+  function remove() {
+    start(async () => {
+      const r = await deleteFeeDiscountAction(id);
+      if (r.ok) {
+        notifyToast({ tone: "ok", title: "Discount deleted", body: name });
+        router.refresh();
+      } else {
+        notifyToast({ tone: "danger", title: "Could not delete discount", body: r.error ?? "Failed" });
+      }
+    });
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={toggle}
+        className="h-7 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 disabled:opacity-50"
+      >
+        {active ? "Pause" : "Activate"}
+      </button>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={remove}
+        aria-label={`Delete ${name}`}
+        className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-danger hover:bg-danger-bg disabled:opacity-50"
+      >
+        <Trash2 size={11} aria-hidden /> Delete
+      </button>
+    </span>
+  );
+}
+
 export function DiscountForm({ classes }: { classes: { id: number; name: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -700,7 +753,15 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
             </div>
             <div>
               <label className={labelCx} htmlFor={`p${i + 1}-amount`}>Ksh</label>
-              <input id={`p${i + 1}-amount`} name={`p${i + 1}-amount`} inputMode="decimal" className={inputCx} placeholder="5,000" required />
+              <input
+                id={`p${i + 1}-amount`}
+                name={`p${i + 1}-amount`}
+                inputMode="decimal"
+                onInput={(e) => { e.currentTarget.value = formatMoneyField(e.currentTarget.value); }}
+                className={inputCx}
+                placeholder="5,000"
+                required
+              />
             </div>
           </div>
         ))}

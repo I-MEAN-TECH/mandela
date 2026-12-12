@@ -2123,6 +2123,46 @@ export async function upsertDiscount(
   });
 }
 
+export async function toggleDiscount(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string; active: boolean },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: number; name: string }>(
+      `UPDATE sibling_discount SET active = $2 WHERE id = $1 RETURNING id, name`,
+      [input.id, input.active],
+    );
+    if (!r.rowCount) return { ok: false as const, error: "Discount rule not found" };
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'fee.discount.toggle', 'sibling_discount', $2, $3)`,
+      [principal.userId, String(r.rows[0]!.id), JSON.stringify({ name: r.rows[0]!.name, active: input.active })],
+    );
+    return { ok: true as const };
+  });
+}
+
+export async function deleteDiscount(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: number; name: string }>(
+      `DELETE FROM sibling_discount WHERE id = $1 RETURNING id, name`,
+      [id],
+    );
+    if (!r.rowCount) return { ok: false as const, error: "Discount rule not found" };
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before)
+       VALUES ($1, 'staff', 'fee.discount.delete', 'sibling_discount', $2, $3)`,
+      [principal.userId, String(r.rows[0]!.id), JSON.stringify({ name: r.rows[0]!.name })],
+    );
+    return { ok: true as const };
+  });
+}
+
 export interface PlanRow {
   id: string; learner: string; class_name: string | null; plan_name: string;
   parts: number; total_cents: string; paid_cents: string; next_due: string | null;

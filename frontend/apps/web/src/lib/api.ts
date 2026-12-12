@@ -608,6 +608,12 @@ export async function applyFeeStructureAction(structureId: string) {
 export async function deleteFeeStructureAction(id: string) {
   return mutate("/web/admin/fees/structures/delete", { id });
 }
+export async function toggleFeeDiscountAction(input: { id: string; active: boolean }) {
+  return mutate("/web/admin/fees/discounts/toggle", input);
+}
+export async function deleteFeeDiscountAction(id: string) {
+  return mutate("/web/admin/fees/discounts/delete", { id });
+}
 export interface DiscountRow {
   id: string; name: string; class_name: string | null;
   applies_from: number; percent_off: string; active: boolean;
