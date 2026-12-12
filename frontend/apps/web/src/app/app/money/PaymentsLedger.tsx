@@ -88,13 +88,15 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
   return (
     <Card>
       <CardHead title="Payment ledger" sub="Newest first. Correct pending entries; reverse a confirmed mistake with a reason." />
-      <div className="grid gap-2 border-b border-paper-200 pb-s4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Payment filters">
-        <label className="text-[12px] font-semibold text-ink-700">Search receipt or learner<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder="Receipt, learner or class…" className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2.5 text-[12.5px]" /></label>
-        <label className="text-[12px] font-semibold text-ink-700">Class<select value={className} onChange={(event) => { setClassName(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]"><option value="">All classes</option>{classNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-        <label className="text-[12px] font-semibold text-ink-700">Method<select value={method} onChange={(event) => { setMethod(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]"><option value="">All methods</option>{METHODS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label className="text-[12px] font-semibold text-ink-700">State<select value={state} onChange={(event) => { setState(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]"><option value="">All states</option>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label className="text-[12px] font-semibold text-ink-700">From date<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]" /></label>
-        <label className="text-[12px] font-semibold text-ink-700">To date<input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px]" /></label>
+      <div className="mb-3.5 grid gap-2 border-b border-border pb-3.5 sm:grid-cols-2 lg:grid-cols-6" aria-label="Payment filters">
+        <label className="text-[12px] font-medium text-muted lg:col-span-2">Search<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder="Receipt, learner or class…" className="mt-1 h-9 w-full rounded-pill border border-border bg-paper-50 px-3.5 text-[12.5px] text-ink-950 focus:border-ink-950 focus:bg-surface focus:outline-none" /></label>
+        <label className="text-[12px] font-medium text-muted">Class<select value={className} onChange={(event) => { setClassName(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2.5 text-[12.5px] text-ink-950"><option value="">All classes</option>{classNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+        <label className="text-[12px] font-medium text-muted">Method<select value={method} onChange={(event) => { setMethod(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2.5 text-[12.5px] text-ink-950"><option value="">All methods</option>{METHODS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label className="text-[12px] font-medium text-muted">State<select value={state} onChange={(event) => { setState(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2.5 text-[12.5px] text-ink-950"><option value="">All states</option>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="text-[12px] font-medium text-muted">From<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2 text-[11.5px] text-ink-950" /></label>
+          <label className="text-[12px] font-medium text-muted">To<input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2 text-[11.5px] text-ink-950" /></label>
+        </div>
       </div>
       {loading ? <p className="py-2 text-sm text-muted" role="status">Updating payment list…</p> : null}
       {ledger.error ? (
@@ -217,7 +219,7 @@ function ViewDialog({ payment: p, onClose }: { payment: PaymentRow; onClose: () 
   const d = p.details ?? {};
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal onClick={onClose}>
-      <div className="w-full max-w-md rounded-sm border border-border bg-surface p-s5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-display text-lg font-bold">Receipt {p.receipt_no}</h3>
           <StatusPill tone={p.state === "confirmed" ? "ok" : "warn"}>{p.state}</StatusPill>
@@ -326,7 +328,7 @@ function EditDialog({ payment: p, onClose, onSaved }: {
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-sm border border-border bg-surface p-s5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(e) => e.stopPropagation()}>
         <h3 className="font-display text-lg font-bold">Edit {p.receipt_no}</h3>
         <p className="mt-1 text-[12.5px] text-muted">Every change is written to the audit log with what it was before.</p>
         <div className="mt-s4 grid gap-2 text-[13px]">
@@ -404,7 +406,7 @@ function ReverseDialog({ payment, onClose, onSaved }: {
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal aria-labelledby="reverse-payment-title" onClick={onClose}>
-      <form className="w-full max-w-md rounded-sm border border-border bg-surface p-s5 shadow-lg" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+      <form className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
         <h3 id="reverse-payment-title" className="font-display text-lg font-bold text-ink-950">Reverse receipt {payment.receipt_no}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">This marks the receipt as reversed and removes it from collected totals. It does not move money or issue a refund. Keep the reason in the audit trail.</p>
         <label htmlFor="reverse-payment-reason" className="mt-s4 block text-sm font-semibold text-ink-800">Reason</label>
