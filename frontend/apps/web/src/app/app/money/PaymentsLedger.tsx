@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import { getPayments, reversePaymentAction, updatePaymentAction, type PaymentLedgerData, type PaymentRow, type PaymentDetails } from "@/lib/api";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
@@ -195,6 +196,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
           onSaved={(text) => {
             setEditing(null);
             setMsg({ ok: true, text });
+            notifyToast({ tone: "ok", title: "Payment updated", body: text });
             router.refresh();
           }}
         />
@@ -206,6 +208,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
           onSaved={(text) => {
             setReversing(null);
             setMsg({ ok: true, text });
+            notifyToast({ tone: "warn", title: "Payment reversed", body: text });
             router.refresh();
           }}
         />

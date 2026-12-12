@@ -9,6 +9,7 @@ import { BellMenu } from "@/components/BellMenu";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { NAV_CHILDREN, iconForTab, labelForRoleTab, tabToHref } from "./navModules";
 import { SyncBanner } from "@/components/SyncBanner";
+import { ToastHost } from "@/components/ToastHost";
 import { LogOut } from "lucide-react";
 import { SubChips } from "./SubChips";
 import { MobileNav } from "./MobileNav";
@@ -202,6 +203,7 @@ export function AppShell({
         </div>
       </div>
       <MobileNav tabs={shown} />
+      <ToastHost />
     </div>
   );
 }

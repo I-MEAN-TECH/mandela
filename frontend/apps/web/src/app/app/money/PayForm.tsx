@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { useState } from "react";
 import { Button, EmptyState, Money, Wizard } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import type { LearnerRow, PaymentDetails } from "@/lib/api";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
@@ -413,10 +414,20 @@ export function PayForm({
               state: pendingVerification && (method === "bank" || method === "cheque") ? "pending" : "confirmed",
             });
           } catch {
+            notifyToast({ tone: "danger", title: "Payment status uncertain", body: "Check Recent payments before trying again." });
             return { error: "We couldn’t confirm whether this payment was saved. Check Recent payments before trying again." };
           }
-          if (!res.ok) return { error: res.error || "Payment could not be saved. Check the details and try again." };
+          if (!res.ok) {
+            const msg = res.error || "Payment could not be saved. Check the details and try again.";
+            notifyToast({ tone: "danger", title: "Payment not saved", body: msg });
+            return { error: msg };
+          }
           const receipt = (res.data as { receipt_no?: string } | undefined)?.receipt_no;
+          notifyToast({
+            tone: "ok",
+            title: "Payment recorded",
+            body: receipt ? `Receipt ${receipt}${pendingVerification ? " (pending confirmation)" : " (confirmed)"}` : undefined,
+          });
           setSavedReceiptNo(receipt ?? null);
           setAmount("");
           setReference("");

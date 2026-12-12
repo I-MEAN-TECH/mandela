@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import { decideApprovalAction, completeTaskAction, type PulseApproval, type PulseTask } from "@/lib/api";
 import { ButtonLink } from "@/components/ButtonLink";
 
@@ -27,9 +28,12 @@ export function PulseActions({ approvals, tasks }: { approvals: PulseApproval[];
       const res = await fn();
       setBusy(null);
       if (!res.ok) {
-        setErr(res.error ?? "Failed");
+        const msg = res.error ?? "Failed";
+        notifyToast({ tone: "danger", title: "Action failed", body: msg });
+        setErr(msg);
         return;
       }
+      notifyToast({ tone: "ok", title: "Updated", body: "Action saved to the school record." });
       setReasons((r) => (id in r ? { ...r, [id]: "" } : r));
       router.refresh();
     });

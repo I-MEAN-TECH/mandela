@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import {
   upsertFeeStructureAction,
   applyFeeStructureAction,
@@ -104,8 +105,14 @@ export function FeesWorkbench({
         amountCents: Math.round(shillings * 100),
         isOptional,
       });
-      if (r && "error" in r) return setErr(r.error ?? "Could not save.");
-      setOk(selectedId ? "Fee structure updated." : "Fee structure created.");
+      if (r && "error" in r) {
+        const msg = r.error ?? "Could not save.";
+        notifyToast({ tone: "danger", title: "Could not save fee structure", body: msg });
+        return setErr(msg);
+      }
+      const title = selectedId ? "Fee structure updated" : "Fee structure created";
+      setOk(title);
+      notifyToast({ tone: "ok", title, body: cleanName });
       if (!selectedId) {
         setName("");
         setClassId("");
@@ -122,9 +129,13 @@ export function FeesWorkbench({
     start(async () => {
       const r = await deleteFeeStructureAction(id);
       setConfirmDeleteId(null);
-      if (r && "error" in r && r.error) return setErr(r.error);
+      if (r && "error" in r && r.error) {
+        notifyToast({ tone: "danger", title: "Could not delete fee structure", body: r.error });
+        return setErr(r.error);
+      }
       if (selectedId === id) startCreate();
       setOk("Fee structure deleted.");
+      notifyToast({ tone: "ok", title: "Fee structure deleted" });
       router.refresh();
     });
   }
@@ -394,9 +405,22 @@ export function ApplyButton({ structureId, name }: { structureId: string; name: 
   function apply() {
     start(async () => {
       const r = await applyFeeStructureAction(structureId);
-      if (r && "error" in r) return setMsg(r.error ?? "Could not apply.");
+      if (r && "error" in r) {
+        const errText = r.error ?? "Could not apply.";
+        notifyToast({ tone: "danger", title: `Could not apply “${name}”`, body: errText });
+        return setMsg(errText);
+      }
       const applied = (r as { applied?: number })?.applied ?? 0;
-      setMsg(`${applied} ${applied === 1 ? "bill" : "bills"} created for “${name}”.`);
+      const body =
+        applied === 0
+          ? "All eligible learners are already billed — 0 new bills created."
+          : `${applied} new learner ${applied === 1 ? "bill" : "bills"} created.`;
+      setMsg(applied === 0 ? "Already billed (0 new)" : `${applied} new ${applied === 1 ? "bill" : "bills"}`);
+      notifyToast({
+        tone: applied === 0 ? "neutral" : "ok",
+        title: applied === 0 ? `No changes for “${name}”` : `Applied “${name}”`,
+        body,
+      });
       router.refresh();
     });
   }
@@ -424,7 +448,16 @@ export function ConsentToggle({ structureId, isOptional }: { structureId: string
   function flip() {
     start(async () => {
       const r = await setFeeConsentAction({ id: Number(structureId), isOptional: !isOptional });
-      if (r.ok) router.refresh();
+      if (r.ok) {
+        notifyToast({
+          tone: "ok",
+          title: "Billing mode updated",
+          body: isOptional ? "Switched to automatic billing." : "Switched to optional (consent-first).",
+        });
+        router.refresh();
+      } else {
+        notifyToast({ tone: "danger", title: "Could not update billing mode", body: r.error ?? "Failed" });
+      }
     });
   }
 
@@ -462,7 +495,17 @@ export function LevyConsentDesk({
     }
     start(async () => {
       const r = await answerLevyAction({ structureId, learnerId, choice });
-      setMsg(r.ok ? { ok: true, text: choice === "granted" ? "Consent granted — the levy bills." : "Declined — off the bill." } : { ok: false, text: r.error ?? "Failed" });
+      const text = r.ok
+        ? choice === "granted"
+          ? "Consent granted — the levy bills."
+          : "Declined — off the bill."
+        : r.error ?? "Failed";
+      setMsg({ ok: r.ok, text });
+      notifyToast({
+        tone: r.ok ? "ok" : "danger",
+        title: r.ok ? "Consent recorded" : "Could not record consent",
+        body: text,
+      });
       if (r.ok) router.refresh();
     });
   }
@@ -538,7 +581,12 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
         percentOff: percent,
         active: true,
       });
-      if (r && "error" in r) return setErr(r.error ?? "Could not save.");
+      if (r && "error" in r) {
+        const msg = r.error ?? "Could not save.";
+        notifyToast({ tone: "danger", title: "Could not save discount rule", body: msg });
+        return setErr(msg);
+      }
+      notifyToast({ tone: "ok", title: "Sibling discount saved", body: name });
       router.refresh();
     });
   }
@@ -602,8 +650,13 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
     setErr(null);
     start(async () => {
       const r = await createFeePlanAction({ learnerId, name, parts });
-      if (r && "error" in r) return setErr(r.error ?? "Could not save.");
+      if (r && "error" in r) {
+        const msg = r.error ?? "Could not save.";
+        notifyToast({ tone: "danger", title: "Could not save instalment plan", body: msg });
+        return setErr(msg);
+      }
       setNParts(3);
+      notifyToast({ tone: "ok", title: "Instalment plan saved", body: name });
       router.refresh();
     });
   }
