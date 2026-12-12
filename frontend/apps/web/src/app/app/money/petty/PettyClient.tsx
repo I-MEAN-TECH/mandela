@@ -32,6 +32,8 @@ export function PettyClient({
   const [search, setSearch] = useState("");
   const [dirFilter, setDirFilter] = useState<"" | "spend" | "topup">("");
   const [centerFilter, setCenterFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
 
@@ -48,19 +50,22 @@ export function PettyClient({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.recent.filter((t) => {
+      const day = t.spent_on.slice(0, 10);
       if (dirFilter && t.direction !== dirFilter) return false;
       if (centerFilter && t.cost_center !== centerFilter) return false;
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
       if (q) {
         const hay = `${t.description ?? ""} ${t.cost_center} ${t.raised_by ?? ""} ${t.spent_on}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data.recent, search, dirFilter, centerFilter]);
+  }, [data.recent, search, dirFilter, centerFilter, dateFrom, dateTo]);
 
   const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
   const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
-  const hasFilters = Boolean(search || dirFilter || centerFilter);
+  const hasFilters = Boolean(search || dirFilter || centerFilter || dateFrom || dateTo);
 
   function exportLedgerCsv() {
     const cell = (value: string) => {
@@ -176,6 +181,8 @@ export function PettyClient({
                       setSearch("");
                       setDirFilter("");
                       setCenterFilter("");
+                      setDateFrom("");
+                      setDateTo("");
                       setPage(0);
                     }}
                   >
@@ -184,7 +191,7 @@ export function PettyClient({
                 ) : null}
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr]">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_auto_auto]">
                 <input
                   type="search"
                   aria-label="Search petty cash ledger"
@@ -212,6 +219,26 @@ export function PettyClient({
                     </option>
                   ))}
                 </select>
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    setPage(0);
+                  }}
+                  className={inputCx}
+                />
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={dateTo}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    setPage(0);
+                  }}
+                  className={inputCx}
+                />
               </div>
 
               {filtered.length === 0 ? (
@@ -299,19 +326,22 @@ function RecordForm({ centers, onDone }: { centers: string[]; onDone: () => void
   const [direction, setDirection] = useState<"topup" | "spend">("spend");
   const [shillings, setShillings] = useState("");
   const [costCenter, setCostCenter] = useState(centers[0] ?? "general");
+  const [customCenter, setCustomCenter] = useState("");
   const [description, setDescription] = useState("");
   const [spentOn, setSpentOn] = useState(() => new Date().toISOString().slice(0, 10));
 
   const submit = () => {
     setErr(null);
     const n = Number(shillings.replace(/,/g, ""));
+    const finalCenter = costCenter === "__custom__" ? customCenter.trim().toLowerCase() : costCenter;
     if (!Number.isFinite(n) || n <= 0) return setErr("Enter an amount in shillings.");
+    if (!finalCenter) return setErr("Enter a cost center name.");
     if (description.trim().length < 3) return setErr("What was the money for? (3+ letters)");
     start(async () => {
       const r = await recordPettyAction({
         direction,
         amountCents: Math.round(n * 100),
-        costCenter,
+        costCenter: finalCenter,
         description: description.trim(),
         spentOn: spentOn || undefined,
       });
@@ -322,13 +352,14 @@ function RecordForm({ centers, onDone }: { centers: string[]; onDone: () => void
       }
       setShillings("");
       setDescription("");
+      setCustomCenter("");
       const needs = r && "needsApproval" in r && r.needsApproval;
       notifyToast({
         tone: needs ? "warn" : "ok",
         title: needs ? "Queued for leader approval" : direction === "topup" ? "Float topped up" : "Spend recorded",
         body: needs
           ? `Ksh ${n.toLocaleString("en-KE")} exceeds threshold and awaits approval.`
-          : `Ksh ${n.toLocaleString("en-KE")} added to ${costCenter}.`,
+          : `Ksh ${n.toLocaleString("en-KE")} added to ${finalCenter}.`,
       });
       onDone();
     });
@@ -413,7 +444,17 @@ function RecordForm({ centers, onDone }: { centers: string[]; onDone: () => void
                 {c}
               </option>
             ))}
+            <option value="__custom__">+ New cost center…</option>
           </select>
+          {costCenter === "__custom__" ? (
+            <input
+              aria-label="New cost center name"
+              value={customCenter}
+              onChange={(e) => setCustomCenter(e.target.value)}
+              placeholder="e.g. science-lab"
+              className={`mt-2 ${inputCx}`}
+            />
+          ) : null}
         </div>
         <div>
           <label className={labelCx} htmlFor="pc-why">
@@ -549,6 +590,7 @@ function BudgetCard({
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const [costCenter, setCostCenter] = useState(centers[0] ?? "general");
+  const [customCenter, setCustomCenter] = useState("");
   const [shillings, setShillings] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -556,9 +598,11 @@ function BudgetCard({
   const submit = () => {
     setErr(null);
     const n = Number(shillings.replace(/,/g, ""));
+    const finalCenter = costCenter === "__custom__" ? customCenter.trim().toLowerCase() : costCenter;
+    if (!finalCenter) return setErr("Enter a cost center name.");
     if (!Number.isFinite(n) || n < 0) return setErr("Enter the budget in shillings.");
     start(async () => {
-      const r = await upsertBudgetAction({ costCenter, budgetCents: Math.round(n * 100) });
+      const r = await upsertBudgetAction({ costCenter: finalCenter, budgetCents: Math.round(n * 100) });
       if (r && "error" in r && r.error) {
         setErr(r.error);
         notifyToast({ tone: "danger", title: "Could not save budget", body: r.error });
@@ -566,9 +610,10 @@ function BudgetCard({
       }
       setEditing(false);
       setShillings("");
+      setCustomCenter("");
       notifyToast({
         tone: "ok",
-        title: `Budget saved · ${costCenter}`,
+        title: `Budget saved · ${finalCenter}`,
         body: `Term limit set to Ksh ${n.toLocaleString("en-KE")}.`,
       });
       onDone();
@@ -614,7 +659,17 @@ function BudgetCard({
                     {c}
                   </option>
                 ))}
+                <option value="__custom__">+ New cost center…</option>
               </select>
+              {costCenter === "__custom__" ? (
+                <input
+                  aria-label="New budget cost center"
+                  value={customCenter}
+                  onChange={(e) => setCustomCenter(e.target.value)}
+                  placeholder="e.g. sports"
+                  className={`mt-2 ${inputCx}`}
+                />
+              ) : null}
             </div>
             <div>
               <label className={labelCx} htmlFor="pb-amt">
