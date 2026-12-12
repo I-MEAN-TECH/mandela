@@ -908,7 +908,7 @@ export interface SlipRow {
   phone: string | null; days_worked: number; basic_cents: string;
   allowances: Record<string, number>; gross_cents: string; paye_cents: string;
   shif_cents: string; housing_cents: string; nssf_cents: string;
-  other_cents: string; net_cents: string;
+  other_cents: string; net_cents: string; confirmed_at?: string | null;
 }
 export async function getPayrollRun(runId: string) {
   return read<{ run: PayrollRunRow; slips: SlipRow[] } | { error: string }>(
@@ -916,13 +916,22 @@ export async function getPayrollRun(runId: string) {
   );
 }
 export async function computePayrollAction(input: { period: string; workingDays?: number }) {
-  return mutate("/web/admin/payroll/runs/compute", input);
+  const res = await mutate("/web/admin/payroll/runs/compute", input);
+  if (res.ok) revalidatePath("/app/money/payroll");
+  return res;
 }
 export async function approvePayrollAction(input: { runId: string; reason: string }) {
-  return mutate("/web/admin/payroll/runs/approve", input);
+  const res = await mutate("/web/admin/payroll/runs/approve", input);
+  if (res.ok) revalidatePath("/app/money/payroll");
+  return res;
 }
 export async function disbursePayrollAction(input: { runId: string; how: "bank-file" | "manual" | "mpesa" }) {
-  return mutate("/web/admin/payroll/runs/disburse", input);
+  const res = await mutate("/web/admin/payroll/runs/disburse", input);
+  if (res.ok) {
+    revalidatePath("/app/money/payroll");
+    revalidatePath("/app/money");
+  }
+  return res;
 }
 
 /** Guardians & Parents — the contact register + CSV import (admin/principal). */
@@ -2148,10 +2157,17 @@ export async function commitSwitchingImportAction(input: { id: string }) {
 }
 
 export async function confirmPayslipAction(input: { payslipId: string; note?: string | null }) {
-  return mutate("/web/admin/payroll/payslip/confirm", input);
+  const res = await mutate("/web/admin/payroll/payslip/confirm", input);
+  if (res.ok) revalidatePath("/app/money/payroll");
+  return res;
 }
 export async function reconcilePayrollRunAction(input: { runId: string; note?: string | null }) {
-  return mutate("/web/admin/payroll/run/reconcile", input);
+  const res = await mutate("/web/admin/payroll/run/reconcile", input);
+  if (res.ok) {
+    revalidatePath("/app/money/payroll");
+    revalidatePath("/app/money");
+  }
+  return res as { ok: boolean; error?: string; data?: { confirmed?: number; total?: number } };
 }
 export interface PayrollVsCollections { month: string; collected_cents: number; payroll_cents: number }[]
 export async function getPayrollVsCollections() {

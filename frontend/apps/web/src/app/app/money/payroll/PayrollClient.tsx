@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { Button, Card, CardHead, DataTable, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
@@ -12,7 +12,10 @@ import {
   computePayrollAction,
   approvePayrollAction,
   disbursePayrollAction,
+  confirmPayslipAction,
+  reconcilePayrollRunAction,
   type ContractRow,
+  type PayrollDashData,
   type PayrollRunRow,
   type SlipRow,
 } from "@/lib/api";
@@ -119,7 +122,7 @@ export function RunLauncher({
                 >
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-semibold">{r.period}</span>
-                    <StatusPill tone={r.state === "disbursed" || r.state === "approved" ? "ok" : r.state === "computed" ? "warn" : "neutral"}>
+                    <StatusPill tone={r.state === "disbursed" || r.state === "approved" || r.state === "reconciled" ? "ok" : r.state === "computed" ? "warn" : "neutral"}>
                       {r.state}
                     </StatusPill>
                   </div>
@@ -141,6 +144,73 @@ export function RunLauncher({
   );
 }
 
+export function StatutoryAndChartCard({ dash }: { dash: PayrollDashData }) {
+  const maxVal = Math.max(
+    1,
+    ...dash.chart.flatMap((m) => [Number(m.payroll ?? 0), Number(m.collections ?? 0)]),
+  );
+
+  return (
+    <Card className="min-w-0">
+      <CardHead title="Affordability & statutory checks" sub="Payroll vs fee collections + monthly filing calendar" />
+
+      {dash.chart.length > 0 ? (
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between text-[11.5px] text-muted">
+            <span>Monthly payroll vs collections</span>
+            <span className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-ink-950" /> Collections</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-accent" /> Payroll</span>
+            </span>
+          </div>
+          <div className="grid gap-2">
+            {dash.chart.slice(-4).map((m) => {
+              const colPct = Math.round((Number(m.collections ?? 0) / maxVal) * 100);
+              const payPct = Math.round((Number(m.payroll ?? 0) / maxVal) * 100);
+              return (
+                <div key={m.month} className="grid gap-1 rounded-[10px] border border-border bg-paper-50 px-3 py-2 text-[11.5px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-semibold text-ink-950">{m.month}</span>
+                    <span className="tabular-nums text-muted">
+                      Ksh {(Number(m.payroll ?? 0) / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })} /{" "}
+                      {(Number(m.collections ?? 0) / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
+                  <div className="grid gap-1">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-200">
+                      <div className="h-full rounded-full bg-ink-950" style={{ width: `${colPct}%` }} />
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-200">
+                      <div className="h-full rounded-full bg-accent" style={{ width: `${payPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {dash.checks.length > 0 ? (
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="mb-2 text-[12px] font-semibold text-ink-950">Statutory filings</p>
+          <div className="grid gap-1.5">
+            {dash.checks.map((c) => (
+              <div key={c.key} className="flex items-center justify-between gap-2 rounded-[10px] border border-border bg-paper-50 px-3 py-2 text-[12px]">
+                <span className="font-medium text-ink-950">{c.label}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11.5px] text-muted">{c.due}</span>
+                  <StatusPill tone={c.overdue ? "danger" : "warn"}>{c.overdue ? "Overdue" : "Due"}</StatusPill>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
 export function RunDetail({
   run,
   slips,
@@ -155,10 +225,15 @@ export function RunDetail({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [reason, setReason] = useState("");
+  const [reconcileNote, setReconcileNote] = useState("");
   const [search, setSearch] = useState("");
   const [popFilter, setPopFilter] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [viewingSlip, setViewingSlip] = useState<SlipRow | null>(null);
+  const [confirmedLocal, setConfirmedLocal] = useState<Record<string, boolean>>({});
+
+  const isDisbursed = run.state === "disbursed" || run.state === "reconciled";
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -171,6 +246,8 @@ export function RunDetail({
 
   const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
   const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const confirmedCount = slips.filter((s) => Boolean(s.confirmed_at) || confirmedLocal[s.id]).length;
 
   const totals = slips.reduce(
     (a, s) => ({
@@ -189,11 +266,12 @@ export function RunDetail({
       const safe = /^[=+@-]/.test(value) ? `'${value}` : value;
       return `"${safe.replaceAll('"', '""')}"`;
     };
-    const header = ["Staff", "Population", "Basic (Ksh)", "PAYE (Ksh)", "SHIF (Ksh)", "Housing (Ksh)", "NSSF (Ksh)", "Net (Ksh)"];
+    const header = ["Staff", "Population", "Basic (Ksh)", "Gross (Ksh)", "PAYE (Ksh)", "SHIF (Ksh)", "Housing (Ksh)", "NSSF (Ksh)", "Net (Ksh)"];
     const body = filtered.map((s) => [
       s.staff_name,
       s.population,
       (Number(s.basic_cents) / 100).toFixed(2),
+      (Number(s.gross_cents) / 100).toFixed(2),
       (Number(s.paye_cents) / 100).toFixed(2),
       (Number(s.shif_cents) / 100).toFixed(2),
       (Number(s.housing_cents) / 100).toFixed(2),
@@ -230,6 +308,19 @@ export function RunDetail({
         router.refresh();
       } else {
         notifyToast({ tone: "danger", title: "Disbursement failed", body: r.error ?? "Failed" });
+      }
+    });
+  }
+
+  function confirmOneSlip(slip: SlipRow) {
+    start(async () => {
+      const r = await confirmPayslipAction({ payslipId: slip.id });
+      if (r.ok) {
+        setConfirmedLocal((prev) => ({ ...prev, [slip.id]: true }));
+        notifyToast({ tone: "ok", title: `Payslip confirmed · ${slip.staff_name}`, body: `Recorded against ${run.period} bank clearance.` });
+        router.refresh();
+      } else {
+        notifyToast({ tone: "danger", title: "Could not confirm payslip", body: r.error ?? "Failed" });
       }
     });
   }
@@ -280,7 +371,7 @@ export function RunDetail({
       </div>
 
       <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-border">
-        <table className="w-full min-w-[740px] border-collapse text-left text-[13px]">
+        <table className="w-full min-w-[780px] border-collapse text-left text-[13px]">
           <thead>
             <tr>
               <th className="bg-paper-50 px-3 py-3 text-[12px] font-medium text-muted">Staff</th>
@@ -291,25 +382,54 @@ export function RunDetail({
               <th className="bg-paper-50 px-3 py-3 text-right text-[12px] font-medium text-muted">Housing</th>
               <th className="bg-paper-50 px-3 py-3 text-right text-[12px] font-medium text-muted">NSSF</th>
               <th className="bg-paper-50 px-3 py-3 text-right text-[12px] font-medium text-muted">Net</th>
+              <th className="bg-paper-50 px-3 py-3 text-right text-[12px] font-medium text-muted">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {visible.map((s) => (
-              <tr key={s.id} className="border-t border-border transition-colors hover:bg-paper-50">
-                <td className="px-3 py-2.5 font-semibold text-ink-950">{s.staff_name}</td>
-                <td className="px-3 py-2.5">
-                  <span className="rounded-pill border border-border bg-paper-50 px-2 py-0.5 font-mono text-[10px] uppercase text-muted">
-                    {s.population}
-                  </span>
-                </td>
-                <td className="numeral px-3 py-2.5 text-right"><Money cents={Number(s.basic_cents)} /></td>
-                <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.paye_cents)} /></td>
-                <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.shif_cents)} /></td>
-                <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.housing_cents)} /></td>
-                <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.nssf_cents)} /></td>
-                <td className="numeral px-3 py-2.5 text-right font-semibold text-ink-950"><Money cents={Number(s.net_cents)} /></td>
-              </tr>
-            ))}
+            {visible.map((s) => {
+              const isConfirmed = Boolean(s.confirmed_at) || Boolean(confirmedLocal[s.id]);
+              return (
+                <tr key={s.id} className="border-t border-border transition-colors hover:bg-paper-50">
+                  <td className="px-3 py-2.5 font-semibold text-ink-950">{s.staff_name}</td>
+                  <td className="px-3 py-2.5">
+                    <span className="rounded-pill border border-border bg-paper-50 px-2 py-0.5 font-mono text-[10px] uppercase text-muted">
+                      {s.population}
+                    </span>
+                  </td>
+                  <td className="numeral px-3 py-2.5 text-right"><Money cents={Number(s.basic_cents)} /></td>
+                  <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.paye_cents)} /></td>
+                  <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.shif_cents)} /></td>
+                  <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.housing_cents)} /></td>
+                  <td className="numeral px-3 py-2.5 text-right text-muted"><Money cents={Number(s.nssf_cents)} /></td>
+                  <td className="numeral px-3 py-2.5 text-right font-semibold text-ink-950"><Money cents={Number(s.net_cents)} /></td>
+                  <td className="px-3 py-2.5 text-right">
+                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setViewingSlip(s)}
+                        className="inline-flex min-h-[32px] items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                      >
+                        Slip
+                      </button>
+                      {isDisbursed ? (
+                        isConfirmed ? (
+                          <StatusPill tone="ok">Paid</StatusPill>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => confirmOneSlip(s)}
+                            className="inline-flex min-h-[32px] items-center rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                          >
+                            Confirm
+                          </button>
+                        )
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr className="border-t border-border bg-paper-50">
@@ -321,6 +441,7 @@ export function RunDetail({
               <td className="numeral px-3 py-2.5 text-right font-semibold"><Money cents={totals.housing} /></td>
               <td className="numeral px-3 py-2.5 text-right font-semibold"><Money cents={totals.nssf} /></td>
               <td className="numeral px-3 py-2.5 text-right font-semibold text-ink-950"><Money cents={totals.net} /></td>
+              <td />
             </tr>
           </tfoot>
         </table>
@@ -385,7 +506,112 @@ export function RunDetail({
           </Button>
         </div>
       ) : null}
+
+      {run.state === "disbursed" && canPrepare ? (
+        <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
+          <div className="min-w-[220px] flex-1">
+            <label htmlFor="payroll-reconcile-note" className={labelCx}>
+              Bank reconciliation ({confirmedCount}/{slips.length} payslips confirmed)
+            </label>
+            <input
+              id="payroll-reconcile-note"
+              value={reconcileNote}
+              onChange={(e) => setReconcileNote(e.target.value)}
+              placeholder="Optional bank statement reference…"
+              className={inputCx}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-10 rounded-[12px]"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await reconcilePayrollRunAction({ runId: run.id, note: reconcileNote.trim() || null });
+                if (r.ok) {
+                  notifyToast({
+                    tone: "ok",
+                    title: `Run reconciled · ${run.period}`,
+                    body: `${r.data?.confirmed ?? confirmedCount} of ${r.data?.total ?? slips.length} payslips confirmed.`,
+                  });
+                  router.refresh();
+                } else {
+                  notifyToast({ tone: "danger", title: "Could not reconcile run", body: r.error ?? "Confirm all payslips first." });
+                }
+              })
+            }
+          >
+            Reconcile run
+          </Button>
+        </div>
+      ) : null}
+
+      {viewingSlip ? <SlipDialog run={run} slip={viewingSlip} onClose={() => setViewingSlip(null)} /> : null}
     </Card>
+  );
+}
+
+function SlipDialog({ run, slip, onClose }: { run: PayrollRunRow; slip: SlipRow; onClose: () => void }) {
+  const allowanceEntries = Object.entries(slip.allowances ?? {}).filter(([, v]) => Number(v) > 0);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/45 p-4" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Payslip · {run.period}</p>
+            <h3 className="font-display text-lg font-bold text-ink-950">{slip.staff_name}</h3>
+            <p className="text-[12px] text-muted">{slip.staff_role} · {slip.population.toUpperCase()} · {slip.days_worked} days</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close payslip"
+            className="grid h-8 w-8 place-items-center rounded-pill border border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
+          >
+            <X size={15} aria-hidden />
+          </button>
+        </div>
+
+        <dl className="mt-3 grid gap-2 text-[13px]">
+          <SlipRowLine k="Basic salary" cents={Number(slip.basic_cents)} />
+          {allowanceEntries.map(([name, cents]) => (
+            <SlipRowLine key={name} k={`${name} allowance`} cents={Number(cents)} />
+          ))}
+          <SlipRowLine k="Gross pay" cents={Number(slip.gross_cents)} strong />
+          <SlipRowLine k="PAYE" cents={-Number(slip.paye_cents)} />
+          <SlipRowLine k="SHIF" cents={-Number(slip.shif_cents)} />
+          <SlipRowLine k="Housing levy" cents={-Number(slip.housing_cents)} />
+          <SlipRowLine k="NSSF" cents={-Number(slip.nssf_cents)} />
+          {Number(slip.other_cents) > 0 ? <SlipRowLine k="Other deductions" cents={-Number(slip.other_cents)} /> : null}
+        </dl>
+
+        <div className="mt-3 flex items-center justify-between rounded-[12px] bg-accent px-4 py-3 text-ink-950">
+          <span className="text-[12px] font-semibold uppercase tracking-wide">Net pay</span>
+          <span className="font-display text-xl font-extrabold tabular-nums">
+            <Money cents={Number(slip.net_cents)} />
+          </span>
+        </div>
+
+        <div className="mt-4 flex justify-end gap-2 print:hidden">
+          <Button variant="secondary" size="sm" onClick={() => window.print()}>Print payslip</Button>
+          <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SlipRowLine({ k, cents, strong }: { k: string; cents: number; strong?: boolean }) {
+  const neg = cents < 0;
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-1.5 last:border-b-0">
+      <dt className={strong ? "font-semibold text-ink-950" : "text-muted"}>{k}</dt>
+      <dd className={`tabular-nums ${strong ? "font-semibold text-ink-950" : neg ? "text-danger" : "text-ink-950"}`}>
+        {neg ? "−" : ""}
+        <Money cents={Math.abs(cents)} />
+      </dd>
+    </div>
   );
 }
 
@@ -408,6 +634,8 @@ export function ContractsCard({
   const [staffId, setStaffId] = useState("");
   const [population, setPopulation] = useState<"bom" | "term">("bom");
   const [basic, setBasic] = useState("");
+  const [houseAllowance, setHouseAllowance] = useState("");
+  const [transportAllowance, setTransportAllowance] = useState("");
   const [frequency, setFrequency] = useState<"monthly" | "termly">("monthly");
   const [effectiveFrom, setEffectiveFrom] = useState(() => new Date().toISOString().slice(0, 10));
   const [editingName, setEditingName] = useState<string | null>(null);
@@ -425,6 +653,8 @@ export function ContractsCard({
     setStaffId(c.staff_id);
     setPopulation(c.population === "term" ? "term" : "bom");
     setBasic(formatMoneyField(String(Number(c.basic_cents) / 100)));
+    setHouseAllowance(c.allowances?.house ? formatMoneyField(String(Number(c.allowances.house) / 100)) : "");
+    setTransportAllowance(c.allowances?.transport ? formatMoneyField(String(Number(c.allowances.transport) / 100)) : "");
     setFrequency(c.frequency === "termly" ? "termly" : "monthly");
     setEffectiveFrom(c.effective_from.slice(0, 10));
     setEditingName(c.staff_name);
@@ -435,6 +665,8 @@ export function ContractsCard({
     setStaffId("");
     setPopulation("bom");
     setBasic("");
+    setHouseAllowance("");
+    setTransportAllowance("");
     setFrequency("monthly");
     setEffectiveFrom(new Date().toISOString().slice(0, 10));
     setEditingName(null);
@@ -537,12 +769,19 @@ export function ContractsCard({
             e.preventDefault();
             const amountNum = Number(basic.replace(/,/g, ""));
             if (!staffId || !Number.isFinite(amountNum) || amountNum <= 0) return;
+            const allowances: Record<string, number> = {};
+            const houseNum = Number(houseAllowance.replace(/,/g, ""));
+            const transportNum = Number(transportAllowance.replace(/,/g, ""));
+            if (Number.isFinite(houseNum) && houseNum > 0) allowances.house = Math.round(houseNum * 100);
+            if (Number.isFinite(transportNum) && transportNum > 0) allowances.transport = Math.round(transportNum * 100);
+
             start(async () => {
               const r = await upsertContractAction({
                 staffId,
                 population,
                 basicCents: Math.round(amountNum * 100),
                 frequency,
+                ...(Object.keys(allowances).length > 0 ? { allowances } : {}),
                 effectiveFrom,
               });
               if (r.ok) {
@@ -626,6 +865,28 @@ export function ContractsCard({
                 className={inputCx}
               />
             </div>
+          </div>
+          <div>
+            <label htmlFor="ctr-house" className={labelCx}>House allowance (Ksh, optional)</label>
+            <input
+              id="ctr-house"
+              value={houseAllowance}
+              onChange={(e) => setHouseAllowance(formatMoneyField(e.target.value))}
+              inputMode="decimal"
+              placeholder="0"
+              className={inputCx}
+            />
+          </div>
+          <div>
+            <label htmlFor="ctr-transport" className={labelCx}>Transport allowance (Ksh, optional)</label>
+            <input
+              id="ctr-transport"
+              value={transportAllowance}
+              onChange={(e) => setTransportAllowance(formatMoneyField(e.target.value))}
+              inputMode="decimal"
+              placeholder="0"
+              className={inputCx}
+            />
           </div>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" variant="primary" size="sm" className="h-10 rounded-[12px]" disabled={pending || !staffId || !basic}>

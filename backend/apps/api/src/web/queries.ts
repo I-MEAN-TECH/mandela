@@ -4573,6 +4573,7 @@ export interface SlipRow {
   nssf_cents: string;
   other_cents: string;
   net_cents: string;
+  confirmed_at: string | null;
 }
 
 export async function getPayrollRun(
@@ -4596,7 +4597,7 @@ export async function getPayrollRun(
               sc.population, s.phone, p.days_worked, p.basic_cents::text,
               p.allowances, p.gross_cents::text, p.paye_cents::text,
               p.shif_cents::text, p.housing_cents::text, p.nssf_cents::text,
-              p.other_cents::text, p.net_cents::text
+              p.other_cents::text, p.net_cents::text, p.confirmed_at::text
        FROM payslip p JOIN staff s ON s.id = p.staff_id
        JOIN staff_contract sc ON sc.id = p.contract_id
        WHERE p.run_id = $1 ORDER BY s.full_name`,
