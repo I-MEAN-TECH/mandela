@@ -78,7 +78,7 @@ export default async function AppHome() {
             sub={cls ? `Mark ${cls.name} — two taps per learner, saved to the roll.` : "Two taps per learner — the roster and today's marks come straight from the school database."}
             actions={<AppLiveBar />}
           />
-          <div className="mt-s7 grid gap-s5">
+          <div className="mt-4 grid gap-3.5">
             <Card>
               <CardHead title="Today's roster" sub="Present · Late · Absent · Excused" />
               {roster.length === 0 ? <EmptyState title="No learners" body="This class has no active learners yet." /> : <MarkButtons roster={roster} action={markAttendanceAction} />}
@@ -125,7 +125,7 @@ export default async function AppHome() {
         actions={<AppLiveBar />}
       />
 
-      <div className="mt-s7 grid gap-s5">
+      <div className="mt-4 grid gap-3.5">
         {isGuardian ? (
           <GuardianHome data={home as GuardianHomeData} />
         ) : role === "bursar" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
