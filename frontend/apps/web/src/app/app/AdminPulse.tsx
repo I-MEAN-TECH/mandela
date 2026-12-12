@@ -190,27 +190,35 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           </Card>
 
           <Card>
-            <p className="text-[15px] font-bold text-ink-950">Quick shortcuts</p>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <p className="text-[14px] font-bold text-ink-950">Quick shortcuts</p>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
               <Link
                 href="/app/people"
-                className="flex min-h-[112px] flex-col justify-between rounded-[var(--radius-sm)] bg-ink-950 p-3.5 text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+                className="flex min-h-[48px] items-center justify-between gap-2 rounded-[12px] bg-ink-950 px-3 py-2 text-bg transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
               >
-                <span className="text-[11px] opacity-75">Directory</span>
-                <span className="flex items-center justify-between gap-1 text-[14px] font-bold">
-                  People
-                  <ArrowRight size={14} aria-hidden />
-                </span>
+                <span className="truncate text-[13px] font-semibold">People</span>
+                <ArrowRight size={13} aria-hidden className="shrink-0" />
               </Link>
               <Link
                 href="/app/money"
-                className="schoolhouse-hot flex min-h-[112px] flex-col justify-between rounded-[var(--radius-sm)] p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+                className="schoolhouse-hot flex min-h-[48px] items-center justify-between gap-2 rounded-[12px] px-3 py-2 transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
               >
-                <span className="text-[11px] opacity-80">Collections</span>
-                <span className="flex items-center justify-between gap-1 text-[14px] font-bold">
-                  Finances
-                  <ArrowRight size={14} aria-hidden />
-                </span>
+                <span className="truncate text-[13px] font-semibold">Finances</span>
+                <ArrowRight size={13} aria-hidden className="shrink-0" />
+              </Link>
+              <Link
+                href="/app/academics"
+                className="flex min-h-[48px] items-center justify-between gap-2 rounded-[12px] border border-border bg-paper-50 px-3 py-2 text-ink-950 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+              >
+                <span className="truncate text-[13px] font-semibold">Academics</span>
+                <ArrowRight size={13} aria-hidden className="shrink-0 text-muted" />
+              </Link>
+              <Link
+                href="/app/reports"
+                className="flex min-h-[48px] items-center justify-between gap-2 rounded-[12px] border border-border bg-paper-50 px-3 py-2 text-ink-950 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+              >
+                <span className="truncate text-[13px] font-semibold">Reports</span>
+                <ArrowRight size={13} aria-hidden className="shrink-0 text-muted" />
               </Link>
             </div>
           </Card>
