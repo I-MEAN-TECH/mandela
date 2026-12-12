@@ -180,18 +180,38 @@ export default async function FinanceOverviewPage() {
             </div>
           </Card>
 
-          {/* Col 3: Term Fee Split Donut */}
-          <Card className="flex min-w-0 flex-col justify-between md:col-span-2 xl:col-span-1">
+          {/* Col 3: Compact Fee Split Donut (side-by-side with legend) + Term Target */}
+          <Card className="flex min-w-0 flex-col justify-between gap-3 md:col-span-2 xl:col-span-1">
             <CardHead title="Fee breakdown" sub={billed > 0 ? `${compactKes(billed)} total billed` : termLabel} />
-            <div className="grid items-center gap-3">
-              <StatisticDonut
-                slices={donutSlices}
-                size={140}
-                thickness={16}
-                centerLabel="Collected"
-                centerValue={`${collectionRate}%`}
-              />
-              <DonutLegend slices={donutSlices} total={donutTotal} />
+            {billed > 0 ? (
+              <div className="grid items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+                <StatisticDonut
+                  slices={donutSlices}
+                  size={112}
+                  thickness={14}
+                  centerLabel="Collected"
+                  centerValue={`${collectionRate}%`}
+                />
+                <DonutLegend slices={donutSlices} total={donutTotal} />
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col justify-center rounded-[var(--radius-sm)] bg-paper-50 p-4 text-center">
+                <p className="text-[13px] font-semibold text-ink-950">No fees billed yet</p>
+                <p className="mt-1 text-[12px] text-muted">Set up fee structures or bill learners to see the split.</p>
+                <Link
+                  href="/app/money/fees"
+                  className="mx-auto mt-3 inline-flex h-9 items-center justify-center rounded-[10px] bg-ink-950 px-3.5 text-[12px] font-semibold text-bg transition-opacity hover:opacity-90"
+                >
+                  Open fee structures
+                </Link>
+              </div>
+            )}
+            <div className="rounded-[12px] bg-paper-50 px-3 py-2.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="font-semibold text-ink-950">Term collection target</span>
+                <span className="numeral font-semibold text-muted">{collectionRate}%</span>
+              </div>
+              <Meter value={collectionRate} className="mt-2" />
             </div>
           </Card>
         </div>
