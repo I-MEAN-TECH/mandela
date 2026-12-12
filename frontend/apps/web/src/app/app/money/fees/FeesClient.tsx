@@ -196,28 +196,28 @@ export function FeesWorkbench({
           <DataTable
             columns={[
               { key: "name", title: "Item" },
-              { key: "class", title: "Class" },
               { key: "amount", title: "Amount", align: "right" },
               { key: "status", title: "Status" },
-              { key: "billing", title: "Billing" },
               { key: "actions", title: "Actions", align: "right" },
             ]}
             rows={visible.map((r) => ({
-              name: <span className="font-semibold text-ink-950">{r.name}</span>,
-              class: r.class_name ?? "All classes",
+              name: (
+                <div className="min-w-0">
+                  <span className="block font-semibold text-ink-950">{r.name}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+                    <span>{r.class_name ?? "All classes"}</span>
+                    <span>·</span>
+                    <span>{r.is_optional ? "Consent" : "Auto"}</span>
+                    <span>·</span>
+                    <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
+                  </span>
+                </div>
+              ),
               amount: <Money cents={r.amount_cents} />,
               status: (
                 <StatusPill tone={r.used_in_term ? "ok" : "warn"}>
-                  {r.used_in_term ? "Active in term" : "Ready"}
+                  {r.used_in_term ? "Active" : "Ready"}
                 </StatusPill>
-              ),
-              billing: (
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusPill tone={r.is_optional ? "warn" : "ok"}>
-                    {r.is_optional ? "Consent" : "Auto"}
-                  </StatusPill>
-                  <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
-                </span>
               ),
               actions: (
                 <div className="inline-flex flex-wrap items-center justify-end gap-1.5">

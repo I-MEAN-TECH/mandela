@@ -1,7 +1,8 @@
 import { requireSession, requireBootstrap, getClasses, getLearners, getFeeStructures, getFeeDiscounts, getFeePlans, getFeeExtras } from "@/lib/api";
 import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money } from "@mandela/ui";
-import { Banknote, Layers, Receipt, Tag } from "lucide-react";
+import { Banknote, Layers, Receipt } from "lucide-react";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
 import { FeesWorkbench, DiscountForm, PlanForm } from "./FeesClient";
@@ -53,11 +54,16 @@ export default async function FeeStructuresPage() {
         crumb={`Finances · ${fees.currentTerm.label}`}
         title="Fee structures."
         sub={`${rows.length} ${noun(rows.length, "structure")} in ${fees.currentTerm.label} — ${activeCount} active in term, ${readyCount} ready to apply.`}
-        actions={<AppLiveBar />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="#create-structure-form" variant="primary" size="sm">Create fee structure</ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      {/* 4 compact KPI tiles across top */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {/* 3 compact KPI tiles in one row */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard
           hot
           label="Fee structures"
@@ -72,15 +78,9 @@ export default async function FeeStructuresPage() {
           icon={<Banknote size={18} strokeWidth={1.9} />}
         />
         <KpiCard
-          label="Optional levies"
-          value={optional.length}
-          note="Billed after consent"
-          icon={<Tag size={18} strokeWidth={1.9} />}
-        />
-        <KpiCard
           label="Avg fee / learner"
           value={<Money cents={avgFee} />}
-          note={`${learnersCharged} ${noun(learnersCharged, "learner")} billed`}
+          note={`${optional.length} optional · ${learnersCharged} billed`}
           icon={<Receipt size={18} strokeWidth={1.9} />}
         />
       </div>
