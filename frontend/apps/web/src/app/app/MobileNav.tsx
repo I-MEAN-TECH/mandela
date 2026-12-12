@@ -64,10 +64,10 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
 
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface px-1 pt-1.5 shadow-2 md:hidden"
-        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
+        className="fixed inset-x-3 z-50 mx-auto max-w-md rounded-full border border-white/10 bg-ink-950/95 p-1.5 backdrop-blur-md md:hidden"
+        style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       >
-        <ul className="mx-auto grid max-w-lg grid-cols-5 gap-1">
+        <ul className="grid grid-cols-5 gap-1">
           {quickTabs.map((tab) => {
             const href = tabToHref(tab);
             const active = isCurrentPath(href, pathname) || (NAV_CHILDREN[tab] ?? []).some((child) =>
@@ -78,11 +78,12 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
                 <Link
                   href={href}
                   aria-label={tab}
+                  title={tab}
                   aria-current={isCurrentPath(href, pathname) ? "page" : active ? "location" : undefined}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-primary-soft text-primary" : "text-muted hover:bg-paper-50 hover:text-text"}`}
+                  className={`flex h-12 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-white/15 text-accent" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
                 >
                   <span className="grid h-5 w-5 place-items-center" aria-hidden="true">{iconForTab(tab)}</span>
-                  <span className="max-w-full truncate">{tab}</span>
+                  <span className="sr-only">{tab}</span>
                 </Link>
               </li>
             );
@@ -92,13 +93,13 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
               ref={moreButtonRef}
               type="button"
               aria-label="More sections"
+              title="More sections"
               aria-expanded={open}
               aria-controls={open ? "mobile-more-sections" : undefined}
               onClick={() => setOpen((value) => !value)}
-              className={`flex min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${open || moreCurrent ? "bg-primary-soft text-primary" : "text-muted hover:bg-paper-50 hover:text-text"}`}
+              className={`flex h-12 w-full items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${open || moreCurrent ? "bg-white/15 text-accent" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
             >
-              <Menu aria-hidden size={20} strokeWidth={1.75} />
-              <span>More</span>
+              <Menu aria-hidden size={20} strokeWidth={1.9} />
             </button>
           </li>
         </ul>
@@ -108,8 +109,8 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
         <section
           id="mobile-more-sections"
           aria-label="More school sections"
-          className="fixed left-3 right-3 z-50 max-h-[65dvh] overflow-y-auto rounded border border-border bg-surface p-s3 shadow-2 md:hidden"
-          style={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))" }}
+          className="fixed left-3 right-3 z-50 max-h-[65dvh] overflow-y-auto rounded-[var(--radius)] border border-border bg-surface p-3 md:hidden"
+          style={{ bottom: "calc(5.25rem + max(0.75rem, env(safe-area-inset-bottom)))" }}
         >
           <h2 className="px-s2 pb-s2 text-sm font-semibold text-ink-950">All sections</h2>
           <ul className="grid gap-1">
