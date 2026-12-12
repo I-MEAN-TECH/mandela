@@ -17,3 +17,15 @@ next-env.d.ts
 backend/.freebuff/
 frontend/.freebuff/
 frontend/apps/web/.freebuff-cert/
+
+# local agent skills & verification/planning scratch — never push
+.agents/skills/
+.planning/**/mandela-*/
+.planning/**/*.log
+.planning/**/*.png
+.planning/**/start-synthetic-ui.ps1
+.planning/2026-11-30-branch-review/
+.planning/2026-11-30-main-integration/
+.planning/2026-12-01-finance/
+.planning/2026-12-02-finance-gap-audit/
+tmp-commit-msg.txt
