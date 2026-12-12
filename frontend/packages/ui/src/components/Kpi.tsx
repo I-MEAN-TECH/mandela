@@ -45,7 +45,7 @@ export function KpiCard({
     <section
       data-kpi=""
       className={cn(
-        "flex min-w-0 flex-col rounded-[var(--radius)] border p-4",
+        "flex min-w-0 flex-col rounded-[var(--radius)] border p-3.5 sm:p-4",
         hot
           ? "schoolhouse-hot border-0 text-ink-950"
           : ink
@@ -54,21 +54,21 @@ export function KpiCard({
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-s3">
+      <div className="flex items-start justify-between gap-2 sm:gap-s3">
         <div className="min-w-0">
-          <p className={cn("text-[13px] font-medium", hot ? "text-ink-950/75" : ink ? "text-white/75" : "text-muted")}>{label}</p>
-          <p className={cn("numeral mt-1 min-w-0 text-[clamp(1.5rem,1.25rem+1vw,1.875rem)] font-bold tracking-[-0.02em]", toneText ?? (ink ? "text-brand-deep-contrast" : "text-ink-950"))}>
+          <p className={cn("text-[12px] font-medium sm:text-[13px]", hot ? "text-ink-950/75" : ink ? "text-white/75" : "text-muted")}>{label}</p>
+          <p className={cn("numeral mt-1 min-w-0 text-[clamp(1.375rem,1.1rem+1.1vw,1.875rem)] font-bold tracking-[-0.02em]", toneText ?? (ink ? "text-brand-deep-contrast" : "text-ink-950"))}>
             {value}
           </p>
         </div>
-        <div className="flex shrink-0 items-start gap-2">
+        <div className="flex shrink-0 items-start gap-1.5 sm:gap-2">
           {action ? <div className={cn("text-ink-400", ink && "text-white/60")}>{action}</div> : null}
           {icon ? (
             <span
               aria-hidden
               className={cn(
-                "grid h-10 w-10 place-items-center rounded-[var(--radius-sm)]",
-                hot ? "bg-white/45 text-ink-950" : ink ? "bg-white/10 text-accent" : "bg-surface text-ink-950 border border-border",
+                "grid h-7 w-7 place-items-center rounded-[9px] sm:h-10 sm:w-10 sm:rounded-[var(--radius-sm)] [&>svg]:h-3.5 [&>svg]:w-3.5 sm:[&>svg]:h-[18px] sm:[&>svg]:w-[18px]",
+                hot ? "bg-white/45 text-ink-950" : ink ? "bg-white/10 text-accent" : "border border-border bg-surface text-ink-950",
               )}
             >
               {icon}
