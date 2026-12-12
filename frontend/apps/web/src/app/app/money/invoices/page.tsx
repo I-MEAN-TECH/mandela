@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
-import { AddItemForm, InvoicesTable } from "./InvoicesClient";
+import { AddItemForm, InvoicesTable, TermSelector } from "./InvoicesClient";
 
 /**
  * Invoices & Statements 13 (docs/BUILD-PHASES.md Phase 1).
@@ -13,13 +13,16 @@ import { AddItemForm, InvoicesTable } from "./InvoicesClient";
  * the SAME query the guardian app calls — the trust fix, live.
  * Roles: money roles + counter see everything; others go home.
  */
-export default async function InvoicesPage() {
+export default async function InvoicesPage({ searchParams }: { searchParams?: Promise<{ termId?: string }> }) {
   const me = await requireSession();
-  const boot = await requireBootstrap();
+  await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "principal", "bursar", "counter"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const [invoices, learners, classesRes] = await Promise.all([getInvoices(), getLearners(), getClasses()]);
+  const resolved = searchParams ? await searchParams : {};
+  const requestedTermId = resolved?.termId && /^\d+$/.test(resolved.termId) ? Number(resolved.termId) : undefined;
+
+  const [invoices, learners, classesRes] = await Promise.all([getInvoices(requestedTermId), getLearners(), getClasses()]);
   if ("error" in invoices) {
     return (
       <div className="grid gap-s5">
@@ -35,7 +38,14 @@ export default async function InvoicesPage() {
   const cleared = rows.filter((r) => Number(r.balance_cents) <= 0).length;
   const clearedPct = rows.length ? Math.round((cleared / rows.length) * 100) : 0;
   const billedIds = new Set(rows.map((r) => r.learner_id));
-  const unbilledCount = learners.learners.filter((l) => !billedIds.has(l.id)).length;
+  const unbilledLearners = learners.learners
+    .filter((l) => !billedIds.has(l.id))
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      className: (l as { class_name?: string | null; class?: string | null }).class ?? (l as { class_name?: string | null }).class_name ?? "—",
+    }));
+  const unbilledCount = unbilledLearners.length;
   const learnerList = learners.learners.map((l) => ({
     id: l.id,
     name: l.name,
@@ -43,6 +53,8 @@ export default async function InvoicesPage() {
     billed: billedIds.has(l.id),
   }));
   const classOptions = classesRes.classes.map((c) => ({ id: c.id, name: c.name, learners: Number(c.learners ?? 0) }));
+  const terms = invoices.terms ?? [];
+  const activeTermId = invoices.termId;
 
   return (
     <div>
@@ -52,6 +64,7 @@ export default async function InvoicesPage() {
         sub={`${invoices.term} · You key the bill, the bursar keys the receipt — and parent and office see the same figure, from the same query.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {terms.length > 1 && activeTermId ? <TermSelector terms={terms} currentTermId={activeTermId} /> : null}
             <ButtonLink href="#bill-learner-form" variant="primary" size="sm">Bill learner / class</ButtonLink>
             <AppLiveBar />
           </div>
@@ -76,13 +89,18 @@ export default async function InvoicesPage() {
               title="Learner accounts"
               sub={`${invoices.term} · billed − confirmed payments = balance${unbilledCount > 0 ? ` · ${unbilledCount} active ${noun(unbilledCount, "learner")} unbilled` : ""}`}
             />
-            {rows.length === 0 ? (
+            {rows.length === 0 && unbilledCount === 0 ? (
               <EmptyState
                 title="No learner is billed yet"
                 body="Apply a fee structure in Fees, or bill a learner or class on the right — the statement builds itself from the ledger."
               />
             ) : (
-              <InvoicesTable rows={rows} canEditItems={["admin", "bursar"].includes(me.principal.role ?? "")} />
+              <InvoicesTable
+                rows={rows}
+                unbilledLearners={unbilledLearners}
+                termId={activeTermId}
+                canEditItems={["admin", "bursar"].includes(me.principal.role ?? "")}
+              />
             )}
           </Card>
           <div id="bill-learner-form" className="scroll-mt-6 self-start">

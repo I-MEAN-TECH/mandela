@@ -513,29 +513,36 @@ export class WebController {
 
   /** Per-learner term ledger: billed / paid / balance. Money roles + counter. */
   @Get("admin/invoices")
-  async invoices(@Req() req: Request) {
+  async invoices(@Req() req: Request, @Query("termId") termId?: string) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
       return { error: "money roles only" };
     }
-    return web.listInvoices(tenant.dbName, principal);
+    const parsedTerm = termId && /^\d+$/.test(termId) ? Number(termId) : undefined;
+    return web.listInvoices(tenant.dbName, principal, parsedTerm);
   }
 
   /** THE learner-term statement — the same function the guardian app calls. */
   @Get("admin/invoices/statement/:learnerId")
-  async invoiceStatement(@Req() req: Request, @Param("learnerId") learnerId: string) {
+  async invoiceStatement(
+    @Req() req: Request,
+    @Param("learnerId") learnerId: string,
+    @Query("termId") termId?: string,
+  ) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
       return { error: "money roles only" };
     }
+    const parsedTerm = termId && /^\d+$/.test(termId) ? Number(termId) : undefined;
     return web.learnerTermStatement(
       tenant.dbName,
       { userId: principal.userId, role: principal.role ?? "admin" },
       learnerId,
+      parsedTerm,
     );
   }
 
@@ -660,6 +667,20 @@ export class WebController {
       return { ok: false, error: "Money roles only" };
     }
     return web.sendFeeReminder(tenant.dbName, principal, input);
+  }
+
+  /** Queue fee balance reminders for all owing learners (or one class). */
+  @Post("admin/invoices/reminders/bulk")
+  @HttpCode(200)
+  async sendBulkInvoiceReminders(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ className: z.string().trim().min(1).max(80).optional() }).strict().parse(body ?? {});
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar", "counter"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Money roles only" };
+    }
+    return web.sendBulkFeeReminders(tenant.dbName, principal, input);
   }
 
   // -- Curriculum Setup (16) - pack controls + the class ladder -------------------

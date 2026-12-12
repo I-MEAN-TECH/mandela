@@ -641,12 +641,21 @@ export interface InvoiceListRow {
   billed_cents: string; paid_cents: string; balance_cents: string;
   credit_cents: string; items: number;
 }
+export interface InvoiceTermOption {
+  id: number;
+  label: string;
+  year: number;
+  active: boolean;
+}
 export interface InvoicesData {
   rows: InvoiceListRow[];
   term: string;
+  termId?: number;
+  terms?: InvoiceTermOption[];
 }
-export async function getInvoices() {
-  return read<InvoicesData | { error: string }>("/web/admin/invoices", { error: "unavailable" });
+export async function getInvoices(termId?: number) {
+  const qs = termId ? `?termId=${termId}` : "";
+  return read<InvoicesData | { error: string }>(`/web/admin/invoices${qs}`, { error: "unavailable" });
 }
 export interface StatementItemLine {
   id: string; name: string; billed_cents: number; paid_cents: number; balance_cents: number; billed_at: string;
@@ -663,9 +672,10 @@ export interface LearnerTermStatement {
   billed_cents: number; paid_cents: number; balance_cents: number; credit_cents: number;
   school: { name: string; contact_phone: string | null; contact_email: string | null; contact_address: string | null };
 }
-export async function getLearnerStatement(learnerId: string) {
+export async function getLearnerStatement(learnerId: string, termId?: number) {
+  const qs = termId ? `?termId=${termId}` : "";
   return read<LearnerTermStatement | { error: string }>(
-    `/web/admin/invoices/statement/${learnerId}`,
+    `/web/admin/invoices/statement/${learnerId}${qs}`,
     { error: "unavailable" },
   );
 }
@@ -690,6 +700,10 @@ export async function bulkCreateInvoiceItemAction(input: { classId: number; name
 export async function sendFeeReminderAction(input: { learnerId: string }) {
   const result = await mutate("/web/admin/invoices/reminder", input);
   return result as { ok: boolean; error?: string; data?: { learner?: string; balanceCents?: number } };
+}
+export async function sendBulkFeeRemindersAction(input: { className?: string }) {
+  const result = await mutate("/web/admin/invoices/reminders/bulk", input);
+  return result as { ok: boolean; error?: string; data?: { sent?: number; className?: string | null } };
 }
 export async function adjustInvoiceItemAction(input: { feeItemId: string; name: string; amountCents: number; reason: string }) {
   const result = await mutate("/web/admin/invoices/item/adjust", input);

@@ -2263,25 +2263,37 @@ export interface InvoiceListRow {
   credit_cents: string; items: number;
 }
 
+export interface InvoiceTermOption {
+  id: number;
+  label: string;
+  year: number;
+  active: boolean;
+}
+
 /** Per-learner term ledger summary: billed (consent-aware), paid (waterfall), balance. */
 export async function listInvoices(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-): Promise<{ rows: InvoiceListRow[]; term: string }> {
+  requestedTermId?: number,
+): Promise<{ rows: InvoiceListRow[]; term: string; termId: number; terms: InvoiceTermOption[] }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    let term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+    const allTerms = await c.query<{
+      id: number; label: string; year: number; starts_on: string; ends_on: string; is_active: boolean;
+    }>(
       `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
-       SELECT id, label, starts_on::text, ends_on::text FROM term CROSS JOIN school_today
-       WHERE school_today.day BETWEEN starts_on AND ends_on
-       ORDER BY starts_on DESC LIMIT 1`,
+       SELECT t.id, t.label, ay.year, t.starts_on::text, t.ends_on::text,
+              (school_today.day BETWEEN t.starts_on AND t.ends_on) AS is_active
+       FROM term t
+       JOIN academic_year ay ON ay.id = t.year_id
+       CROSS JOIN school_today
+       ORDER BY t.starts_on DESC`,
     );
-    if (!term.rowCount) {
-      term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
-        `SELECT id, label, starts_on::text, ends_on::text FROM term ORDER BY starts_on DESC LIMIT 1`,
-      );
-    }
-    if (!term.rowCount) throw new Error("no active term exists");
-    const termId = term.rows[0]!.id;
+    if (!allTerms.rowCount) throw new Error("no active term exists");
+    const picked =
+      (requestedTermId ? allTerms.rows.find((t) => t.id === requestedTermId) : undefined) ??
+      allTerms.rows.find((t) => t.is_active) ??
+      allTerms.rows[0]!;
+    const termId = picked.id;
     const r = await c.query<InvoiceListRow>(
       `WITH billed AS (
          SELECT fi.learner_id,
@@ -2316,9 +2328,19 @@ export async function listInvoices(
        WHERE l.status = 'active' AND COALESCE(b.items, 0) > 0
        ORDER BY (COALESCE(b.billed, 0) - LEAST(COALESCE(p.paid, 0), COALESCE(b.billed, 0))) DESC,
                 l.first_name, l.last_name`,
-      [termId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
+      [termId, picked.starts_on, picked.ends_on],
     );
-    return { rows: r.rows, term: term.rows[0]!.label };
+    return {
+      rows: r.rows,
+      term: `${picked.label} (${picked.year})`,
+      termId,
+      terms: allTerms.rows.map((t) => ({
+        id: t.id,
+        label: t.label,
+        year: t.year,
+        active: t.is_active,
+      })),
+    };
   });
 }
 
@@ -2708,6 +2730,57 @@ export async function sendFeeReminder(
       [principal.userId, input.learnerId, JSON.stringify({ learner: stmt.learner, balanceCents: stmt.balance_cents, term: stmt.term })],
     );
     return { ok: true as const, learner: stmt.learner, balanceCents: stmt.balance_cents };
+  });
+}
+
+/**
+ * Queue scoped fee balance reminders (visible on parent dashboards & WhatsApp outbox)
+ * for all owing active learners in the active term (optionally filtered by class).
+ */
+export async function sendBulkFeeReminders(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { className?: string },
+): Promise<{ ok: true; sent: number; className: string | null } | { ok: false; error: string }> {
+  const ledger = await listInvoices(dbName, principal);
+  const owing = ledger.rows.filter(
+    (r) => Number(r.balance_cents) > 0 && (!input.className || r.class_name === input.className),
+  );
+  if (owing.length === 0) {
+    return {
+      ok: false,
+      error: input.className
+        ? `No owing learners in ${input.className} for ${ledger.term}.`
+        : `No owing learners for ${ledger.term}.`,
+    };
+  }
+
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const schoolRow = await c.query<{ name: string }>(`SELECT name FROM school_settings WHERE id = 'default'`);
+    const school = schoolRow.rows[0]?.name ?? "School";
+    for (const row of owing) {
+      const balanceKsh = (Number(row.balance_cents) / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+      await c.query(
+        `INSERT INTO announcement (title, body, audience, urgency, channel, created_by)
+         VALUES ($1, $2, $3::jsonb, 'action', 'whatsapp', $4)`,
+        [
+          `Fee balance reminder · ${row.learner}`,
+          `Fee balance reminder (${ledger.term}): Ksh ${balanceKsh} outstanding for ${row.learner}. Please settle or share payment proof. — ${school}`,
+          JSON.stringify({ learners: [row.learner_id] }),
+          principal.userId,
+        ],
+      );
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'invoice.reminder.bulk_send', 'term', $2, $3)`,
+      [
+        principal.userId,
+        String(ledger.termId),
+        JSON.stringify({ sent: owing.length, className: input.className ?? null, term: ledger.term }),
+      ],
+    );
+    return { ok: true as const, sent: owing.length, className: input.className ?? null };
   });
 }
 

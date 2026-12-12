@@ -12,8 +12,10 @@ import {
   bulkCreateInvoiceItemAction,
   createInvoiceItemAction,
   getLearnerStatement,
+  sendBulkFeeRemindersAction,
   sendFeeReminderAction,
   type InvoiceListRow,
+  type InvoiceTermOption,
   type LearnerTermStatement,
   type StatementItemLine,
 } from "@/lib/api";
@@ -31,20 +33,65 @@ function formatMoneyField(raw: string): string {
 
 const FEE_PRESETS = ["Exam fee", "Uniform", "Activity / Trip", "Transport", "Boarding", "Lost book"] as const;
 
-type BalanceFilter = "" | "owing" | "cleared" | "credit";
+type BalanceFilter = "" | "owing" | "cleared" | "credit" | "unbilled";
 type SortOrder = "balance_desc" | "name_asc" | "billed_desc";
 
-export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; canEditItems: boolean }) {
+export interface UnbilledLearnerRow {
+  id: string;
+  name: string;
+  className: string;
+}
+
+export function TermSelector({ terms, currentTermId }: { terms: InvoiceTermOption[]; currentTermId: number }) {
+  const router = useRouter();
+  return (
+    <select
+      aria-label="Select term"
+      value={String(currentTermId)}
+      onChange={(e) => {
+        const nextId = e.target.value;
+        router.push(`/app/money/invoices?termId=${encodeURIComponent(nextId)}`);
+      }}
+      className="h-9 rounded-pill border border-border bg-surface px-3 text-[12.5px] font-semibold text-ink-950 focus:border-ink-950 focus:outline-none"
+    >
+      {terms.map((t) => (
+        <option key={t.id} value={String(t.id)}>
+          {t.label} ({t.year}){t.active ? " · Active" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function InvoicesTable({
+  rows,
+  unbilledLearners = [],
+  termId,
+  canEditItems,
+}: {
+  rows: InvoiceListRow[];
+  unbilledLearners?: UnbilledLearnerRow[];
+  termId?: number;
+  canEditItems: boolean;
+}) {
   const [search, setSearch] = useState("");
   const [className, setClassName] = useState("");
   const [balanceState, setBalanceState] = useState<BalanceFilter>("");
   const [sortBy, setSortBy] = useState<SortOrder>("balance_desc");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [confirmRemind, setConfirmRemind] = useState(false);
+  const [remindingBulk, startBulkReminder] = useTransition();
 
   const classes = useMemo(
-    () => [...new Set(rows.map((row) => row.class_name).filter((value): value is string => Boolean(value)))].sort(),
-    [rows],
+    () =>
+      [
+        ...new Set([
+          ...rows.map((row) => row.class_name).filter((value): value is string => Boolean(value)),
+          ...unbilledLearners.map((u) => u.className).filter((value) => value && value !== "—"),
+        ]),
+      ].sort(),
+    [rows, unbilledLearners],
   );
 
   const counts = useMemo(() => {
@@ -58,8 +105,22 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
       else if (cred > 0) credit++;
       else cleared++;
     }
-    return { all: rows.length, owing, cleared, credit };
-  }, [rows]);
+    return { all: rows.length, owing, cleared, credit, unbilled: unbilledLearners.length };
+  }, [rows, unbilledLearners.length]);
+
+  const owingInClassCount = useMemo(
+    () => rows.filter((r) => Number(r.balance_cents) > 0 && (!className || r.class_name === className)).length,
+    [rows, className],
+  );
+
+  const filteredUnbilled = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return unbilledLearners.filter((u) => {
+      if (className && u.className !== className) return false;
+      if (q && !`${u.name} ${u.className}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [unbilledLearners, search, className]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -128,7 +189,31 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
     { key: "owing", label: "Owing", count: counts.owing },
     { key: "cleared", label: "Cleared", count: counts.cleared },
     { key: "credit", label: "Credit", count: counts.credit },
+    ...(counts.unbilled > 0 ? [{ key: "unbilled" as const, label: "Unbilled", count: counts.unbilled }] : []),
   ];
+
+  const isUnbilledView = balanceState === "unbilled";
+  const activeListCount = isUnbilledView ? filteredUnbilled.length : filtered.length;
+  const activeSafePage = Math.min(page, Math.max(0, Math.ceil(activeListCount / pageSize) - 1));
+  const visibleUnbilled = filteredUnbilled.slice(activeSafePage * pageSize, (activeSafePage + 1) * pageSize);
+
+  function handleBulkRemind() {
+    startBulkReminder(async () => {
+      const res = await sendBulkFeeRemindersAction({ className: className || undefined });
+      setConfirmRemind(false);
+      if (!res.ok) {
+        notifyToast({ tone: "danger", title: "Reminders failed", body: res.error ?? "Could not queue reminders." });
+        return;
+      }
+      const count = res.data?.sent ?? 0;
+      const scope = res.data?.className ? ` in ${res.data.className}` : "";
+      notifyToast({
+        tone: "ok",
+        title: `Sent ${count} fee ${count === 1 ? "reminder" : "reminders"}`,
+        body: `Delivered to parent dashboards & WhatsApp outbox${scope}.`,
+      });
+    });
+  }
 
   return (
     <div className="grid gap-3">
@@ -156,9 +241,30 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
             );
           })}
         </div>
-        <Button variant="secondary" size="sm" className="h-8 rounded-[10px]" onClick={exportCsv} disabled={filtered.length === 0}>
-          Export {filtered.length} rows
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {owingInClassCount > 0 ? (
+            confirmRemind ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-paper-50 px-2.5 py-1 text-[12px]">
+                <span className="font-medium text-ink-950">
+                  Remind {owingInClassCount} owing{className ? ` (${className})` : ""}?
+                </span>
+                <Button size="sm" variant="primary" disabled={remindingBulk} onClick={handleBulkRemind}>
+                  {remindingBulk ? "Sending…" : "Send"}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={remindingBulk} onClick={() => setConfirmRemind(false)}>
+                  Cancel
+                </Button>
+              </span>
+            ) : (
+              <Button variant="secondary" size="sm" className="h-8 rounded-[10px]" onClick={() => setConfirmRemind(true)}>
+                Remind owing ({owingInClassCount})
+              </Button>
+            )
+          ) : null}
+          <Button variant="secondary" size="sm" className="h-8 rounded-[10px]" onClick={exportCsv} disabled={filtered.length === 0}>
+            Export {filtered.length} rows
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-2 sm:grid-cols-[1.2fr_1fr_1fr] sm:items-end">
@@ -212,7 +318,9 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
         <p role="status">
-          Showing {filtered.length.toLocaleString("en-KE")} of {rows.length.toLocaleString("en-KE")} billed accounts.
+          {isUnbilledView
+            ? `Showing ${filteredUnbilled.length.toLocaleString("en-KE")} unbilled active ${filteredUnbilled.length === 1 ? "learner" : "learners"}.`
+            : `Showing ${filtered.length.toLocaleString("en-KE")} of ${rows.length.toLocaleString("en-KE")} billed accounts.`}
         </p>
         {hasFilters ? (
           <Button size="sm" variant="ghost" onClick={clearFilters}>
@@ -221,7 +329,36 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
         ) : null}
       </div>
 
-      {filtered.length === 0 ? (
+      {isUnbilledView ? (
+        filteredUnbilled.length === 0 ? (
+          <p className="py-4 text-[13px] text-muted">All active learners in this view have been billed.</p>
+        ) : (
+          <DataTable
+            columns={[
+              { key: "learner", title: "Learner" },
+              { key: "status", title: "Status" },
+              { key: "action", title: "", align: "right" },
+            ]}
+            rows={visibleUnbilled.map((u) => ({
+              learner: (
+                <div>
+                  <span className="font-semibold text-ink-950">{u.name}</span>
+                  <span className="block text-[11.5px] text-muted">{u.className} · 0 bills this term</span>
+                </div>
+              ),
+              status: <StatusPill tone="neutral">Unbilled</StatusPill>,
+              action: (
+                <a
+                  href="#bill-learner-form"
+                  className="inline-flex h-8 items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                >
+                  Bill {u.name.split(" ")[0]}
+                </a>
+              ),
+            }))}
+          />
+        )
+      ) : filtered.length === 0 ? (
         <p className="py-4 text-[13px] text-muted">No accounts match these filters.</p>
       ) : (
         <DataTable
@@ -262,6 +399,7 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
                 <ViewStatementButton
                   learnerId={row.learner_id}
                   learner={row.learner}
+                  termId={termId}
                   canEditItems={canEditItems}
                   preview={{
                     learner: row.learner,
@@ -278,12 +416,12 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
         />
       )}
       <TablePaginationBar
-        total={filtered.length}
-        page={safePage}
+        total={activeListCount}
+        page={activeSafePage}
         pageSize={pageSize}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
-        noun="accounts"
+        noun={isUnbilledView ? "unbilled learners" : "accounts"}
       />
     </div>
   );
@@ -519,40 +657,53 @@ type StatementPreview = {
 const statementCache = new Map<string, LearnerTermStatement>();
 const statementInflight = new Map<string, Promise<LearnerTermStatement | { error: string }>>();
 
-function fetchStatementCached(learnerId: string, force = false): Promise<LearnerTermStatement | { error: string }> {
+function statementCacheKey(learnerId: string, termId?: number) {
+  return `${learnerId}:${termId ?? "active"}`;
+}
+
+function fetchStatementCached(
+  learnerId: string,
+  termId?: number,
+  force = false,
+): Promise<LearnerTermStatement | { error: string }> {
+  const key = statementCacheKey(learnerId, termId);
   if (!force) {
-    const cached = statementCache.get(learnerId);
+    const cached = statementCache.get(key);
     if (cached) return Promise.resolve(cached);
-    const inflight = statementInflight.get(learnerId);
+    const inflight = statementInflight.get(key);
     if (inflight) return inflight;
   }
-  const req = fetch(`/api/statement?learnerId=${encodeURIComponent(learnerId)}`)
+  const qs = new URLSearchParams({ learnerId });
+  if (termId) qs.set("termId", String(termId));
+  const req = fetch(`/api/statement?${qs.toString()}`)
     .then((r) => r.json())
     .then((j: LearnerTermStatement | { error: string }) => {
-      if (j && !("error" in j)) statementCache.set(learnerId, j);
+      if (j && !("error" in j)) statementCache.set(key, j);
       return j;
     })
     .catch(() => ({ error: "statement unavailable" }))
     .finally(() => {
-      statementInflight.delete(learnerId);
+      statementInflight.delete(key);
     });
-  statementInflight.set(learnerId, req);
+  statementInflight.set(key, req);
   return req;
 }
 
 function StatementSheet({
   learnerId,
+  termId,
   preview,
   onClose,
   canEditItems,
 }: {
   learnerId: string;
+  termId?: number;
   preview?: StatementPreview;
   onClose: () => void;
   canEditItems: boolean;
 }) {
   const [data, setData] = useState<LearnerTermStatement | { error: string } | null>(
-    () => statementCache.get(learnerId) ?? null,
+    () => statementCache.get(statementCacheKey(learnerId, termId)) ?? null,
   );
   const [editingItem, setEditingItem] = useState<StatementItemLine | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -560,7 +711,7 @@ function StatementSheet({
 
   useEffect(() => {
     let alive = true;
-    fetchStatementCached(learnerId).then((j) => {
+    fetchStatementCached(learnerId, termId).then((j) => {
       if (alive) setData(j);
     });
     function onKey(e: KeyboardEvent) {
@@ -571,7 +722,7 @@ function StatementSheet({
       alive = false;
       document.removeEventListener("keydown", onKey);
     };
-  }, [learnerId, onClose]);
+  }, [learnerId, termId, onClose]);
 
   function handleSendReminder() {
     startReminder(async () => {
@@ -870,8 +1021,8 @@ function StatementSheet({
             setEditingItem(null);
             setNotice(message);
             notifyToast({ tone: "ok", title: "Invoice item updated", body: message });
-            const refreshed = await getLearnerStatement(learnerId);
-            if (!("error" in refreshed)) statementCache.set(learnerId, refreshed);
+            const refreshed = await getLearnerStatement(learnerId, termId);
+            if (!("error" in refreshed)) statementCache.set(statementCacheKey(learnerId, termId), refreshed);
             setData(refreshed);
           }}
         />
@@ -883,11 +1034,13 @@ function StatementSheet({
 export function ViewStatementButton({
   learnerId,
   learner,
+  termId,
   canEditItems = false,
   preview,
 }: {
   learnerId: string;
   learner: string;
+  termId?: number;
   canEditItems?: boolean;
   preview?: StatementPreview;
 }) {
@@ -897,10 +1050,10 @@ export function ViewStatementButton({
       <button
         type="button"
         onMouseEnter={() => {
-          void fetchStatementCached(learnerId);
+          void fetchStatementCached(learnerId, termId);
         }}
         onFocus={() => {
-          void fetchStatementCached(learnerId);
+          void fetchStatementCached(learnerId, termId);
         }}
         onClick={() => setOpen(true)}
         className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 transition-colors hover:bg-paper-100"
@@ -910,6 +1063,7 @@ export function ViewStatementButton({
       {open ? (
         <StatementSheet
           learnerId={learnerId}
+          termId={termId}
           preview={preview}
           canEditItems={canEditItems}
           onClose={() => setOpen(false)}

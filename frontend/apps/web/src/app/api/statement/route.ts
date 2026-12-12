@@ -15,12 +15,15 @@ export async function GET(req: Request) {
   const jar = await cookies();
   const h = await headers();
   const host = h.get("host") ?? "";
-  const learnerId = new URL(req.url).searchParams.get("learnerId") ?? "";
+  const url = new URL(req.url);
+  const learnerId = url.searchParams.get("learnerId") ?? "";
+  const termId = url.searchParams.get("termId") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(learnerId)) {
     return NextResponse.json({ error: "bad learner id" }, { status: 400 });
   }
+  const termQuery = /^\d+$/.test(termId) ? `?termId=${termId}` : "";
   try {
-    const r = await fetch(`${API_URL}/web/admin/invoices/statement/${learnerId}`, {
+    const r = await fetch(`${API_URL}/web/admin/invoices/statement/${learnerId}${termQuery}`, {
       headers: {
         cookie: `mandela_session=${jar.get(COOKIE)?.value ?? ""}`,
         "x-mandela-host": host,
