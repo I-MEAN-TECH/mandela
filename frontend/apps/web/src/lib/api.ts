@@ -1886,7 +1886,7 @@ export interface SupplierRow {
 export interface PurchaseRow {
   id: string; ref: string; supplier_id: string | null; supplier_name: string | null;
   title: string; cost_center: string; est_cents: string; state: string;
-  requested_by: string | null; decision_reason: string; created_at: string;
+  requested_by: string | null; decision_reason: string; note?: string | null; created_at: string;
 }
 export interface PurchasesData {
   suppliers: SupplierRow[];

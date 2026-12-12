@@ -57,6 +57,18 @@ export function PurchasesClient({ data, canDecide }: { data: PurchasesData; canD
   const [supplierFilter, setSupplierFilter] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [viewingReq, setViewingReq] = useState<PurchaseRow | null>(null);
+
+  const supplierTotals = useMemo(() => {
+    const totals: Record<string, { count: number; cents: number }> = {};
+    for (const r of data.requests) {
+      if (!r.supplier_id || r.state === "cancelled") continue;
+      const cur = (totals[r.supplier_id] ??= { count: 0, cents: 0 });
+      cur.count += 1;
+      cur.cents += Number(r.est_cents);
+    }
+    return totals;
+  }, [data.requests]);
 
   const stageCounts = useMemo(() => {
     const counts: Record<string, number> = { all: data.requests.length };
@@ -261,6 +273,13 @@ export function PurchasesClient({ data, canDecide }: { data: PurchasesData; canD
                       state: <StatusPill tone={STATE_TONE[r.state] ?? "neutral"}>{r.state}</StatusPill>,
                       actions: (
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setViewingReq(r)}
+                            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
+                          >
+                            LPO
+                          </button>
                           {next && (next.action !== "approve" || canDecide) ? (
                             <button
                               type="button"
@@ -299,6 +318,7 @@ export function PurchasesClient({ data, canDecide }: { data: PurchasesData; canD
 
         <SupplierCard
           suppliers={data.suppliers}
+          supplierTotals={supplierTotals}
           onDone={() => {
             router.refresh();
           }}
@@ -314,6 +334,20 @@ export function PurchasesClient({ data, canDecide }: { data: PurchasesData; canD
           }}
         />
       </div>
+
+      {viewingReq ? (
+        <PurchaseDetailDialog
+          req={viewingReq}
+          supplier={data.suppliers.find((s) => s.id === viewingReq.supplier_id) ?? null}
+          canDecide={canDecide}
+          pending={pending}
+          onMove={(action, reason) => {
+            move(viewingReq, action, reason);
+            setViewingReq(null);
+          }}
+          onClose={() => setViewingReq(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -331,6 +365,7 @@ function RaiseForm({
   const [supplierId, setSupplierId] = useState("");
   const [costCenter, setCostCenter] = useState("general");
   const [shillings, setShillings] = useState("");
+  const [note, setNote] = useState("");
   const [submitNow, setSubmitNow] = useState(true);
 
   const submit = () => {
@@ -345,6 +380,7 @@ function RaiseForm({
         costCenter: costCenter.trim() || "general",
         estCents: Math.round(n * 100),
         submit: submitNow,
+        note: note.trim() || undefined,
       });
       if (r && "error" in r && r.error) {
         setErr(r.error);
@@ -353,6 +389,7 @@ function RaiseForm({
       }
       setTitle("");
       setShillings("");
+      setNote("");
       const ref = r && "ref" in r ? (r as { ref: string }).ref : "";
       notifyToast({
         tone: "ok",
@@ -444,6 +481,18 @@ function RaiseForm({
           </div>
         </div>
 
+        <div>
+          <label className={labelCx} htmlFor="pr-note">
+            Justification / delivery notes (optional)
+          </label>
+          <input
+            id="pr-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. Needed before mid-term exams"
+            className={inputCx}
+          />
+        </div>
         <label className="flex items-center gap-2 text-[12.5px] text-ink-950">
           <input
             type="checkbox"
@@ -515,9 +564,11 @@ function CancelButton({ pending, onCancel }: { pending: boolean; onCancel: (reas
 
 function SupplierCard({
   suppliers,
+  supplierTotals,
   onDone,
 }: {
   suppliers: PurchasesData["suppliers"];
+  supplierTotals: Record<string, { count: number; cents: number }>;
   onDone: () => void;
 }) {
   const [pending, start] = useTransition();
@@ -661,40 +712,56 @@ function SupplierCard({
                 { key: "name", title: "Supplier" },
                 { key: "phone", title: "Phone" },
                 { key: "category", title: "Category" },
+                { key: "spend", title: "Orders", align: "right" },
                 { key: "status", title: "Status" },
                 { key: "actions", title: "", align: "right" },
               ]}
-              rows={visible.map((s) => ({
-                name: (
-                  <div>
-                    <span className="font-semibold text-ink-950">{s.name}</span>
-                    {s.email ? <span className="block text-[11.5px] text-muted">{s.email}</span> : null}
-                  </div>
-                ),
-                phone: <span className="text-[12.5px] text-muted">{s.phone ?? "—"}</span>,
-                category: <span className="text-[12.5px] capitalize text-muted">{s.category}</span>,
-                status: <StatusPill tone={s.active ? "ok" : "neutral"}>{s.active ? "Active" : "Off"}</StatusPill>,
-                actions: (
-                  <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => openEdit(s)}
-                      className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
-                    >
-                      <Pencil size={11} aria-hidden /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => toggle(s)}
-                      className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-muted hover:bg-paper-100 hover:text-ink-950 sm:min-h-[32px]"
-                    >
-                      {s.active ? "Deactivate" : "Reactivate"}
-                    </button>
-                  </div>
-                ),
-              }))}
+              rows={visible.map((s) => {
+                const stat = supplierTotals[s.id];
+                return {
+                  name: (
+                    <div>
+                      <span className="font-semibold text-ink-950">{s.name}</span>
+                      {s.email ? <span className="block text-[11.5px] text-muted">{s.email}</span> : null}
+                    </div>
+                  ),
+                  phone: <span className="text-[12.5px] text-muted">{s.phone ?? "—"}</span>,
+                  category: <span className="text-[12.5px] capitalize text-muted">{s.category}</span>,
+                  spend: stat ? (
+                    <div className="text-right">
+                      <span className="block font-semibold tabular-nums text-ink-950">
+                        <Money cents={stat.cents} />
+                      </span>
+                      <span className="block text-[11px] text-muted">
+                        {stat.count} {stat.count === 1 ? "order" : "orders"}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-[12px] text-muted">—</span>
+                  ),
+                  status: <StatusPill tone={s.active ? "ok" : "neutral"}>{s.active ? "Active" : "Off"}</StatusPill>,
+                  actions: (
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => openEdit(s)}
+                        className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
+                      >
+                        <Pencil size={11} aria-hidden /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => toggle(s)}
+                        className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-muted hover:bg-paper-100 hover:text-ink-950 sm:min-h-[32px]"
+                      >
+                        {s.active ? "Deactivate" : "Reactivate"}
+                      </button>
+                    </div>
+                  ),
+                };
+              })}
             />
           )}
 
@@ -810,5 +877,102 @@ function SupplierCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+
+function PurchaseDetailDialog({
+  req,
+  supplier,
+  canDecide,
+  pending,
+  onMove,
+  onClose,
+}: {
+  req: PurchaseRow;
+  supplier: PurchasesData["suppliers"][number] | null;
+  canDecide: boolean;
+  pending: boolean;
+  onMove: (action: "submit" | "approve" | "order" | "receive" | "pay" | "cancel", reason?: string) => void;
+  onClose: () => void;
+}) {
+  const next = NEXT_ACTION[req.state];
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Purchase order ${req.ref}`}
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[520px] rounded-[var(--radius)] border border-border bg-surface p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Local Purchase Order</span>
+              <span className="rounded-pill border border-border bg-paper-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-950">
+                {req.ref}
+              </span>
+            </div>
+            <h3 className="mt-1 font-display text-lg font-bold text-ink-950">{req.title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close purchase order"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-pill border border-border bg-paper-50 text-ink-950 hover:bg-paper-100"
+          >
+            <X size={15} aria-hidden />
+          </button>
+        </div>
+
+        <dl className="mt-3 grid gap-2 text-[13px]">
+          <PoRow k="Stage" v={req.state} />
+          <PoRow k="Cost center" v={req.cost_center} />
+          <PoRow k="Supplier" v={supplier ? `${supplier.name}${supplier.phone ? ` · ${supplier.phone}` : ""}` : req.supplier_name ?? "Not assigned"} />
+          {supplier?.email ? <PoRow k="Supplier email" v={supplier.email} /> : null}
+          {req.requested_by ? <PoRow k="Requested by" v={req.requested_by} /> : null}
+          {req.note ? <PoRow k="Justification" v={req.note} /> : null}
+          {req.decision_reason ? <PoRow k="Decision reason" v={req.decision_reason} /> : null}
+        </dl>
+
+        <div className="mt-3 flex items-center justify-between rounded-[12px] bg-accent px-4 py-3 text-ink-950">
+          <span className="text-[12px] font-semibold uppercase tracking-wide">Estimated total</span>
+          <span className="font-display text-xl font-extrabold tabular-nums">
+            <Money cents={Number(req.est_cents)} />
+          </span>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <div className="flex flex-wrap gap-2">
+            {next && (next.action !== "approve" || canDecide) ? (
+              <Button variant="primary" size="sm" disabled={pending} onClick={() => onMove(next.action)}>
+                {next.label}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => window.print()}>
+              Print LPO
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PoRow({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-1.5 last:border-b-0">
+      <dt className="text-muted">{k}</dt>
+      <dd className="text-right font-semibold text-ink-950">{v}</dd>
+    </div>
   );
 }
