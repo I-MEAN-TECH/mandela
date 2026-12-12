@@ -1,24 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, Money } from "@mandela/ui";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
 import {
   upsertFeeStructureAction,
   applyFeeStructureAction,
+  deleteFeeStructureAction,
   upsertFeeDiscountAction,
   createFeePlanAction,
   setFeeConsentAction,
   answerLevyAction,
   type FeeStructureRow,
 } from "@/lib/api";
-
-/**
- * Fee Structures ⑫ — the editor (docs/BUILD-PHASES.md Phase 1).
- * Forms follow docs/FORM-NAV-STANDARDS.md: one column, top labels, inline
- * validation. Manual-first law: the bursar keys the fee line; bulk-apply is
- * an explicit assist button with a visible count — never silent.
- */
 
 const inputCx =
   "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
@@ -31,29 +26,66 @@ function formatMoneyField(raw: string): string {
   return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
 }
 
-export function StructureForm({ classes, structures }: { classes: { id: number; name: string }[]; structures: FeeStructureRow[] }) {
+/**
+ * FeesWorkbench — unified Schoolhouse table + create/edit/apply/delete desk.
+ * Shows how many structures exist, which are active in the term vs ready,
+ * and lets staff create, edit, apply (activate), or delete unused rules.
+ */
+export function FeesWorkbench({
+  termLabel,
+  classes,
+  structures,
+  optionalStructures,
+  learners,
+}: {
+  termLabel: string;
+  classes: { id: number; name: string }[];
+  structures: FeeStructureRow[];
+  optionalStructures: { id: number; name: string }[];
+  learners: { id: string; name: string }[];
+}) {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
+  const [filter, setFilter] = useState<"all" | "active" | "ready">("all");
   const [selectedId, setSelectedId] = useState("");
   const [name, setName] = useState("");
   const [classId, setClassId] = useState("");
   const [amount, setAmount] = useState("");
   const [isOptional, setIsOptional] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const activeCount = structures.filter((s) => s.used_in_term).length;
+  const readyCount = structures.length - activeCount;
+  const visible = structures.filter((s) =>
+    filter === "active" ? s.used_in_term : filter === "ready" ? !s.used_in_term : true,
+  );
 
   const selectedRow = structures.find((item) => item.id === selectedId);
   const isLocked = Boolean(selectedRow?.used_in_term);
 
-  function selectStructure(id: string) {
-    setSelectedId(id);
-    const row = structures.find((item) => item.id === id);
-    setName(row?.name ?? "");
-    setClassId(row?.class_id ? String(row.class_id) : "");
-    setAmount(row ? formatMoneyField(String(Number(row.amount_cents) / 100)) : "");
-    setIsOptional(row?.is_optional ?? false);
+  function startCreate() {
+    setSelectedId("");
+    setName("");
+    setClassId("");
+    setAmount("");
+    setIsOptional(false);
     setErr(null);
-    setOk(false);
+    setOk(null);
+    requestAnimationFrame(() => nameInputRef.current?.focus());
+  }
+
+  function startEdit(row: FeeStructureRow) {
+    setSelectedId(row.id);
+    setName(row.name);
+    setClassId(row.class_id ? String(row.class_id) : "");
+    setAmount(formatMoneyField(String(Number(row.amount_cents) / 100)));
+    setIsOptional(row.is_optional);
+    setErr(null);
+    setOk(null);
+    requestAnimationFrame(() => nameInputRef.current?.focus());
   }
 
   function submit() {
@@ -63,6 +95,7 @@ export function StructureForm({ classes, structures }: { classes: { id: number; 
     const shillings = Number(amount.replace(/,/g, ""));
     if (!Number.isFinite(shillings) || shillings <= 0) return setErr("Enter the amount in Ksh (numbers only).");
     setErr(null);
+    setOk(null);
     start(async () => {
       const r = await upsertFeeStructureAction({
         ...(selectedId ? { id: selectedId } : {}),
@@ -72,63 +105,284 @@ export function StructureForm({ classes, structures }: { classes: { id: number; 
         isOptional,
       });
       if (r && "error" in r) return setErr(r.error ?? "Could not save.");
-      setOk(true);
+      setOk(selectedId ? "Fee structure updated." : "Fee structure created.");
+      if (!selectedId) {
+        setName("");
+        setClassId("");
+        setAmount("");
+        setIsOptional(false);
+      }
+      router.refresh();
+    });
+  }
+
+  function removeStructure(id: string) {
+    setErr(null);
+    setOk(null);
+    start(async () => {
+      const r = await deleteFeeStructureAction(id);
+      setConfirmDeleteId(null);
+      if (r && "error" in r && r.error) return setErr(r.error);
+      if (selectedId === id) startCreate();
+      setOk("Fee structure deleted.");
       router.refresh();
     });
   }
 
   return (
-    <Card>
-      <CardHead title={selectedId ? "Edit fee rule" : "Add a fee rule"} sub="New amounts apply to bills created after saving. Existing learner bills keep their amount." />
-      <div className="grid gap-s2">
-        {structures.length ? (
+    <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+      {/* Left: Structures list with status filter, apply, edit, and delete */}
+      <Card className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <label className={labelCx} htmlFor="fee-edit-existing">Edit an existing rule</label>
-            <select id="fee-edit-existing" value={selectedId} onChange={(event) => selectStructure(event.target.value)} className={inputCx}>
-              <option value="">Create a new fee rule</option>
-              {structures.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name} · {row.class_name ?? "All classes"}{row.used_in_term ? " (in use — locked)" : ""}
-                </option>
-              ))}
-            </select>
+            <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em] text-ink-950">
+              Fee structures
+            </h2>
+            <p className="mt-0.5 text-[12.5px] text-muted">
+              {termLabel} · {activeCount} active in term · {readyCount} ready
+            </p>
           </div>
-        ) : null}
-        <div>
-          <label className={labelCx} htmlFor="fee-name">Name</label>
-          <input id="fee-name" value={name} onChange={(event) => setName(event.target.value)} className={inputCx} placeholder="Tuition · Term 2" required />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${structures.length})` },
+                { key: "active", label: `Active (${activeCount})` },
+                { key: "ready", label: `Ready (${readyCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                className={`h-8 rounded-pill px-3 text-[12px] font-semibold transition-colors ${
+                  filter === tab.key
+                    ? "bg-ink-950 text-bg"
+                    : "border border-border bg-paper-50 text-muted hover:bg-paper-100 hover:text-ink-950"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={startCreate}
+              className="inline-flex h-8 items-center gap-1 rounded-pill bg-accent px-3 text-[12px] font-bold text-ink-950 transition-opacity hover:opacity-90"
+            >
+              <Plus size={13} aria-hidden /> New
+            </button>
+          </div>
         </div>
-        <div className="grid gap-s2 sm:grid-cols-2">
-          <div>
-            <label className={labelCx} htmlFor="fee-class">Class or stream</label>
-            <select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)} className={inputCx}>
-              <option value="">All classes</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+
+        {structures.length === 0 ? (
+          <EmptyState
+            title="No fee structures yet"
+            body="Create your first fee structure using the form on the right, then apply it to make it active for this term."
+            action={
+              <Button variant="primary" size="sm" className="h-10 rounded-[12px]" onClick={startCreate}>
+                Create fee structure
+              </Button>
+            }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            title={filter === "active" ? "No active structures yet" : "No unused structures"}
+            body={
+              filter === "active"
+                ? "Click “Apply to class” on any ready structure to activate it for the current term."
+                : "All fee structures are already applied in this term."
+            }
+          />
+        ) : (
+          <DataTable
+            columns={[
+              { key: "name", title: "Item" },
+              { key: "class", title: "Class" },
+              { key: "amount", title: "Amount", align: "right" },
+              { key: "status", title: "Status" },
+              { key: "billing", title: "Billing" },
+              { key: "actions", title: "Actions", align: "right" },
+            ]}
+            rows={visible.map((r) => ({
+              name: <span className="font-semibold text-ink-950">{r.name}</span>,
+              class: r.class_name ?? "All classes",
+              amount: <Money cents={r.amount_cents} />,
+              status: (
+                <StatusPill tone={r.used_in_term ? "ok" : "warn"}>
+                  {r.used_in_term ? "Active in term" : "Ready"}
+                </StatusPill>
+              ),
+              billing: (
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusPill tone={r.is_optional ? "warn" : "ok"}>
+                    {r.is_optional ? "Consent" : "Auto"}
+                  </StatusPill>
+                  <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
+                </span>
+              ),
+              actions: (
+                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <ApplyButton structureId={r.id} name={r.name} />
+                  {!r.used_in_term ? (
+                    confirmDeleteId === r.id ? (
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => removeStructure(r.id)}
+                          className="h-7 rounded-[8px] bg-danger px-2 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="h-7 rounded-[8px] border border-border bg-surface px-2 text-[11px] font-medium text-muted hover:bg-paper-100"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(r)}
+                          title="Edit fee structure"
+                          className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                        >
+                          <Pencil size={11} aria-hidden /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(r.id)}
+                          title="Delete unused fee structure"
+                          className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-border bg-paper-50 px-2 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
+                        >
+                          <Trash2 size={11} aria-hidden /> Delete
+                        </button>
+                      </>
+                    )
+                  ) : null}
+                </div>
+              ),
+            }))}
+          />
+        )}
+      </Card>
+
+      {/* Right: Create / Edit form + Consent desk */}
+      <div id="create-structure-form" className="grid gap-3.5 scroll-mt-6 self-start">
+        <Card>
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[17px] font-semibold text-ink-950">
+                {selectedId ? "Edit fee structure" : "Create fee structure"}
+              </h2>
+              <p className="mt-0.5 text-[12px] text-muted">
+                {selectedId
+                  ? "Update details, or switch back to create a new structure."
+                  : "Add a fee line for the active term, then click Apply to class."}
+              </p>
+            </div>
+            {selectedId ? (
+              <button
+                type="button"
+                onClick={startCreate}
+                className="h-7 shrink-0 rounded-pill border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+              >
+                + New
+              </button>
+            ) : null}
           </div>
-          <div>
-            <label className={labelCx} htmlFor="fee-amount">Amount (Ksh)</label>
-            <input id="fee-amount" value={amount} onChange={(event) => setAmount(formatMoneyField(event.target.value))} inputMode="decimal" className={inputCx} placeholder="12,500" required />
+
+          <div className="grid gap-2.5">
+            {structures.length > 0 ? (
+              <div>
+                <label className={labelCx} htmlFor="fee-edit-existing">Select structure to edit</label>
+                <select
+                  id="fee-edit-existing"
+                  value={selectedId}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    if (!id) return startCreate();
+                    const found = structures.find((item) => item.id === id);
+                    if (found) startEdit(found);
+                  }}
+                  className={inputCx}
+                >
+                  <option value="">+ Create a new fee structure</option>
+                  {structures.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name} · {row.class_name ?? "All classes"}{row.used_in_term ? " (active — locked)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div>
+              <label className={labelCx} htmlFor="fee-name">Name</label>
+              <input
+                ref={nameInputRef}
+                id="fee-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className={inputCx}
+                placeholder="Tuition · Term 3"
+                required
+              />
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className={labelCx} htmlFor="fee-class">Class or stream</label>
+                <select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)} className={inputCx}>
+                  <option value="">All classes</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCx} htmlFor="fee-amount">Amount (Ksh)</label>
+                <input
+                  id="fee-amount"
+                  value={amount}
+                  onChange={(event) => setAmount(formatMoneyField(event.target.value))}
+                  inputMode="decimal"
+                  className={inputCx}
+                  placeholder="12,500"
+                  required
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-[13px] text-ink-950">
+              <input
+                type="checkbox"
+                checked={isOptional}
+                onChange={(event) => setIsOptional(event.target.checked)}
+                className="h-4 w-4 accent-ink-950"
+              />
+              Optional levy — bills only after guardian consent
+            </label>
+
+            {isLocked ? (
+              <p className="rounded-[10px] bg-warn-bg px-3 py-2 text-[12px] font-medium text-warn">
+                Active in this term — editing and deleting are locked to protect issued bills.
+              </p>
+            ) : null}
+            {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+            {ok ? <p className="text-[12.5px] font-semibold text-ok" role="status">{ok}</p> : null}
+
+            <Button variant="primary" size="sm" className="h-11 rounded-[12px]" onClick={submit} disabled={pending || isLocked}>
+              {pending ? "Saving…" : selectedId ? "Save changes" : "Create fee structure"}
+            </Button>
           </div>
-        </div>
-        <label className="flex items-center gap-2 text-[13px] text-ink-950">
-          <input type="checkbox" checked={isOptional} onChange={(event) => setIsOptional(event.target.checked)} className="h-4 w-4 accent-ink-950" />
-          Optional levy — bills only after a guardian consents
-        </label>
-        {isLocked ? (
-          <p className="rounded-[10px] bg-warn-bg px-3 py-2 text-[12.5px] font-medium text-warn">
-            In use this term — editing is locked. Select “Create a new fee rule” to add another structure.
-          </p>
-        ) : null}
-        {err ? <p className="text-[13px] font-semibold text-danger">{err}</p> : null}
-        {ok ? <p className="text-[13px] font-semibold text-ok" role="status">Saved. The change is recorded in the audit history.</p> : null}
-        <Button variant="primary" size="sm" className="h-11 rounded-[12px]" onClick={submit} disabled={pending || isLocked}>
-          {pending ? "Saving…" : selectedId ? "Save changes" : "Create fee rule"}
-        </Button>
+        </Card>
+
+        <LevyConsentDesk structures={optionalStructures} learners={learners} />
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -142,17 +396,22 @@ export function ApplyButton({ structureId, name }: { structureId: string; name: 
       const r = await applyFeeStructureAction(structureId);
       if (r && "error" in r) return setMsg(r.error ?? "Could not apply.");
       const applied = (r as { applied?: number })?.applied ?? 0;
-      setMsg(`${applied} learner ${applied === 1 ? "bill" : "bills"} created for “${name}”.`);
+      setMsg(`${applied} ${applied === 1 ? "bill" : "bills"} created for “${name}”.`);
       router.refresh();
     });
   }
 
   return (
-    <span className="inline-flex items-center gap-2">
-      <Button variant="ghost" onClick={apply} disabled={pending}>
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={apply}
+        disabled={pending}
+        className="h-7 rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+      >
         {pending ? "Applying…" : "Apply to class"}
-      </Button>
-      {msg ? <span className="text-xs font-semibold text-ink-500">{msg}</span> : null}
+      </button>
+      {msg ? <span className="text-[11px] font-medium text-muted">{msg}</span> : null}
     </span>
   );
 }
@@ -161,28 +420,27 @@ export function ApplyButton({ structureId, name }: { structureId: string; name: 
 export function ConsentToggle({ structureId, isOptional }: { structureId: string; isOptional: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
 
   function flip() {
     start(async () => {
       const r = await setFeeConsentAction({ id: Number(structureId), isOptional: !isOptional });
-      setMsg(r.ok ? (isOptional ? "Now automatic" : "Now consent-first") : r.error ?? "Failed");
       if (r.ok) router.refresh();
     });
   }
 
   return (
-    <span className="inline-flex items-center gap-2">
-      <Button variant="ghost" disabled={pending} onClick={flip}>
-        {pending ? "Saving…" : isOptional ? "Make automatic" : "Require consent"}
-      </Button>
-      {msg ? <span className="text-xs text-ink-500">{msg}</span> : null}
-    </span>
+    <button
+      type="button"
+      disabled={pending}
+      onClick={flip}
+      className="text-[11.5px] font-medium text-muted underline-offset-4 hover:text-ink-950 hover:underline disabled:opacity-50"
+    >
+      {pending ? "…" : isOptional ? "Make auto" : "Make optional"}
+    </button>
   );
 }
 
-/** Consent desk — record the parent's answer on an optional levy for one
- *  learner; the ledger row is written through to the fee bill. */
+/** Consent desk — record the parent's answer on an optional levy for one learner. */
 export function LevyConsentDesk({
   structures,
   learners,
@@ -204,51 +462,58 @@ export function LevyConsentDesk({
     }
     start(async () => {
       const r = await answerLevyAction({ structureId, learnerId, choice });
-      setMsg(r.ok ? { ok: true, text: choice === "granted" ? "Consent granted — the levy bills." : "Declined — the levy is off the bill." } : { ok: false, text: r.error ?? "Failed" });
+      setMsg(r.ok ? { ok: true, text: choice === "granted" ? "Consent granted — the levy bills." : "Declined — off the bill." } : { ok: false, text: r.error ?? "Failed" });
       if (r.ok) router.refresh();
     });
   }
 
   return (
     <Card>
-      <CardHead title="Consent desk" sub="The parent said yes (or no) at the counter. Record it — it is audited and it writes through to the bill." />
-      <form
-        className="grid gap-s2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          submit(new FormData(f));
-        }}
-      >
-        <div>
-          <label className={labelCx} htmlFor="cd-levy">Optional levy</label>
-          <select id="cd-levy" name="structureId" className={inputCx}>
-            <option value="">Choose the levy…</option>
-            {structures.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelCx} htmlFor="cd-learner">Learner</label>
-          <select id="cd-learner" name="learnerId" className={inputCx}>
-            <option value="">Choose the learner…</option>
-            {learners.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelCx} htmlFor="cd-choice">The parent said</label>
-          <select id="cd-choice" name="choice" className={inputCx} defaultValue="">
-            <option value="">Choose…</option>
-            <option value="granted">Yes — bill it</option>
-            <option value="declined">No — do not bill it</option>
-          </select>
-        </div>
-        {msg ? <p className={msg.ok ? "text-sm font-semibold text-ok" : "text-sm font-semibold text-danger"} role="status">{msg.text}</p> : null}
-        <Button type="submit" disabled={pending}>{pending ? "Recording…" : "Record consent"}</Button>
-      </form>
+      <CardHead title="Consent desk" sub="Record parent consent for an optional levy" />
+      {structures.length === 0 ? (
+        <p className="text-[12.5px] text-muted">No optional levies yet. Mark a structure as optional to record consent here.</p>
+      ) : (
+        <form
+          className="grid gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(new FormData(e.currentTarget));
+          }}
+        >
+          <div>
+            <label className={labelCx} htmlFor="cd-levy">Optional levy</label>
+            <select id="cd-levy" name="structureId" className={inputCx}>
+              <option value="">Choose the levy…</option>
+              {structures.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label className={labelCx} htmlFor="cd-learner">Learner</label>
+              <select id="cd-learner" name="learnerId" className={inputCx}>
+                <option value="">Choose learner…</option>
+                {learners.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelCx} htmlFor="cd-choice">Decision</label>
+              <select id="cd-choice" name="choice" className={inputCx} defaultValue="">
+                <option value="">Choose…</option>
+                <option value="granted">Yes — bill it</option>
+                <option value="declined">No — do not bill</option>
+              </select>
+            </div>
+          </div>
+          {msg ? <p className={msg.ok ? "text-[12.5px] font-semibold text-ok" : "text-[12.5px] font-semibold text-danger"} role="status">{msg.text}</p> : null}
+          <Button type="submit" variant="secondary" size="sm" className="h-10 rounded-[12px]" disabled={pending}>
+            {pending ? "Recording…" : "Record consent"}
+          </Button>
+        </form>
+      )}
     </Card>
   );
 }
@@ -260,11 +525,10 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
 
   function submit(fd: FormData) {
     const name = String(fd.get("name") ?? "").trim();
-    const percent = Number(String(fd.get("percent") ?? ""));
-    const nth = Number(String(fd.get("appliesFrom") ?? "2"));
-    if (name.length < 2) return setErr("Name the rule (e.g. “Second child”).");
-    if (!Number.isFinite(percent) || percent <= 0 || percent > 100) return setErr("Percent off must be 1–100.");
-    if (!Number.isFinite(nth) || nth < 2) return setErr("Applies from must be the 2nd child or later.");
+    const nth = Number(fd.get("appliesFrom") ?? 2);
+    const percent = Number(fd.get("percent") ?? 0);
+    if (name.length < 2) return setErr("Name the rule — e.g. Second child.");
+    if (!Number.isFinite(percent) || percent <= 0 || percent > 100) return setErr("Percent must be between 1 and 100.");
     setErr(null);
     start(async () => {
       const r = await upsertFeeDiscountAction({
@@ -281,13 +545,13 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
 
   return (
     <Card>
-      <CardHead title="Sibling discount rule" sub="Family money: the Nth child pays less — applied when billing assists" />
-      <form action={submit} className="grid gap-s2">
+      <CardHead title="Add sibling discount" sub="The Nth child in a family pays less" />
+      <form action={submit} className="grid gap-2.5">
         <div>
           <label className={labelCx} htmlFor="disc-name">Rule name</label>
           <input id="disc-name" name="name" className={inputCx} placeholder="Second child" required />
         </div>
-        <div className="grid gap-s2 sm:grid-cols-3">
+        <div className="grid gap-2.5 sm:grid-cols-3">
           <div>
             <label className={labelCx} htmlFor="disc-class">Class scope</label>
             <select id="disc-class" name="classId" className={inputCx} defaultValue="">
@@ -298,7 +562,7 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
             </select>
           </div>
           <div>
-            <label className={labelCx} htmlFor="disc-nth">Applies from child #</label>
+            <label className={labelCx} htmlFor="disc-nth">From child #</label>
             <input id="disc-nth" name="appliesFrom" type="number" min={2} max={12} defaultValue={2} className={inputCx} />
           </div>
           <div>
@@ -306,8 +570,10 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
             <input id="disc-percent" name="percent" inputMode="decimal" className={inputCx} placeholder="10" required />
           </div>
         </div>
-        {err ? <p className="text-sm font-semibold text-danger">{err}</p> : null}
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save rule"}</Button>
+        {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+        <Button type="submit" variant="primary" size="sm" className="h-10 rounded-[12px]" disabled={pending}>
+          {pending ? "Saving…" : "Save rule"}
+        </Button>
       </form>
     </Card>
   );
@@ -344,9 +610,9 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
 
   return (
     <Card>
-      <CardHead title="Instalment plan" sub="Balance is measured against the parts — replaces one hard due date" />
-      <form action={submit} className="grid gap-s2">
-        <div className="grid gap-s2 sm:grid-cols-2">
+      <CardHead title="Add instalment plan" sub="Split a learner's balance into scheduled due dates" />
+      <form action={submit} className="grid gap-2.5">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <div>
             <label className={labelCx} htmlFor="plan-learner">Learner</label>
             <select id="plan-learner" name="learnerId" className={inputCx} defaultValue="">
@@ -370,7 +636,7 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
           </select>
         </div>
         {Array.from({ length: nParts }, (_, i) => (
-          <div key={i} className="grid gap-s2 sm:grid-cols-[1fr_auto_auto]">
+          <div key={i} className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <div>
               <label className={labelCx} htmlFor={`p${i + 1}-label`}>Part {i + 1} label</label>
               <input id={`p${i + 1}-label`} name={`p${i + 1}-label`} className={inputCx} defaultValue={`By ${["half-term", "end of term", "closing week"][i] ?? `week ${i + 4}`}`} />
@@ -381,12 +647,14 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
             </div>
             <div>
               <label className={labelCx} htmlFor={`p${i + 1}-amount`}>Ksh</label>
-              <input id={`p${i + 1}-amount`} name={`p${i + 1}-amount`} inputMode="decimal" className={inputCx} placeholder="5000" required />
+              <input id={`p${i + 1}-amount`} name={`p${i + 1}-amount`} inputMode="decimal" className={inputCx} placeholder="5,000" required />
             </div>
           </div>
         ))}
-        {err ? <p className="text-sm font-semibold text-danger">{err}</p> : null}
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save plan"}</Button>
+        {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+        <Button type="submit" variant="primary" size="sm" className="h-10 rounded-[12px]" disabled={pending}>
+          {pending ? "Saving…" : "Save plan"}
+        </Button>
       </form>
     </Card>
   );

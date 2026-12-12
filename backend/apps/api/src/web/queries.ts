@@ -1969,6 +1969,49 @@ export async function upsertFeeStructure(
   });
 }
 
+/** Delete an unused fee structure from the active term. Refuses if already billed to any learner. */
+export async function deleteFeeStructure(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const term = await c.query<{ id: number }>(
+      `SELECT id FROM term
+       WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on
+       ORDER BY starts_on DESC LIMIT 1`,
+    );
+    if (!term.rowCount) return { ok: false as const, error: "No active term exists" };
+    const existing = await c.query<{
+      id: number; name: string; class_id: number | null; amount: string; is_optional: boolean;
+    }>(
+      `SELECT id, name, class_id, amount::text, is_optional FROM fee_structure
+       WHERE id = $1 AND term_id = $2 FOR UPDATE`,
+      [id, term.rows[0]!.id],
+    );
+    if (!existing.rowCount) return { ok: false as const, error: "Fee structure not found in the active term" };
+    const used = await c.query(
+      `SELECT 1 FROM fee_item WHERE structure_id = $1 AND term_id = $2 LIMIT 1`,
+      [existing.rows[0]!.id, term.rows[0]!.id],
+    );
+    if (used.rowCount) {
+      return { ok: false as const, error: "This fee structure is already used in the active term and cannot be deleted" };
+    }
+    const row = existing.rows[0]!;
+    await c.query(`DELETE FROM fee_structure WHERE id = $1`, [row.id]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'fee.structure.delete', 'fee_structure', $2, $3, NULL)`,
+      [
+        principal.userId,
+        String(row.id),
+        JSON.stringify({ name: row.name, classId: row.class_id, amountCents: Number(row.amount), isOptional: row.is_optional }),
+      ],
+    );
+    return { ok: true as const };
+  });
+}
+
 /**
  * Bulk-apply a structure line to every active learner of a class — the
  * ASSIST (⑫). Manual-first: each fee_item row carries source 'structure'

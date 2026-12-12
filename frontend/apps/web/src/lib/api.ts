@@ -605,6 +605,9 @@ export async function upsertFeeStructureAction(input: { id?: string; name: strin
 export async function applyFeeStructureAction(structureId: string) {
   return mutate("/web/admin/fees/structures/apply", { structureId });
 }
+export async function deleteFeeStructureAction(id: string) {
+  return mutate("/web/admin/fees/structures/delete", { id });
+}
 export interface DiscountRow {
   id: string; name: string; class_name: string | null;
   applies_from: number; percent_off: string; active: boolean;

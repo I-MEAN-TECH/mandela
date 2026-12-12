@@ -387,6 +387,20 @@ export class WebController {
     return web.upsertFeeStructure(tenant.dbName, principal, input);
   }
 
+  /** Delete an unused structure line from the active term. Audited. */
+  @Post("admin/fees/structures/delete")
+  @HttpCode(200)
+  async deleteFeeStructure(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "bursar"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Only admin, principal or bursar can delete fee structures" };
+    }
+    return web.deleteFeeStructure(tenant.dbName, principal, input.id);
+  }
+
   /** Bulk-apply a structure line to a class — the assist. Audited with count. */
   @Post("admin/fees/structures/apply")
   @HttpCode(200)
