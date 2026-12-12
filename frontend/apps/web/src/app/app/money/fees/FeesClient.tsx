@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import {
   upsertFeeStructureAction,
@@ -49,6 +50,10 @@ export function FeesWorkbench({
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<"all" | "active" | "ready">("all");
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedId, setSelectedId] = useState("");
   const [name, setName] = useState("");
   const [classId, setClassId] = useState("");
@@ -62,9 +67,19 @@ export function FeesWorkbench({
 
   const activeCount = structures.filter((s) => s.used_in_term).length;
   const readyCount = structures.length - activeCount;
-  const visible = structures.filter((s) =>
-    filter === "active" ? s.used_in_term : filter === "ready" ? !s.used_in_term : true,
-  );
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return structures.filter((s) => {
+      if (filter === "active" && !s.used_in_term) return false;
+      if (filter === "ready" && s.used_in_term) return false;
+      if (classFilter === "__all_classes__" && s.class_id !== null) return false;
+      if (classFilter && classFilter !== "__all_classes__" && String(s.class_id ?? "") !== classFilter) return false;
+      if (q && !`${s.name} ${s.class_name ?? "all classes"}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [structures, filter, search, classFilter]);
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const selectedRow = structures.find((item) => item.id === selectedId);
   const isLocked = Boolean(selectedRow?.used_in_term);
@@ -166,7 +181,10 @@ export function FeesWorkbench({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setFilter(tab.key)}
+                onClick={() => {
+                  setFilter(tab.key);
+                  setPage(0);
+                }}
                 className={`h-8 rounded-pill px-3 text-[12px] font-semibold transition-colors ${
                   filter === tab.key
                     ? "bg-ink-950 text-bg"
@@ -185,6 +203,39 @@ export function FeesWorkbench({
             </button>
           </div>
         </div>
+
+        {structures.length > 0 ? (
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1.3fr_1fr]">
+            <input
+              type="search"
+              aria-label="Search fee structures"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Search fee item or class…"
+              className="h-9 w-full rounded-pill border border-border bg-paper-50 px-3.5 text-[12.5px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:bg-surface focus:outline-none"
+            />
+            <select
+              aria-label="Filter structures by class"
+              value={classFilter}
+              onChange={(e) => {
+                setClassFilter(e.target.value);
+                setPage(0);
+              }}
+              className="h-9 w-full rounded-[10px] border border-border bg-surface px-2.5 text-[12.5px] text-ink-950 focus:border-ink-950 focus:outline-none"
+            >
+              <option value="">All classes &amp; school-wide</option>
+              <option value="__all_classes__">School-wide (All classes)</option>
+              {classes.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         {structures.length === 0 ? (
           <EmptyState
@@ -280,6 +331,14 @@ export function FeesWorkbench({
             }))}
           />
         )}
+        <TablePaginationBar
+          total={filtered.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          noun="structures"
+        />
       </Card>
 
       {/* Right: Create / Edit form + Consent desk */}
@@ -771,5 +830,142 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
         </Button>
       </form>
     </Card>
+  );
+}
+
+export function SiblingDiscountsTable({
+  discounts,
+}: {
+  discounts: { id: string; name: string; applies_from: number; class_name: string | null; percent_off: string | number; active: boolean }[];
+}) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? discounts.filter((d) => `${d.name} ${d.class_name ?? "all classes"}`.toLowerCase().includes(q)) : discounts;
+  }, [discounts, search]);
+
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  return (
+    <div className="grid gap-2.5">
+      {discounts.length > 5 ? (
+        <input
+          type="search"
+          aria-label="Search sibling discounts"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          placeholder="Search discount rule or class…"
+          className="h-9 w-full rounded-pill border border-border bg-paper-50 px-3.5 text-[12.5px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:bg-surface focus:outline-none"
+        />
+      ) : null}
+      {filtered.length === 0 ? (
+        <p className="py-3 text-[13px] text-muted">No discount rules match “{search}”.</p>
+      ) : (
+        <DataTable
+          columns={[
+            { key: "name", title: "Rule" },
+            { key: "scope", title: "Scope" },
+            { key: "off", title: "Off", align: "right" },
+            { key: "status", title: "Status" },
+            { key: "actions", title: "", align: "right" },
+          ]}
+          rows={visible.map((d) => ({
+            name: (
+              <div>
+                <span className="font-semibold text-ink-950">{d.name}</span>
+                <span className="block text-[11.5px] text-muted">From child #{d.applies_from}</span>
+              </div>
+            ),
+            scope: d.class_name ?? "All classes",
+            off: `${d.percent_off}%`,
+            status: <StatusPill tone={d.active ? "ok" : "neutral"}>{d.active ? "Active" : "Paused"}</StatusPill>,
+            actions: <DiscountActions id={d.id} name={d.name} active={d.active} />,
+          }))}
+        />
+      )}
+      <TablePaginationBar
+        total={filtered.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        noun="rules"
+      />
+    </div>
+  );
+}
+
+export function InstalmentPlansTable({
+  plans,
+}: {
+  plans: { learner: string; class_name: string | null; plan_name: string; parts: number; paid_cents: string; total_cents: string; next_due: string | null }[];
+}) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? plans.filter((p) => `${p.learner} ${p.class_name ?? ""} ${p.plan_name}`.toLowerCase().includes(q)) : plans;
+  }, [plans, search]);
+
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  return (
+    <div className="grid gap-2.5">
+      {plans.length > 5 ? (
+        <input
+          type="search"
+          aria-label="Search instalment plans"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          placeholder="Search learner, class, or plan…"
+          className="h-9 w-full rounded-pill border border-border bg-paper-50 px-3.5 text-[12.5px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:bg-surface focus:outline-none"
+        />
+      ) : null}
+      {filtered.length === 0 ? (
+        <p className="py-3 text-[13px] text-muted">No instalment plans match “{search}”.</p>
+      ) : (
+        <DataTable
+          columns={[
+            { key: "learner", title: "Learner" },
+            { key: "class", title: "Class" },
+            { key: "plan", title: "Plan" },
+            { key: "progress", title: "Paid / scheduled", align: "right" },
+            { key: "due", title: "Next due" },
+          ]}
+          rows={visible.map((p) => ({
+            learner: p.learner,
+            class: p.class_name ?? "—",
+            plan: `${p.plan_name} · ${p.parts} parts`,
+            progress: (
+              <span className="tabular-nums">
+                <Money cents={p.paid_cents} /> <span className="text-ink-400">/</span> <Money cents={p.total_cents} />
+              </span>
+            ),
+            due: p.next_due ?? "—",
+          }))}
+        />
+      )}
+      <TablePaginationBar
+        total={filtered.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        noun="plans"
+      />
+    </div>
   );
 }

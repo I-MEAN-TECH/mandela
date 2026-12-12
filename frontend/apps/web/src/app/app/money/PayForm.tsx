@@ -179,12 +179,17 @@ export function PayForm({
               </div>
               {filteredLearnerCount === 0 ? <p className="py-1 text-[13px] text-muted">No learners match these filters.</p> : null}
               {filteredLearnerCount > INITIAL_LEARNER_LIMIT ? (
-                <Link
-                  href={paymentLearnerWorkspaceHref()}
-                  className="inline-flex h-9 w-fit items-center rounded-pill border border-border bg-paper-50 px-3.5 text-[12px] font-semibold text-ink-950 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
-                >
-                  {`View all ${filteredLearnerCount} learners`}
-                </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <p className="text-[12px] text-muted">
+                    Showing {INITIAL_LEARNER_LIMIT} of {filteredLearnerCount.toLocaleString("en-KE")} matching learners — type name or admission no to narrow.
+                  </p>
+                  <Link
+                    href={paymentLearnerWorkspaceHref()}
+                    className="inline-flex h-8 w-fit items-center rounded-pill border border-border bg-paper-50 px-3 text-[12px] font-semibold text-ink-950 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
+                  >
+                    {`View all ${filteredLearnerCount.toLocaleString("en-KE")} learners`}
+                  </Link>
+                </div>
               ) : null}
             </div>
           ),

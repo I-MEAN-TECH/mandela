@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { getPayments, reversePaymentAction, updatePaymentAction, type PaymentLedgerData, type PaymentRow, type PaymentDetails } from "@/lib/api";
 
@@ -55,12 +56,22 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(false);
   const didMount = useRef(false);
-  const pageCount = Math.max(1, Math.ceil(ledger.total / PAGE_SIZE));
   const classNames = ledger.classes;
   const states = useMemo(() => [...new Set([...ledger.payments.map((payment) => payment.state), "confirmed", "pending"])].sort(), [ledger.payments]);
+  const hasFilters = Boolean(query || className || method || state || dateFrom || dateTo);
   const resetPage = () => setPage(0);
+  function clearFilters() {
+    setQuery("");
+    setClassName("");
+    setMethod("");
+    setState("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(0);
+  }
 
   useEffect(() => {
     if (!didMount.current) {
@@ -71,7 +82,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
     setLoading(true);
     const timer = window.setTimeout(() => {
       void getPayments({
-        page, pageSize: PAGE_SIZE, search: query || undefined,
+        page, pageSize, search: query || undefined,
         className: className || undefined, method: method || undefined, state: state || undefined,
         dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
       }).then((result) => {
@@ -84,7 +95,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
       active = false;
       window.clearTimeout(timer);
     };
-  }, [page, query, className, method, state, dateFrom, dateTo]);
+  }, [page, pageSize, query, className, method, state, dateFrom, dateTo]);
 
   return (
     <Card>
@@ -98,6 +109,11 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
           <label className="text-[12px] font-medium text-muted">From<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2 text-[11.5px] text-ink-950" /></label>
           <label className="text-[12px] font-medium text-muted">To<input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); resetPage(); }} className="mt-1 h-9 w-full rounded-[10px] border border-border bg-surface px-2 text-[11.5px] text-ink-950" /></label>
         </div>
+        {hasFilters ? (
+          <div className="flex items-center justify-end lg:col-span-6">
+            <Button size="sm" variant="ghost" onClick={clearFilters}>Clear filters</Button>
+          </div>
+        ) : null}
       </div>
       {loading ? <p className="py-2 text-sm text-muted" role="status">Updating payment list…</p> : null}
       {ledger.error ? (
@@ -173,15 +189,14 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
               ),
             }))}
           />
-          {ledger.total > PAGE_SIZE ? (
-            <div className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-ink-600">
-              <span>{Math.min(page * PAGE_SIZE + 1, ledger.total)}–{Math.min((page + 1) * PAGE_SIZE, ledger.total)} of {ledger.total}</span>
-              <span className="flex gap-2">
-                <Button size="sm2" variant="ghost" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button>
-                <Button size="sm2" variant="ghost" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button>
-              </span>
-            </div>
-          ) : null}
+          <TablePaginationBar
+            total={ledger.total}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            noun="receipts"
+          />
           {msg ? (
             <p className={msg.ok ? "mt-3 text-[12.5px] text-pine-700" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
           ) : null}

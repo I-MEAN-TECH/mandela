@@ -25,6 +25,7 @@ import {
   compactKes,
 } from "@mandela/ui";
 import { AppLiveBar } from "../LiveBar";
+import { ClassCollectionsCard } from "./ClassCollectionsCard";
 
 const moneyRoles = ["admin", "principal", "bursar", "counter"];
 
@@ -274,40 +275,11 @@ export default async function FinanceOverviewPage() {
           </Card>
         </div>
 
-        <Card className="min-w-0">
-          <CardHead title="Collections by class" sub={`${termLabel} · progress against billed fees`} />
-          {hasCollectionsError ? (
-            <EmptyState title="Class totals are unavailable" body={collections.error ?? "Try again shortly."} />
-          ) : (
-            <DataTable
-              columns={[
-                { key: "class", title: "Class / stream" },
-                { key: "billed", title: "Billed", align: "right" },
-                { key: "confirmed", title: "Confirmed", align: "right" },
-                { key: "balance", title: "Outstanding", align: "right" },
-                { key: "progress", title: "Collected" },
-              ]}
-              rows={rows.map((row) => {
-                const classBilled = Number(row.billed_cents);
-                const classPaid = Number(row.paid_cents);
-                const pct = classBilled > 0 ? Math.round((classPaid / classBilled) * 100) : 0;
-                return {
-                  class: <span className="font-semibold text-ink-950">{row.class}</span>,
-                  billed: <Money cents={classBilled} />,
-                  confirmed: <Money cents={classPaid} />,
-                  balance: <Money cents={Math.max(0, classBilled - classPaid)} />,
-                  progress: (
-                    <div className="flex min-w-[110px] items-center gap-2">
-                      <Meter value={pct} ok={pct >= 85} className="flex-1" />
-                      <StatusPill tone={pct >= 85 ? "ok" : pct >= 50 ? "warn" : "danger"}>{pct}%</StatusPill>
-                    </div>
-                  ),
-                };
-              })}
-              empty={<EmptyState title="No fees billed for this term" body="Create class-specific fee structures, then apply them to learners." />}
-            />
-          )}
-        </Card>
+        <ClassCollectionsCard
+          termLabel={termLabel}
+          rows={rows}
+          error={hasCollectionsError ? (collections.error ?? "Try again shortly.") : undefined}
+        />
       </div>
     </div>
   );

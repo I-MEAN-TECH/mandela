@@ -1,11 +1,11 @@
 import { requireSession, requireBootstrap, getClasses, getLearners, getFeeStructures, getFeeDiscounts, getFeePlans, getFeeExtras } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader, Money, StatusPill } from "@mandela/ui";
+import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
 import { Banknote, Layers, Receipt } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
-import { FeesWorkbench, DiscountActions, DiscountForm, PlanForm } from "./FeesClient";
+import { FeesWorkbench, DiscountForm, PlanForm, SiblingDiscountsTable, InstalmentPlansTable } from "./FeesClient";
 
 /** Fee Structures — compact Schoolhouse workbench: see active vs draft, create, edit, apply, or delete unused rules. */
 export default async function FeeStructuresPage() {
@@ -101,27 +101,7 @@ export default async function FeeStructuresPage() {
           {discounts.length === 0 ? (
             <EmptyState title="No discount rules yet" body="Add a sibling discount rule on the right." />
           ) : (
-            <DataTable
-              columns={[
-                { key: "name", title: "Rule" },
-                { key: "scope", title: "Scope" },
-                { key: "off", title: "Off", align: "right" },
-                { key: "status", title: "Status" },
-                { key: "actions", title: "", align: "right" },
-              ]}
-              rows={discounts.map((d) => ({
-                name: (
-                  <div>
-                    <span className="font-semibold text-ink-950">{d.name}</span>
-                    <span className="block text-[11.5px] text-muted">From child #{d.applies_from}</span>
-                  </div>
-                ),
-                scope: d.class_name ?? "All classes",
-                off: `${d.percent_off}%`,
-                status: <StatusPill tone={d.active ? "ok" : "neutral"}>{d.active ? "Active" : "Paused"}</StatusPill>,
-                actions: <DiscountActions id={d.id} name={d.name} active={d.active} />,
-              }))}
-            />
+            <SiblingDiscountsTable discounts={discounts} />
           )}
         </Card>
         <DiscountForm classes={classList} />
@@ -133,26 +113,7 @@ export default async function FeeStructuresPage() {
           {plans.length === 0 ? (
             <EmptyState title="No instalment plans yet" body="Create a scheduled plan on the right for families paying in parts." />
           ) : (
-            <DataTable
-              columns={[
-                { key: "learner", title: "Learner" },
-                { key: "class", title: "Class" },
-                { key: "plan", title: "Plan" },
-                { key: "progress", title: "Paid / scheduled", align: "right" },
-                { key: "due", title: "Next due" },
-              ]}
-              rows={plans.map((p) => ({
-                learner: p.learner,
-                class: p.class_name ?? "—",
-                plan: `${p.plan_name} · ${p.parts} parts`,
-                progress: (
-                  <span className="tabular-nums">
-                    <Money cents={p.paid_cents} /> <span className="text-ink-400">/</span> <Money cents={p.total_cents} />
-                  </span>
-                ),
-                due: p.next_due ?? "—",
-              }))}
-            />
+            <InstalmentPlansTable plans={plans} />
           )}
         </Card>
         <PlanForm learners={learnerList} />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, DataTable, Money, StatusPill } from "@mandela/ui";
+import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import {
   adjustInvoiceItemAction,
@@ -27,7 +28,6 @@ function formatMoneyField(raw: string): string {
   return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
 }
 
-const INVOICE_PAGE_SIZE = 50;
 const FEE_PRESETS = ["Exam fee", "Uniform", "Activity / Trip", "Transport", "Boarding", "Lost book"] as const;
 
 type BalanceFilter = "" | "owing" | "cleared" | "credit";
@@ -39,6 +39,7 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
   const [balanceState, setBalanceState] = useState<BalanceFilter>("");
   const [sortBy, setSortBy] = useState<SortOrder>("balance_desc");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const classes = useMemo(
     () => [...new Set(rows.map((row) => row.class_name).filter((value): value is string => Boolean(value)))].sort(),
@@ -78,8 +79,15 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
     });
   }, [rows, search, className, balanceState, sortBy]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / INVOICE_PAGE_SIZE));
-  const visible = filtered.slice(page * INVOICE_PAGE_SIZE, (page + 1) * INVOICE_PAGE_SIZE);
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const hasFilters = Boolean(search || className || balanceState);
+  function clearFilters() {
+    setSearch("");
+    setClassName("");
+    setBalanceState("");
+    setPage(0);
+  }
 
   function exportCsv() {
     const cell = (value: string) => {
@@ -201,9 +209,16 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
         </label>
       </div>
 
-      <p className="text-[12px] text-muted" role="status">
-        Showing {filtered.length} of {rows.length} billed accounts.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+        <p role="status">
+          Showing {filtered.length.toLocaleString("en-KE")} of {rows.length.toLocaleString("en-KE")} billed accounts.
+        </p>
+        {hasFilters ? (
+          <Button size="sm" variant="ghost" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ) : null}
+      </div>
 
       {filtered.length === 0 ? (
         <p className="py-4 text-[13px] text-muted">No accounts match these filters.</p>
@@ -247,26 +262,14 @@ export function InvoicesTable({ rows, canEditItems }: { rows: InvoiceListRow[]; 
           })}
         />
       )}
-      {filtered.length > INVOICE_PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-3 text-sm text-muted">
-          <span>
-            {page * INVOICE_PAGE_SIZE + 1}–{Math.min((page + 1) * INVOICE_PAGE_SIZE, filtered.length)} of {filtered.length}
-          </span>
-          <span className="flex gap-2">
-            <Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>
-              Previous
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={page >= pageCount - 1}
-              onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
-            >
-              Next
-            </Button>
-          </span>
-        </div>
-      ) : null}
+      <TablePaginationBar
+        total={filtered.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        noun="accounts"
+      />
     </div>
   );
 }
