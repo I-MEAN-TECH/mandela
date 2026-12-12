@@ -153,26 +153,35 @@ export default async function AppHome() {
             <AdminPulse
               pulse={pulse as AdminPulseData | { error: string }}
             />
-            {/* C11 — inline approvals/tasks: act from the Pulse, record kept by the same endpoints. */}
-            {actions && !("error" in (actions as { error?: string })) ? (
-              <Reveal delay={60}>
+            {/* Compact 2-col row: Needs you today + Latest from the school */}
+            <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-2">
+              {actions && !("error" in (actions as { error?: string })) ? (
                 <PulseActions approvals={(actions as { approvals: PulseApproval[] }).approvals} tasks={(actions as { tasks: PulseTask[] }).tasks} />
-              </Reveal>
-            ) : null}
-            {/* §6.1 — the Principal hat surfaces the §6.2 sections in the same Pulse. */}
+              ) : null}
+              <Card className="min-w-0">
+                <CardHead
+                  title="Latest from the school"
+                  sub="Announcements to guardians"
+                  action={!isGuardian ? <ButtonLink href="/app/broadcast" variant="ghost">Broadcast <ArrowRight aria-hidden size={14} /></ButtonLink> : undefined}
+                />
+                {announcements.announcements.length === 0 ? (
+                  <EmptyState title="No announcements yet" body="Messages from the school will appear here." />
+                ) : (
+                  <FeedRows
+                    rows={announcements.announcements.slice(0, 3).map((a) => ({
+                      title: a.title,
+                      meta: new Date(a.created_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }),
+                      pill: a.urgency === "alert" ? { tone: "warn" as const, label: "Alert" } : { tone: "ok" as const, label: "Sent" },
+                    }))}
+                  />
+                )}
+              </Card>
+            </div>
             {hasHat ? (
-              <Reveal delay={120}>
-                <PrincipalSections pulse={pulse as AdminPulseData} />
-              </Reveal>
+              <PrincipalSections pulse={pulse as AdminPulseData} />
             ) : null}
-            <Reveal delay={160}>
-              <PrincipalHatToggle on={hasHat} />
-            </Reveal>
-            {wizard ? (
-              <Reveal delay={200}>
-                {wizard}
-              </Reveal>
-            ) : null}
+            <PrincipalHatToggle on={hasHat} />
+            {wizard ? wizard : null}
           </>
         ) : (
           <StaffHome
@@ -184,9 +193,8 @@ export default async function AppHome() {
           />
         )}
 
-        {/* Latest from the school — announcements feed + anomaly flag (stacked, per the column-mode law) */}
-        <Reveal delay={200}>
-          <section className="mt-s3h grid gap-s5">
+        {!isAdmin ? (
+          <Reveal delay={200}>
             <Card>
               <CardHead
                 title="Latest from the school"
@@ -205,8 +213,8 @@ export default async function AppHome() {
                 />
               )}
             </Card>
-          </section>
-        </Reveal>
+          </Reveal>
+        ) : null}
       </div>
     </>
   );

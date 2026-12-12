@@ -29,13 +29,13 @@ export function PrincipalHatToggle({ on }: { on: boolean }) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-s3 rounded-sm border border-border bg-surface px-s3 py-s2">
+    <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-surface px-4 py-3">
       <div>
-        <p className="microlabel">PRINCIPAL VIEW</p>
-        <p className="mt-0.5 text-[12.5px] text-muted">
+        <p className="text-[13.5px] font-bold text-ink-950">Principal view</p>
+        <p className="mt-0.5 text-[12px] text-muted">
           {checked
-            ? "Principal sections are visible on Today."
-            : "Show Principal sections on Today."}
+            ? "Principal sections are visible on Overview."
+            : "Show Principal sections on Overview."}
         </p>
       </div>
       <button
@@ -45,13 +45,13 @@ export function PrincipalHatToggle({ on }: { on: boolean }) {
         aria-label="Toggle Principal view"
         disabled={busy || pending}
         onClick={flip}
-        className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-50 ${
-          checked ? "border-primary bg-primary" : "border-border bg-paper-100"
+        className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2 ${
+          checked ? "border-ink-950 bg-ink-950" : "border-border bg-paper-100"
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition-all ${
-            checked ? "left-[22px]" : "left-0.5"
+          className={`absolute top-0.5 h-4 w-4 rounded-full transition-transform ${
+            checked ? "translate-x-[22px] bg-accent" : "translate-x-0.5 bg-surface border border-border"
           }`}
         />
       </button>

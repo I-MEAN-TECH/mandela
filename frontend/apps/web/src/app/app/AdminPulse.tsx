@@ -132,14 +132,22 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           />
         </div>
 
-        {/* Col 3: Schoolhouse stacked hatched bar chart */}
-        <Card className="min-w-0 md:col-span-2 xl:col-span-1">
-          <CardHead title="School snapshot" sub="Live status across today & current term" />
+        {/* Col 3: TWO compact Schoolhouse stacked charts in the same space */}
+        <Card className="flex min-w-0 flex-col gap-2.5 md:col-span-2 xl:col-span-1">
+          <CardHead title="School snapshot" sub="People & fees at a glance" />
           <SchoolhouseStackedChart
-            items={snapshotBars}
-            title="Live mix"
-            primaryLabel="Active / paid"
+            items={snapshotBars.slice(0, 2)}
+            title="Attendance & staff"
+            primaryLabel="Present / active"
+            secondaryLabel="Unmarked / off"
+            heightClass="h-[78px]"
+          />
+          <SchoolhouseStackedChart
+            items={snapshotBars.slice(2, 4)}
+            title="Fees % & approvals"
+            primaryLabel="Paid / clear"
             secondaryLabel="Remaining"
+            heightClass="h-[78px]"
           />
         </Card>
       </div>

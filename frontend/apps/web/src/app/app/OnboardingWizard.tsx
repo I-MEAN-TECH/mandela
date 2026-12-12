@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Card, CardHead, StatusPill } from "@mandela/ui";
+import { Card, CardHead, Meter, StatusPill } from "@mandela/ui";
 import type { OnboardingState } from "@/lib/api";
 
 /**
@@ -61,22 +61,30 @@ export function OnboardingWizard({ state }: { state: OnboardingState }) {
 
   return (
     <Card>
-      <CardHead
-        title={done ? "Setup complete" : "Finish setting up your school"}
-        sub={done ? "Every step is done — this card can go now." : `${state.steps_done} of 5 steps done — pick up where you left off.`}
-      />
-      <ol className="grid gap-s2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[15px] font-bold text-ink-950">
+            {done ? "Setup complete" : "Finish setting up your school"}
+          </p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            {done ? "Every step is done — you can dismiss this card." : `${state.steps_done} of 5 steps done — pick up where you left off.`}
+          </p>
+        </div>
+        <span className="text-[12px] font-semibold tabular-nums text-ink-950">{Math.round((state.steps_done / 5) * 100)}%</span>
+      </div>
+      <Meter value={(state.steps_done / 5) * 100} className="my-3" />
+      <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {steps.map((s) => (
           <li key={s.label}>
             <Link
               href={s.href}
-              className="flex items-center justify-between gap-s3 rounded-sm border border-border bg-paper-50 px-s3 py-s2 no-underline transition-colors hover:border-pine-300 hover:bg-paper-100"
+              className="flex h-full flex-col justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3 no-underline transition-colors hover:border-paper-400 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
             >
               <span className="min-w-0">
-                <span className="block text-[13.5px] font-semibold text-ink-950">{s.label}</span>
-                <span className="mt-0.5 block truncate text-[12px] text-muted">{s.hint}</span>
+                <span className="block text-[13px] font-bold text-ink-950">{s.label}</span>
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-muted">{s.hint}</span>
               </span>
-              <StatusPill tone={s.done ? "ok" : "warn"}>{s.done ? "done" : "to do"}</StatusPill>
+              <StatusPill tone={s.done ? "ok" : "warn"}>{s.done ? "Done" : "To do"}</StatusPill>
             </Link>
           </li>
         ))}

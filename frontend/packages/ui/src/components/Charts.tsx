@@ -355,31 +355,33 @@ export function SchoolhouseStackedChart({
   title = "Term overview",
   primaryLabel = "Primary",
   secondaryLabel = "Remaining",
+  heightClass = "h-[116px]",
   className,
 }: {
   items: StackedBarItem[];
   title?: string;
   primaryLabel?: string;
   secondaryLabel?: string;
+  heightClass?: string;
   className?: string;
 }) {
   const maxTotal = Math.max(1, ...items.map((x) => Math.max(0, x.primary) + Math.max(0, x.secondary)));
   return (
-    <figure className={cn("rounded-[var(--radius-sm)] bg-paper-50 p-3.5", className)}>
-      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold text-ink-950">
+    <figure className={cn("rounded-[var(--radius-sm)] bg-paper-50 p-3", className)}>
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold text-ink-950">
         <span>{title}</span>
-        <span className="flex items-center gap-3 text-[11.5px] font-medium text-muted">
-          <span className="inline-flex items-center gap-1.5">
+        <span className="flex items-center gap-2.5 text-[11px] font-medium text-muted">
+          <span className="inline-flex items-center gap-1">
             <span aria-hidden className="inline-block h-2 w-2 rounded-[2px] bg-ink-950" />
             {primaryLabel}
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1">
             <span aria-hidden className="schoolhouse-hatch-accent inline-block h-2 w-2 rounded-[2px]" />
             {secondaryLabel}
           </span>
         </span>
       </figcaption>
-      <div className="mt-3.5 flex h-[170px] items-end gap-2.5 border-b border-paper-400">
+      <div className={cn("mt-2.5 flex items-end gap-2 border-b border-paper-400", heightClass)}>
         {items.map((item, i) => {
           const p = Math.max(0, item.primary);
           const s = Math.max(0, item.secondary);
