@@ -7792,7 +7792,7 @@ export async function pettyOverview(
               pc.cost_center, pc.description, pc.spent_on::text,
               s.full_name AS raised_by, pc.decision_reason
        FROM petty_cash pc LEFT JOIN staff s ON s.id = pc.raised_by
-       WHERE pc.state <> 'pending' ORDER BY pc.spent_on DESC, pc.created_at DESC LIMIT 20`);
+       WHERE pc.state <> 'pending' ORDER BY pc.spent_on DESC, pc.created_at DESC LIMIT 500`);
     const term = await c.query<{ id: number; starts_on: string; ends_on: string }>(
       `SELECT id, starts_on::text, ends_on::text FROM term
        WHERE (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN starts_on AND ends_on

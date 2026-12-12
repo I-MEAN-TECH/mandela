@@ -1859,13 +1859,25 @@ export async function getPettyOverview() {
   return read<PettyData | { error: string }>("/web/admin/petty", { error: "unavailable" });
 }
 export async function recordPettyAction(input: { direction: "topup" | "spend"; amountCents: number; costCenter: string; description: string; spentOn?: string }) {
-  return mutate("/web/admin/petty/record", input);
+  const res = await mutate("/web/admin/petty/record", input);
+  if (res.ok) {
+    revalidatePath("/app/money/petty");
+    revalidatePath("/app/money");
+  }
+  return res;
 }
 export async function decidePettyAction(input: { id: string; approve: boolean; reason: string }) {
-  return mutate("/web/admin/petty/decide", input);
+  const res = await mutate("/web/admin/petty/decide", input);
+  if (res.ok) {
+    revalidatePath("/app/money/petty");
+    revalidatePath("/app/money");
+  }
+  return res;
 }
 export async function upsertBudgetAction(input: { costCenter: string; budgetCents: number; note?: string }) {
-  return mutate("/web/admin/petty/budget", input);
+  const res = await mutate("/web/admin/petty/budget", input);
+  if (res.ok) revalidatePath("/app/money/petty");
+  return res;
 }
 export interface SupplierRow {
   id: string; name: string; phone: string | null; email: string | null;
