@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getPendingPayments } from "@/lib/api";
+import { requireSession, requireBootstrap, getPendingPayments, getPayments } from "@/lib/api";
 import { Card, CardHead, EmptyState, KpiCard, Money, SerifHeader } from "@mandela/ui";
 import { Calendar, Clock3, Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -6,13 +6,16 @@ import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../LiveBar";
 import { ReconcileClient } from "./ReconcileClient";
 
-/** Payment confirmations — Schoolhouse workbench for pending bank slips, cheques, and flagged entries. */
+/** Payment confirmations — Schoolhouse workbench for pending bank slips, cheques, and recent clearances. */
 export default async function ReconcilePage() {
   const me = await requireSession();
   await requireBootstrap();
   if (me.principal.kind !== "staff" || !["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const paymentQueue = await getPendingPayments();
+  const [paymentQueue, confirmedLedger] = await Promise.all([
+    getPendingPayments(),
+    getPayments({ state: "confirmed", page: 0, pageSize: 25 }),
+  ]);
   const pending = paymentQueue.pending;
   const count = paymentQueue.summary.count;
   const totalCents = paymentQueue.summary.amountCents;
@@ -81,10 +84,10 @@ export default async function ReconcilePage() {
         ) : (
           <Card className="min-w-0">
             <CardHead
-              title="Pending confirmation queue"
-              sub="Oldest first — inspect proof, confirm individually or in bulk, or reject invalid slips"
+              title="Confirmation workbench"
+              sub="Inspect proof, correct mistyped slips, confirm individually or in bulk, or review recent clearances"
             />
-            <ReconcileClient initialPending={pending} />
+            <ReconcileClient initialPending={pending} initialConfirmed={confirmedLedger.payments} />
           </Card>
         )}
       </div>
