@@ -6,19 +6,19 @@ import { AppLiveBar } from "../../LiveBar";
 import { ContractsCard, RunDetail, RunLauncher } from "./PayrollClient";
 
 /**
- * Payroll ⑦ (docs/BUILD-PHASES.md Phase 2).
- * Three staff populations, one system: TSC-seconded teachers are state-paid
- * (shown, skipped with a reason); BOM/board and term-contract staff are
- * computed from versioned contracts. The bursar prepares, the admin signs
- * off with a mandatory reason, disbursement is however the school pays.
- * Roles: admin/bursar — the two payroll roles.
+ * Payroll ⑦ — Schoolhouse workbench: compute runs from versioned contracts,
+ * review statutory deductions (PAYE, SHIF, Housing, NSSF), sign off with an
+ * audited reason, and disburse via bank file, manual transfer, or M-Pesa.
  */
-export default async function PayrollPage() {
+export default async function PayrollPage({ searchParams }: { searchParams?: Promise<{ runId?: string }> }) {
   const me = await requireSession();
-  const boot = await requireBootstrap();
+  await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
   const isAdmin = me.principal.role === "admin";
+
+  const resolvedParams = searchParams ? await searchParams : {};
+  const requestedRunId = resolvedParams?.runId;
 
   const [contracts, runs, dir] = await Promise.all([
     getPayrollContracts(),
@@ -34,8 +34,11 @@ export default async function PayrollPage() {
     0,
   );
 
-  const latestRun = runs.runs[0] ?? null;
-  const detail = latestRun ? await getPayrollRun(latestRun.id) : null;
+  const selectedRun =
+    (requestedRunId ? runs.runs.find((r) => r.id === requestedRunId) : undefined) ??
+    runs.runs[0] ??
+    null;
+  const detail = selectedRun ? await getPayrollRun(selectedRun.id) : null;
   const paidThisPeriod =
     detail && !("error" in detail) && detail.run.state === "disbursed"
       ? Number(detail.run.net_total_cents ?? 0)
@@ -50,34 +53,59 @@ export default async function PayrollPage() {
       <SerifHeader
         crumb="Finances"
         title={<>Payroll, signed off.</>}
-        sub="The bursar prepares from real contracts; the admin signs with a reason; disbursement is a bank file, manual transfers, or M-Pesa. TSC-seconded teachers stay on the state's payroll."
+        sub="Compute from active contracts, review statutory deductions, sign off with an audited reason, and disburse. TSC-seconded teachers stay on state payroll."
         actions={<AppLiveBar />}
       />
 
       <div className="mt-4 grid gap-3.5">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <KpiCard hot label="On the school's payroll" value={active.length} note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`} icon={<Users size={18} strokeWidth={1.9} />} />
-          <KpiCard label="Monthly wage bill" value={<Money cents={Math.round(monthlyBill)} />} note="basic only · termly ÷ 3" icon={<Banknote size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Runs" value={runs.runs.length} note={latestRun ? `latest ${latestRun.period} · ${latestRun.state}` : "none yet"} icon={<CalendarCheck2 size={20} strokeWidth={1.8} />} />
-          <KpiCard label="Disbursed this run" value={<Money cents={paidThisPeriod} />} note={latestRun?.disbursed_how ? `via ${latestRun.disbursed_how}` : "awaiting disbursement"} icon={<HandCoins size={20} strokeWidth={1.8} />} />
+          <KpiCard
+            hot
+            label="On school payroll"
+            value={active.length}
+            note={`${contracts.tscSeconded.length} TSC-seconded · state-paid`}
+            icon={<Users size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Monthly wage bill"
+            value={<Money cents={Math.round(monthlyBill)} />}
+            note="Basic only · termly ÷ 3"
+            icon={<Banknote size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Payroll runs"
+            value={runs.runs.length}
+            note={selectedRun ? `Viewing ${selectedRun.period} · ${selectedRun.state}` : "None yet"}
+            icon={<CalendarCheck2 size={18} strokeWidth={1.9} />}
+          />
+          <KpiCard
+            label="Disbursed this run"
+            value={<Money cents={paidThisPeriod} />}
+            note={selectedRun?.disbursed_how ? `Via ${selectedRun.disbursed_how}` : "Awaiting disbursement"}
+            tone={paidThisPeriod > 0 ? "ok" : "warn"}
+            icon={<HandCoins size={18} strokeWidth={1.9} />}
+          />
         </div>
 
-        <div className="grid gap-s3h">
-          <div className="flex min-w-0 flex-col gap-s3h">
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
+          <div className="flex min-w-0 flex-col gap-3.5">
             {detail && !("error" in detail) ? (
               <RunDetail run={detail.run} slips={detail.slips} isAdmin={isAdmin} canPrepare />
             ) : (
               <Card>
-                <CardHead title="Latest run" sub="The payslip table lands here once a run is computed" />
+                <CardHead title="Payroll run" sub="The payslip table lands here once a run is computed" />
                 <EmptyState
                   title="No payroll run yet"
-                  body="Set the contracts on the right, then compute this month's run — statutory deductions (PAYE, SHIF, housing, NSSF) come from versioned rate tables, not hardcoded guesses."
+                  body="Add staff contracts on the right, then compute this month's run — statutory deductions (PAYE, SHIF, housing, NSSF) come from versioned rate tables."
                 />
               </Card>
             )}
-            <RunLauncher runs={runs.runs} canPrepare />
+            <ContractsCard contracts={contracts.contracts} tscSeconded={contracts.tscSeconded} staff={staffList} canEdit />
           </div>
-          <ContractsCard contracts={contracts.contracts} tscSeconded={contracts.tscSeconded} staff={staffList} canEdit />
+
+          <div className="self-start">
+            <RunLauncher runs={runs.runs} selectedRunId={selectedRun?.id} canPrepare />
+          </div>
         </div>
       </div>
     </div>
