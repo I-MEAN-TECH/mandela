@@ -24,13 +24,8 @@ export interface CashflowMonth {
   down: number;
 }
 
-/** Pretty-prints a compact money axis label, e.g. 4K / 8K / 1.2M. */
-export function compactKes(cents: number): string {
-  const v = cents / 100;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(v % 1_000 === 0 ? 0 : 1)}K`;
-  return `${Math.round(v)}`;
-}
+import { compactKes } from "./format";
+export { compactKes };
 
 const SPRING = { type: "spring", stiffness: 120, damping: 20, mass: 0.9 } as const;
 
