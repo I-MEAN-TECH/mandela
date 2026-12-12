@@ -14,6 +14,8 @@ import {
   disbursePayrollAction,
   confirmPayslipAction,
   reconcilePayrollRunAction,
+  applyLeaveProrationAction,
+  payrollExportAction,
   type ContractRow,
   type PayrollDashData,
   type PayrollRunRow,
@@ -42,8 +44,9 @@ export function RunLauncher({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [prorating, startProrate] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const period = new Date().toISOString().slice(0, 7);
+  const [periodVal, setPeriodVal] = useState(() => new Date().toISOString().slice(0, 7));
 
   if (!canPrepare) return null;
   return (
@@ -59,7 +62,7 @@ export function RunLauncher({
           const fd = new FormData(e.currentTarget);
           setErr(null);
           start(async () => {
-            const p = String(fd.get("period") ?? period);
+            const p = String(fd.get("period") ?? periodVal);
             const r = await computePayrollAction({
               period: p,
               workingDays: Number(fd.get("workingDays") ?? 26) || undefined,
@@ -83,7 +86,8 @@ export function RunLauncher({
               name="period"
               required
               pattern="\d{4}-\d{2}"
-              defaultValue={period}
+              value={periodVal}
+              onChange={(e) => setPeriodVal(e.target.value)}
               className={inputCx}
             />
           </div>
@@ -99,9 +103,34 @@ export function RunLauncher({
           </div>
         </div>
         {err ? <p className="text-[12.5px] font-semibold text-danger" role="status">{err}</p> : null}
-        <Button type="submit" variant="primary" size="sm" className="h-10 rounded-[12px]" disabled={pending}>
-          {pending ? "Computing…" : "Compute run"}
-        </Button>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="h-10 rounded-[12px]"
+            disabled={prorating || pending || !/^\d{4}-\d{2}$/.test(periodVal)}
+            onClick={() => {
+              setErr(null);
+              startProrate(async () => {
+                const r = await applyLeaveProrationAction({ period: periodVal });
+                if (r.ok) {
+                  notifyToast({ tone: "ok", title: `Leave prorated · ${periodVal}`, body: "Unpaid leave days applied before computing." });
+                  router.refresh();
+                } else {
+                  const msg = r.error ?? "Could not apply leave proration.";
+                  setErr(msg);
+                  notifyToast({ tone: "danger", title: "Leave proration failed", body: msg });
+                }
+              });
+            }}
+          >
+            {prorating ? "Applying…" : "Apply leave proration"}
+          </Button>
+          <Button type="submit" variant="primary" size="sm" className="h-10 rounded-[12px]" disabled={pending || prorating}>
+            {pending ? "Computing…" : "Compute run"}
+          </Button>
+        </div>
       </form>
 
       {runs.length > 0 ? (
@@ -290,6 +319,25 @@ export function RunDetail({
     notifyToast({ tone: "ok", title: `Exported ${run.period} CSV`, body: `${filtered.length} payslips exported.` });
   }
 
+  function handleServerExport() {
+    start(async () => {
+      const r = await payrollExportAction({ period: run.period });
+      const csv = r.data?.csv;
+      if (r.ok && csv) {
+        const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = `payroll-${run.period}-bank-export.csv`;
+        a.click();
+        URL.revokeObjectURL(href);
+        notifyToast({ tone: "ok", title: `Audited export · ${run.period}`, body: "Bank & ID payroll file downloaded." });
+      } else {
+        notifyToast({ tone: "danger", title: "Export failed", body: r.error ?? "Could not generate payroll export." });
+      }
+    });
+  }
+
   function disburse(how: "bank-file" | "manual" | "mpesa") {
     start(async () => {
       const r = await disbursePayrollAction({ runId: run.id, how });
@@ -335,8 +383,11 @@ export function RunDetail({
             <StatusPill tone={run.state === "draft" ? "neutral" : run.state === "computed" ? "warn" : "ok"}>
               {run.state}
             </StatusPill>
-            <Button variant="secondary" size="sm" className="h-8 rounded-[10px]" onClick={exportPayslipsCsv} disabled={filtered.length === 0}>
-              Export CSV
+            <Button variant="secondary" size="sm" className="min-h-[36px] rounded-[10px] sm:min-h-[32px]" onClick={exportPayslipsCsv} disabled={filtered.length === 0}>
+              Statutory CSV
+            </Button>
+            <Button variant="secondary" size="sm" className="min-h-[36px] rounded-[10px] sm:min-h-[32px]" onClick={handleServerExport} disabled={pending || slips.length === 0}>
+              Bank CSV
             </Button>
           </div>
         }
@@ -407,7 +458,7 @@ export function RunDetail({
                       <button
                         type="button"
                         onClick={() => setViewingSlip(s)}
-                        className="inline-flex min-h-[32px] items-center rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                        className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
                       >
                         Slip
                       </button>
@@ -419,7 +470,7 @@ export function RunDetail({
                             type="button"
                             disabled={pending}
                             onClick={() => confirmOneSlip(s)}
-                            className="inline-flex min-h-[32px] items-center rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[8px] bg-ink-950 px-2.5 text-[11.5px] font-semibold text-bg hover:opacity-90 disabled:opacity-50 sm:min-h-[32px]"
                           >
                             Confirm
                           </button>
@@ -735,7 +786,7 @@ export function ContractsCard({
                     <button
                       type="button"
                       onClick={() => startEditContract(c)}
-                      className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                      className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100 sm:min-h-[32px]"
                     >
                       <Pencil size={11} aria-hidden /> Edit
                     </button>

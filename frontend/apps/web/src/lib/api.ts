@@ -1923,7 +1923,8 @@ export async function getPayrollDashboard() {
   return read<PayrollDashData | { error: string }>("/web/admin/payroll/dashboard", { error: "unavailable" });
 }
 export async function payrollExportAction(input: { period: string }) {
-  return mutate("/web/admin/payroll/export", input);
+  const res = await mutate("/web/admin/payroll/export", input);
+  return res as { ok: boolean; error?: string; data?: { csv?: string } };
 }
 
 export interface AdmissionsAnalyticsData {
