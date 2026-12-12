@@ -9,7 +9,6 @@ import { AdminPulse } from "./AdminPulse";
 import { PulseActions } from "./PulseActions";
 import type { PulseApproval, PulseTask } from "@/lib/api";
 import { PrincipalSections } from "./PrincipalSections";
-import { PrincipalHatToggle } from "./PrincipalHatToggle";
 import { OnboardingWizard } from "./OnboardingWizard";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -180,7 +179,6 @@ export default async function AppHome() {
             {hasHat ? (
               <PrincipalSections pulse={pulse as AdminPulseData} />
             ) : null}
-            <PrincipalHatToggle on={hasHat} />
             {wizard ? wizard : null}
           </>
         ) : (
