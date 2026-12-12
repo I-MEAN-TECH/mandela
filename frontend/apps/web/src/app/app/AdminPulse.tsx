@@ -9,7 +9,6 @@ import {
   KpiCard,
   Meter,
   Money,
-  SchoolhouseStackedChart,
   StatusPill,
   compactKes,
 } from "@mandela/ui";
@@ -35,13 +34,38 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
   const outstandingCents = Math.max(0, billedCents - collectedCents);
   const collectionPct = billedCents > 0 ? Math.min(100, Math.round((collectedCents / billedCents) * 100)) : 0;
 
-  const staffInactive = Math.max(0, pulse.staff_total - pulse.staff_active);
-  const unmarked = Math.max(0, expected - marked);
-  const snapshotBars = [
-    { label: "Attend.", primary: present, secondary: unmarked },
-    { label: "Staff", primary: pulse.staff_active, secondary: staffInactive },
-    { label: "Fees %", primary: collectionPct, secondary: Math.max(0, 100 - collectionPct) },
-    { label: "Approvals", primary: Math.max(0, 10 - Math.min(10, pulse.approvals.pending)), secondary: Math.min(10, pulse.approvals.pending) },
+  const staffPct = pulse.staff_total > 0 ? Math.round((pulse.staff_active / pulse.staff_total) * 100) : 0;
+  const presentPct = expected > 0 ? Math.round((present / expected) * 100) : 0;
+  const approvalsClearPct = pulse.approvals.pending === 0 ? 100 : Math.max(15, 100 - pulse.approvals.pending * 10);
+  const snapshotRows = [
+    {
+      label: "Attendance present",
+      meta: expected > 0 ? `${present} of ${expected}` : "No active rosters",
+      value: `${presentPct}%`,
+      pct: presentPct,
+      tone: expected === 0 ? ("neutral" as const) : presentPct >= 85 ? ("ok" as const) : ("warn" as const),
+    },
+    {
+      label: "Staff active",
+      meta: `${pulse.staff_active} of ${pulse.staff_total}`,
+      value: `${staffPct}%`,
+      pct: staffPct,
+      tone: staffPct >= 80 ? ("ok" as const) : ("warn" as const),
+    },
+    {
+      label: "Fees collected",
+      meta: `${compactKes(collectedCents)} of ${compactKes(billedCents)}`,
+      value: `${collectionPct}%`,
+      pct: collectionPct,
+      tone: billedCents === 0 ? ("neutral" as const) : collectionPct >= 80 ? ("ok" as const) : ("warn" as const),
+    },
+    {
+      label: "Approvals queue",
+      meta: pulse.approvals.pending === 0 ? "All clear" : `${pulse.approvals.pending} waiting review`,
+      value: pulse.approvals.pending === 0 ? "Clear" : `${pulse.approvals.pending}`,
+      pct: approvalsClearPct,
+      tone: pulse.approvals.pending === 0 ? ("ok" as const) : ("warn" as const),
+    },
   ];
 
   return (
@@ -132,23 +156,30 @@ export function AdminPulse({ pulse }: { pulse: AdminPulseData | { error: string 
           />
         </div>
 
-        {/* Col 3: TWO compact Schoolhouse stacked charts in the same space */}
-        <Card className="flex min-w-0 flex-col gap-2.5 md:col-span-2 xl:col-span-1">
-          <CardHead title="School snapshot" sub="People & fees at a glance" />
-          <SchoolhouseStackedChart
-            items={snapshotBars.slice(0, 2)}
-            title="Attendance & staff"
-            primaryLabel="Present / active"
-            secondaryLabel="Unmarked / off"
-            heightClass="h-[78px]"
-          />
-          <SchoolhouseStackedChart
-            items={snapshotBars.slice(2, 4)}
-            title="Fees % & approvals"
-            primaryLabel="Paid / clear"
-            secondaryLabel="Remaining"
-            heightClass="h-[78px]"
-          />
+        {/* Col 3: Sleek horizontal snapshot rows (independent 0–100% scales) */}
+        <Card className="flex min-w-0 flex-col md:col-span-2 xl:col-span-1">
+          <CardHead title="School snapshot" sub="Live health by area" />
+          <div className="grid gap-3">
+            {snapshotRows.map((row) => (
+              <div key={row.label} className="rounded-[12px] bg-paper-50 px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-ink-950">{row.label}</p>
+                    <p className="truncate text-[11px] text-muted">{row.meta}</p>
+                  </div>
+                  <StatusPill tone={row.tone}>{row.value}</StatusPill>
+                </div>
+                <div className="schoolhouse-hatch mt-2 h-2 w-full overflow-hidden rounded-pill">
+                  <div
+                    className={`h-full rounded-pill transition-[width] duration-500 motion-reduce:transition-none ${
+                      row.tone === "ok" ? "bg-ink-950" : row.tone === "warn" ? "bg-accent" : "bg-ink-400"
+                    }`}
+                    style={{ width: `${Math.max(row.pct > 0 ? 4 : 0, Math.min(100, row.pct))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </Card>
       </div>
 

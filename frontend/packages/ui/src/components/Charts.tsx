@@ -381,7 +381,7 @@ export function SchoolhouseStackedChart({
           </span>
         </span>
       </figcaption>
-      <div className={cn("mt-2.5 flex items-end gap-2 border-b border-paper-400", heightClass)}>
+      <div className={cn("mt-2.5 flex items-end justify-around gap-3 border-b border-paper-400 px-2", heightClass)}>
         {items.map((item, i) => {
           const p = Math.max(0, item.primary);
           const s = Math.max(0, item.secondary);
@@ -390,7 +390,7 @@ export function SchoolhouseStackedChart({
           return (
             <div
               key={`${item.label}-${i}`}
-              className="flex h-full min-w-0 flex-1 flex-col justify-end"
+              className="flex h-full w-full max-w-[36px] flex-col justify-end"
               title={`${item.label}: ${primaryLabel} ${p.toLocaleString()} · ${secondaryLabel} ${s.toLocaleString()}`}
             >
               {s > 0 ? (
@@ -414,9 +414,9 @@ export function SchoolhouseStackedChart({
           );
         })}
       </div>
-      <div className="mt-1.5 flex gap-2.5 text-[11px] text-muted">
+      <div className="mt-1.5 flex justify-around gap-3 px-2 text-[11px] text-muted">
         {items.map((item, i) => (
-          <span key={`${item.label}-lbl-${i}`} className="min-w-0 flex-1 truncate text-center">
+          <span key={`${item.label}-lbl-${i}`} className="w-full max-w-[56px] truncate text-center">
             {item.label}
           </span>
         ))}
