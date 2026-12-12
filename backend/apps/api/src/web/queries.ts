@@ -1873,12 +1873,17 @@ export async function listFeeStructures(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ rows: FeeStructureRow[]; currentTerm: { id: number; label: string } }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+    let term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
       `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
        SELECT id, label, starts_on::text, ends_on::text FROM term CROSS JOIN school_today
        WHERE school_today.day BETWEEN starts_on AND ends_on
        ORDER BY starts_on DESC LIMIT 1`,
     );
+    if (!term.rowCount) {
+      term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+        `SELECT id, label, starts_on::text, ends_on::text FROM term ORDER BY starts_on DESC LIMIT 1`,
+      );
+    }
     if (!term.rowCount) throw new Error("no active term exists");
     const rows = await c.query<FeeStructureRow>(
       `SELECT fs.id::text, fs.name, fs.class_id, cl.name AS class_name, fs.amount::text AS amount_cents,
@@ -2224,12 +2229,17 @@ export async function listInvoices(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<{ rows: InvoiceListRow[]; term: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+    let term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
       `WITH school_today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day)
        SELECT id, label, starts_on::text, ends_on::text FROM term CROSS JOIN school_today
        WHERE school_today.day BETWEEN starts_on AND ends_on
        ORDER BY starts_on DESC LIMIT 1`,
     );
+    if (!term.rowCount) {
+      term = await c.query<{ id: number; label: string; starts_on: string; ends_on: string }>(
+        `SELECT id, label, starts_on::text, ends_on::text FROM term ORDER BY starts_on DESC LIMIT 1`,
+      );
+    }
     if (!term.rowCount) throw new Error("no active term exists");
     const termId = term.rows[0]!.id;
     const r = await c.query<InvoiceListRow>(
