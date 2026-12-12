@@ -1,5 +1,6 @@
 "use client";
 
+import { Money } from "@mandela/ui";
 import type { PaymentReceiptData, PaymentDetails } from "@/lib/api";
 
 type ReceiptPayload = PaymentReceiptData;
@@ -13,7 +14,6 @@ export function ReceiptDoc({ data }: { data: ReceiptPayload }) {
   const d: PaymentDetails = data.details ?? {};
   const school = data.school ?? { name: "", contact_phone: null, contact_email: null, contact_address: null };
   const contacts = [school.contact_address, school.contact_phone, school.contact_email].filter(Boolean).join(" · ");
-  const amount = `Ksh ${Number(data.amount).toLocaleString("en-KE")}`;
 
   const methodRows: [string, string][] =
     data.method === "mpesa"
@@ -50,7 +50,7 @@ export function ReceiptDoc({ data }: { data: ReceiptPayload }) {
 
       <div className="mt-6 border-2 border-ink-950 p-4 text-center">
         <p className="text-[12px] uppercase tracking-wide text-ink-500">Amount received</p>
-        <p className="numeral mt-1 font-display text-3xl font-bold">{amount}</p>
+        <p className="numeral mt-1 font-display text-3xl font-bold"><Money cents={data.amount} /></p>
       </div>
 
       <table className="mt-6 w-full text-left text-[13px]">
