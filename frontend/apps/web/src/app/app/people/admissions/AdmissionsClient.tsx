@@ -2,22 +2,16 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Download, Search } from "lucide-react";
 import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { notifyToast } from "@/components/ToastHost";
 import {
   createInquiryAction,
   moveInquiryStageAction,
   convertInquiryAction,
   type InquiryRow,
 } from "@/lib/api";
-
-/**
- * Admissions ③ — the front desk funnel (docs/BUILD-PHASES.md Phase 1).
- * One board: every family on file, staged left-to-right; the desk moves
- * stages in a tap and ENROLMENT is one audited conversion that mints the
- * admission number and auto-links siblings by the parent phone.
- * Forms follow docs/FORM-STANDARDS.md: one column, labels above inputs,
- * phone validated in one human way (2547XXXXXXXX), nothing hidden.
- */
 
 const STAGES = [
   { key: "inquiry", label: "Inquiry" },
@@ -36,8 +30,18 @@ const STAGE_TONES: Record<string, "ok" | "warn" | "neutral" | "danger"> = {
   lost: "danger",
 };
 
-export type InquiryFilters = { query?: string; stage?: string; level?: string; curriculum?: string; source?: string; followup?: "all" | "due" | "none" };
-type FilterableInquiry = Pick<InquiryRow, "child_first" | "child_last" | "parent_name" | "phone" | "level_interest" | "curriculum_code" | "source" | "stage" | "next_followup_on">;
+export type InquiryFilters = {
+  query?: string;
+  stage?: string;
+  level?: string;
+  curriculum?: string;
+  source?: string;
+  followup?: "all" | "due" | "none";
+};
+type FilterableInquiry = Pick<
+  InquiryRow,
+  "child_first" | "child_last" | "parent_name" | "phone" | "level_interest" | "curriculum_code" | "source" | "stage" | "next_followup_on"
+>;
 
 export function filterInquiries<T extends FilterableInquiry>(rows: T[], filters: InquiryFilters): T[] {
   const term = filters.query?.trim().toLowerCase() ?? "";
@@ -52,10 +56,17 @@ export function filterInquiries<T extends FilterableInquiry>(rows: T[], filters:
   });
 }
 
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+const INPUT_CLS =
+  "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-ink-950";
+
 export function FunnelBoard({ rows, classes }: { rows: InquiryRow[]; classes: { id: number; name: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState<InquiryRow | null>(null);
 
   const [query, setQuery] = useState("");
@@ -64,100 +75,329 @@ export function FunnelBoard({ rows, classes }: { rows: InquiryRow[]; classes: { 
   const [curriculum, setCurriculum] = useState("");
   const [source, setSource] = useState("");
   const [followup, setFollowup] = useState<InquiryFilters["followup"]>("all");
-  const filtered = useMemo(() => filterInquiries(rows, { query, stage, level, curriculum, source, followup }), [rows, query, stage, level, curriculum, source, followup]);
-  const levels = useMemo(() => [...new Set(rows.map((row) => row.level_interest).filter((value): value is string => Boolean(value)))].sort(), [rows]);
-  const curricula = useMemo(() => [...new Set(rows.map((row) => row.curriculum_code).filter((value): value is string => Boolean(value)))].sort(), [rows]);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+
+  const filtered = useMemo(
+    () => filterInquiries(rows, { query, stage, level, curriculum, source, followup }),
+    [rows, query, stage, level, curriculum, source, followup],
+  );
+  const safePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const levels = useMemo(
+    () => [...new Set(rows.map((row) => row.level_interest).filter((value): value is string => Boolean(value)))].sort(),
+    [rows],
+  );
+  const curricula = useMemo(
+    () => [...new Set(rows.map((row) => row.curriculum_code).filter((value): value is string => Boolean(value)))].sort(),
+    [rows],
+  );
   const sources = useMemo(() => [...new Set(rows.map((row) => row.source).filter(Boolean))].sort(), [rows]);
 
-  function move(id: string, stage: string) {
+  function move(id: string, nextStage: string) {
     start(async () => {
-      const r = await moveInquiryStageAction({ id, stage });
-      setMsg(r.ok ? "Stage updated" : r.error ?? "Failed");
-      if (r.ok) router.refresh();
+      const r = await moveInquiryStageAction({ id, stage: nextStage });
+      if (r.ok) {
+        notifyToast({ tone: "ok", title: "Stage updated", body: `Inquiry moved to ${nextStage}.` });
+        router.refresh();
+      } else {
+        notifyToast({ tone: "danger", title: "Could not move stage", body: r.error ?? "Failed" });
+      }
     });
   }
 
+  function exportCsv() {
+    const header = ["Child", "Parent", "Phone", "Stage", "Admission No", "Level", "Curriculum", "Source", "Next Follow-up"];
+    const body = filtered.map((r) => [
+      `${r.child_first} ${r.child_last}`,
+      r.parent_name,
+      r.phone,
+      r.stage,
+      r.admission_no ?? "",
+      r.level_interest ?? "",
+      r.curriculum_code ?? "",
+      r.source,
+      r.next_followup_on ?? "",
+    ]);
+    const csv = [header, ...body].map((row) => row.map((v) => csvCell(String(v))).join(",")).join("\r\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `admissions-register-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notifyToast({ tone: "ok", title: "Admissions CSV exported", body: `${filtered.length} inquiry row(s) exported.` });
+  }
+
   return (
-    <Card>
-      <CardHead title="Admissions register" sub={`${filtered.length} of ${rows.length} families shown. Filter the register, then progress a row.`} />
-      <div className="grid gap-2 border-b border-paper-200 py-s4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Admissions filters">
-        <FilterLabel label="Search family"><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Child, parent or phone" /></FilterLabel>
-        <FilterLabel label="Stage"><select value={stage} onChange={(event) => setStage(event.target.value)}><option value="">All stages</option>{[...STAGES, { key: "lost", label: "Lost" }].map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></FilterLabel>
-        <FilterLabel label="Level"><select value={level} onChange={(event) => setLevel(event.target.value)}><option value="">All levels</option>{levels.map((item) => <option key={item} value={item}>{item}</option>)}</select></FilterLabel>
-        <FilterLabel label="Curriculum"><select value={curriculum} onChange={(event) => setCurriculum(event.target.value)}><option value="">All curricula</option>{curricula.map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}</select></FilterLabel>
-        <FilterLabel label="Source"><select value={source} onChange={(event) => setSource(event.target.value)}><option value="">All sources</option>{sources.map((item) => <option key={item} value={item}>{item}</option>)}</select></FilterLabel>
-        <FilterLabel label="Follow-up"><select value={followup} onChange={(event) => setFollowup(event.target.value as InquiryFilters["followup"])}><option value="all">All follow-up states</option><option value="due">Follow-up set</option><option value="none">No follow-up</option></select></FilterLabel>
-      </div>
-      {filtered.length === 0 ? <p className="py-s5 text-[13px] text-ink-500">No family matches these filters.</p> : <div className="overflow-x-auto"><table className="w-full border-collapse text-sm"><thead><tr className="border-b border-border">{["Family", "Stage", "Level", "Curriculum", "Source", "Follow-up", "Actions"].map((heading) => <th key={heading} className="microlabel px-s3 py-s3 text-left">{heading}</th>)}</tr></thead><tbody>{filtered.map((r) => { const next = STAGES[STAGES.findIndex((item) => item.key === r.stage) + 1]; return <tr key={r.id} className="border-b border-paper-200 last:border-0 hover:bg-paper-50"><td className="px-s3 py-s3"><p className="font-semibold text-ink-950">{r.child_first} {r.child_last}</p><p className="text-[11.5px] text-ink-500">{r.parent_name} · {r.phone}</p></td><td className="px-s3 py-s3"><StatusPill tone={STAGE_TONES[r.stage] ?? "neutral"}>{r.stage === "enrolled" && r.admission_no ? r.admission_no : r.stage}</StatusPill></td><td className="px-s3 py-s3 text-ink-700">{r.level_interest ?? "—"}</td><td className="px-s3 py-s3 text-ink-700">{r.curriculum_code?.toUpperCase() ?? "—"}</td><td className="px-s3 py-s3 text-ink-700">{r.source}</td><td className="px-s3 py-s3 text-ink-700">{r.next_followup_on ?? "—"}</td><td className="px-s3 py-s3"><div className="flex justify-end gap-1.5 whitespace-nowrap">{next ? <Button size="sm2" variant="secondary" disabled={pending} onClick={() => next.key === "enrolled" ? setMoving(r) : move(r.id, next.key)}>{next.key === "enrolled" ? "Enrol" : `Move to ${next.label}`}</Button> : null}{r.stage !== "enrolled" && r.stage !== "lost" ? <Button size="sm2" variant="ghost" disabled={pending} onClick={() => move(r.id, "lost")}>Lost</Button> : null}</div></td></tr>; })}</tbody></table></div>}
-      {/*
-      <div className="mt-1 overflow-x-auto pb-2">
-        <div className="flex min-w-[900px] gap-3">
-          {STAGES.map((s) => {
-            const list = byStage.get(s.key) ?? [];
-            return (
-              <div key={s.key} className="flex-1 rounded bg-paper-50 p-2.5">
-                <p className="px-1 pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">
-                  {s.label} · {list.length}
-                </p>
-                <div className="flex flex-col gap-2">
-                  {list.map((r) => (
-                    <div key={r.id} className="rounded-sm border border-paper-200 bg-surface p-3 shadow-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-[13.5px] font-semibold text-ink-950">
-                            {r.child_first} {r.child_last}
-                          </p>
-                          <p className="truncate text-[11.5px] text-ink-500">{r.parent_name} · {r.phone}</p>
-                        </div>
-                        {r.stage === "enrolled" ? (
-                          <StatusPill tone="ok">{r.admission_no}</StatusPill>
-                        ) : r.stage === "lost" ? (
-                          <StatusPill tone="danger">Lost</StatusPill>
-                        ) : null}
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-ink-500">
-                        {r.level_interest ? <span className="rounded-pill bg-paper-100 px-2 py-0.5">{r.level_interest}</span> : null}
-                        {r.curriculum_code ? <span className="rounded-pill bg-paper-100 px-2 py-0.5">{r.curriculum_code.toUpperCase()}</span> : null}
-                        {r.siblings > 0 ? (
-                          <span className="rounded-pill bg-pine-100 px-2 py-0.5 font-semibold text-pine-800">
-                            {r.siblings} {r.siblings === 1 ? "sibling" : "siblings"}
-                          </span>
-                        ) : null}
-                        {r.next_followup_on ? <span className="rounded-pill bg-paper-100 px-2 py-0.5">follow-up {r.next_followup_on}</span> : null}
-                      </div>
-                      {r.stage !== "enrolled" && r.stage !== "lost" ? (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          {(() => {
-                            const idx = STAGES.findIndex((x) => x.key === r.stage);
-                            const nextStage = STAGES[idx + 1];
-                            return nextStage ? (
-                              <Button
-                                variant="secondary"
-                                disabled={pending}
-                                onClick={() => (nextStage.key === "enrolled" ? setMoving(r) : move(r.id, nextStage.key))}
-                              >
-                                {nextStage.key === "enrolled" ? "Enrol…" : `→ ${nextStage.label}`}
-                              </Button>
-                            ) : null;
-                          })()}
-                          <Button variant="ghost" disabled={pending} onClick={() => move(r.id, "lost")}>
-                            Lost
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                  {list.length === 0 ? (
-                    <p className="px-1 py-2 text-[11.5px] text-ink-500">Empty</p>
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
+    <Card className="min-w-0">
+      <CardHead
+        title="Admissions register"
+        sub={`${filtered.length} of ${rows.length} families shown · progress a family or enrol`}
+        action={
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={filtered.length === 0}
+            onClick={exportCsv}
+            className="min-h-[36px] whitespace-nowrap sm:min-h-[32px]"
+          >
+            <Download size={14} className="mr-1.5" />
+            Export CSV
+          </Button>
+        }
+      />
+
+      {/* Stage chips + Search */}
+      <div className="mb-3 grid gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[{ key: "", label: `All (${rows.length})` }, ...STAGES, { key: "lost", label: "Lost" }].map((chip) => {
+              const active = stage === chip.key;
+              return (
+                <button
+                  key={chip.key || "all"}
+                  type="button"
+                  onClick={() => {
+                    setStage(chip.key);
+                    setPage(0);
+                  }}
+                  className={`min-h-[34px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                    active
+                      ? "bg-pine-700 text-white"
+                      : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Child, parent or phone…"
+              aria-label="Search family"
+              className="h-9 w-full rounded-[10px] border border-border bg-surface pl-8 pr-3 text-[12.5px] text-ink-950 outline-none focus:border-ink-950"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Admissions filters">
+          <FilterLabel label="Level">
+            <select
+              value={level}
+              onChange={(event) => {
+                setLevel(event.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All levels</option>
+              {levels.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </FilterLabel>
+          <FilterLabel label="Curriculum">
+            <select
+              value={curriculum}
+              onChange={(event) => {
+                setCurriculum(event.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All curricula</option>
+              {curricula.map((item) => (
+                <option key={item} value={item}>
+                  {item.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </FilterLabel>
+          <FilterLabel label="Source">
+            <select
+              value={source}
+              onChange={(event) => {
+                setSource(event.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All sources</option>
+              {sources.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </FilterLabel>
+          <FilterLabel label="Follow-up">
+            <select
+              value={followup}
+              onChange={(event) => {
+                setFollowup(event.target.value as InquiryFilters["followup"]);
+                setPage(0);
+              }}
+            >
+              <option value="all">All follow-up states</option>
+              <option value="due">Follow-up set</option>
+              <option value="none">No follow-up</option>
+            </select>
+          </FilterLabel>
         </div>
       </div>
-      */}
-      {msg ? <p className="mt-2 text-[12.5px] text-ink-700" role="status">{msg}</p> : null}
+
+      {filtered.length === 0 ? (
+        <p className="py-6 text-center text-[13px] text-muted">No family matches these filters.</p>
+      ) : (
+        <>
+          {/* Mobile cards */}
+          <div className="grid gap-2.5 sm:hidden">
+            {visible.map((r) => {
+              const next = STAGES[STAGES.findIndex((item) => item.key === r.stage) + 1];
+              return (
+                <article key={r.id} className="rounded-[12px] border border-border bg-paper-50 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-semibold text-ink-950">
+                        {r.child_first} {r.child_last}
+                      </p>
+                      <p className="truncate text-[11.5px] text-muted">
+                        {r.parent_name} · {r.phone}
+                      </p>
+                    </div>
+                    <StatusPill tone={STAGE_TONES[r.stage] ?? "neutral"}>
+                      {r.stage === "enrolled" && r.admission_no ? r.admission_no : r.stage}
+                    </StatusPill>
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-ink-600">
+                    {r.level_interest ?? "Any level"} · {r.curriculum_code?.toUpperCase() ?? "—"} · {r.source}
+                    {r.next_followup_on ? ` · Follow-up ${r.next_followup_on}` : ""}
+                  </p>
+                  {r.stage !== "enrolled" && r.stage !== "lost" ? (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border pt-2">
+                      {next ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={pending}
+                          className="min-h-[36px] whitespace-nowrap"
+                          onClick={() => (next.key === "enrolled" ? setMoving(r) : move(r.id, next.key))}
+                        >
+                          {next.key === "enrolled" ? "Enrol" : `Move to ${next.label}`}
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        className="min-h-[36px] whitespace-nowrap"
+                        onClick={() => move(r.id, "lost")}
+                      >
+                        Lost
+                      </Button>
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-border">
+                  {["Family", "Stage", "Level", "Curriculum", "Source", "Follow-up", "Actions"].map((heading, idx) => (
+                    <th
+                      key={heading}
+                      className={`microlabel px-2.5 pb-2 pt-1 ${idx === 6 ? "text-right" : "text-left"}`}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((r) => {
+                  const next = STAGES[STAGES.findIndex((item) => item.key === r.stage) + 1];
+                  return (
+                    <tr key={r.id} className="border-b border-paper-200 last:border-0 hover:bg-paper-50">
+                      <td className="px-2.5 py-2.5">
+                        <p className="font-semibold text-ink-950">
+                          {r.child_first} {r.child_last}
+                        </p>
+                        <p className="text-[11.5px] text-muted">
+                          {r.parent_name} · {r.phone}
+                        </p>
+                      </td>
+                      <td className="px-2.5 py-2.5">
+                        <StatusPill tone={STAGE_TONES[r.stage] ?? "neutral"}>
+                          {r.stage === "enrolled" && r.admission_no ? r.admission_no : r.stage}
+                        </StatusPill>
+                      </td>
+                      <td className="px-2.5 py-2.5 text-ink-700">{r.level_interest ?? "—"}</td>
+                      <td className="px-2.5 py-2.5 text-ink-700">{r.curriculum_code?.toUpperCase() ?? "—"}</td>
+                      <td className="px-2.5 py-2.5 text-ink-700">{r.source}</td>
+                      <td className="px-2.5 py-2.5 text-ink-700">{r.next_followup_on ?? "—"}</td>
+                      <td className="px-2.5 py-2.5">
+                        <div className="flex justify-end gap-1.5 whitespace-nowrap">
+                          {next ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={pending}
+                              className="min-h-[32px] whitespace-nowrap"
+                              onClick={() => (next.key === "enrolled" ? setMoving(r) : move(r.id, next.key))}
+                            >
+                              {next.key === "enrolled" ? "Enrol" : `Move to ${next.label}`}
+                            </Button>
+                          ) : null}
+                          {r.stage !== "enrolled" && r.stage !== "lost" ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending}
+                              className="min-h-[32px] whitespace-nowrap"
+                              onClick={() => move(r.id, "lost")}
+                            >
+                              Lost
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePaginationBar
+            total={filtered.length}
+            page={safePage}
+            pageSize={pageSize}
+            noun="inquiries"
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(0);
+            }}
+          />
+        </>
+      )}
+
       {moving ? (
         <EnrolDialog
           row={moving}
@@ -165,7 +405,7 @@ export function FunnelBoard({ rows, classes }: { rows: InquiryRow[]; classes: { 
           onClose={() => setMoving(null)}
           onDone={(text) => {
             setMoving(null);
-            setMsg(text);
+            notifyToast({ tone: "ok", title: "Learner enrolled", body: text });
             router.refresh();
           }}
         />
@@ -175,7 +415,14 @@ export function FunnelBoard({ rows, classes }: { rows: InquiryRow[]; classes: { 
 }
 
 function FilterLabel({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="text-[12px] font-semibold text-ink-700">{label}<span className="mt-1 block [&_input]:h-9 [&_input]:w-full [&_input]:rounded-sm [&_input]:border [&_input]:border-paper-300 [&_input]:bg-surface [&_input]:px-2.5 [&_input]:text-[12.5px] [&_select]:h-9 [&_select]:w-full [&_select]:rounded-sm [&_select]:border [&_select]:border-paper-300 [&_select]:bg-surface [&_select]:px-2 [&_select]:text-[12.5px]">{children}</span></label>;
+  return (
+    <label className="text-[11.5px] font-semibold text-ink-700">
+      {label}
+      <span className="mt-1 block [&_select]:h-9 [&_select]:w-full [&_select]:rounded-[10px] [&_select]:border [&_select]:border-border [&_select]:bg-surface [&_select]:px-2.5 [&_select]:text-[12.5px] [&_select]:text-ink-950">
+        {children}
+      </span>
+    </label>
+  );
 }
 
 function EnrolDialog({
@@ -195,36 +442,48 @@ function EnrolDialog({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal>
-      <div className="w-full max-w-md rounded bg-surface p-6 shadow-1">
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal>
+      <div className="w-full max-w-md rounded-[16px] border border-border bg-surface p-5 shadow-2">
         <p className="font-display text-[17px] font-semibold text-ink-950">
           Enrol {row.child_first} {row.child_last}
         </p>
-        <p className="mt-1 text-[12.5px] text-ink-500">
-          This mints the admission number and creates the {row.siblings > 0 ? `${row.siblings}+ ` : ""}family link by phone {row.phone}. It is audited.
+        <p className="mt-1 text-[12.5px] text-muted">
+          Mints the admission number and creates the {row.siblings > 0 ? `${row.siblings}+ ` : ""}family link by phone{" "}
+          {row.phone}. Audited.
         </p>
         <label className="mt-4 flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Class (optional)</span>
-          <select
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
-            className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950"
-          >
+          <span className="microlabel">Class (optional)</span>
+          <select value={classId} onChange={(e) => setClassId(e.target.value)} className={INPUT_CLS}>
             <option value="">Decide later</option>
             {classes.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
         </label>
         <label className="mt-3 flex items-center gap-2.5">
-          <input type="checkbox" checked={boarding} onChange={(e) => setBoarding(e.target.checked)} className="h-4 w-4 accent-pine-600" />
-          <span className="text-[13px] text-ink-900">Boarder (bed is an asset — the Hostel module will hold it)</span>
+          <input
+            type="checkbox"
+            checked={boarding}
+            onChange={(e) => setBoarding(e.target.checked)}
+            className="h-4 w-4 accent-pine-600"
+          />
+          <span className="text-[13px] text-ink-900">Boarder</span>
         </label>
-        {error ? <p className="mt-3 text-[12.5px] text-danger" role="alert">{error}</p> : null}
+        {error ? (
+          <p className="mt-3 text-[12.5px] text-danger" role="alert">
+            {error}
+          </p>
+        ) : null}
         <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" size="sm" className="min-h-[36px]" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             variant="primary"
+            size="sm"
+            className="min-h-[36px]"
             disabled={pending}
             onClick={() =>
               start(async () => {
@@ -237,7 +496,9 @@ function EnrolDialog({
                   const d = r.data as { admissionNo: string; siblingsLinked: number };
                   onDone(
                     `${row.child_first} ${row.child_last} enrolled as ${d.admissionNo}` +
-                      (d.siblingsLinked > 0 ? ` — ${d.siblingsLinked} sibling${d.siblingsLinked === 1 ? "" : "s"} auto-linked by phone` : ""),
+                      (d.siblingsLinked > 0
+                        ? ` — ${d.siblingsLinked} sibling${d.siblingsLinked === 1 ? "" : "s"} auto-linked by phone`
+                        : ""),
                   );
                 } else if (!r.ok) {
                   setError(r.error ?? "Failed");
@@ -247,7 +508,7 @@ function EnrolDialog({
               })
             }
           >
-            Enrol
+            {pending ? "Enrolling…" : "Enrol"}
           </Button>
         </div>
       </div>
@@ -258,13 +519,12 @@ function EnrolDialog({
 export function NewInquiryForm({ packs }: { packs: { code: string; name: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   return (
-    <Card>
-      <CardHead title="Log an inquiry" sub="A family called, walked in, or was referred — capture them in thirty seconds." />
+    <Card className="self-start">
+      <CardHead title="Log an inquiry" sub="Capture a phone call, walk-in, or referral in 30 seconds" />
       <form
-        className="grid gap-4"
+        className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           const f = e.currentTarget;
@@ -283,28 +543,28 @@ export function NewInquiryForm({ packs }: { packs: { code: string; name: string 
             });
             if (r.ok) {
               f.reset();
-              setMsg({ ok: true, text: "Inquiry logged" });
+              notifyToast({ tone: "ok", title: "Inquiry logged", body: "Added to the admissions funnel." });
               router.refresh();
             } else {
-              setMsg({ ok: false, text: r.error ?? "Failed" });
+              notifyToast({ tone: "danger", title: "Could not log inquiry", body: r.error ?? "Failed" });
             }
           });
         }}
       >
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Child's first name *</span>
-          <input name="childFirst" required minLength={2} maxLength={50} className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Child's first name *</span>
+          <input name="childFirst" required minLength={2} maxLength={50} className={INPUT_CLS} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Child's last name *</span>
-          <input name="childLast" required minLength={2} maxLength={50} className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Child's last name *</span>
+          <input name="childLast" required minLength={2} maxLength={50} className={INPUT_CLS} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Parent / guardian name *</span>
-          <input name="parentName" required minLength={3} maxLength={80} className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Parent / guardian name *</span>
+          <input name="parentName" required minLength={3} maxLength={80} className={INPUT_CLS} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Phone * (2547XXXXXXXX — links the family)</span>
+          <span className="microlabel">Phone * (2547XXXXXXXX)</span>
           <input
             name="phone"
             required
@@ -312,25 +572,27 @@ export function NewInquiryForm({ packs }: { packs: { code: string; name: string 
             pattern="254[0-9]{9}"
             title="Start with 254, then 9 digits — e.g. 254712345678"
             placeholder="254712345678"
-            className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950"
+            className={INPUT_CLS}
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Level asked about</span>
-          <input name="levelInterest" maxLength={40} placeholder="e.g. Grade 7" className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Level asked about</span>
+          <input name="levelInterest" maxLength={40} placeholder="e.g. Grade 7" className={INPUT_CLS} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Curriculum</span>
-          <select name="curriculumCode" className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950">
+          <span className="microlabel">Curriculum</span>
+          <select name="curriculumCode" className={INPUT_CLS}>
             <option value="">Not sure yet</option>
             {packs.map((p) => (
-              <option key={p.code} value={p.code}>{p.name}</option>
+              <option key={p.code} value={p.code}>
+                {p.name}
+              </option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Source</span>
-          <select name="source" defaultValue="walk-in" className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950">
+          <span className="microlabel">Source</span>
+          <select name="source" defaultValue="walk-in" className={INPUT_CLS}>
             <option value="walk-in">Walk-in</option>
             <option value="phone">Phone</option>
             <option value="referral">Referral</option>
@@ -338,18 +600,22 @@ export function NewInquiryForm({ packs }: { packs: { code: string; name: string 
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Next follow-up</span>
-          <input name="nextFollowupOn" type="date" className="h-10 rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Next follow-up</span>
+          <input name="nextFollowupOn" type="date" className={INPUT_CLS} />
         </label>
         <label className="flex flex-col gap-1 sm:col-span-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Notes</span>
-          <textarea name="notes" maxLength={500} rows={2} className="rounded-sm border border-paper-300 bg-surface px-3 py-2 text-[13.5px] text-ink-950" />
+          <span className="microlabel">Notes</span>
+          <textarea
+            name="notes"
+            maxLength={500}
+            rows={2}
+            className="w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus:border-ink-950"
+          />
         </label>
-        <div className="flex items-center gap-3 sm:col-span-2">
-          <Button type="submit" variant="primary" disabled={pending}>Log inquiry</Button>
-          {msg ? (
-            <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p>
-          ) : null}
+        <div className="sm:col-span-2">
+          <Button type="submit" variant="primary" className="min-h-[38px]" disabled={pending}>
+            {pending ? "Logging…" : "Log inquiry"}
+          </Button>
         </div>
       </form>
     </Card>

@@ -1,13 +1,7 @@
 "use client";
 
-import { CashflowChart, StatisticDonut, DonutLegend } from "@mandela/ui";
+import { Card, CardHead, CashflowChart, DonutLegend, StatisticDonut } from "@mandela/ui";
 import type { AdmissionsAnalyticsData } from "@/lib/api";
-
-/**
- * Admissions analytics 3 - the funnel as a picture (flank batch B).
- * Three live charts, zero hardcoding: conversion bars, source-mix donut,
- * and the 6-month enrolment trend (inquiries up, enrolled down).
- */
 
 const STAGE_LABELS: Record<string, string> = {
   inquiry: "Inquiry",
@@ -29,72 +23,74 @@ export function AdmissionsCharts({ data }: { data: AdmissionsAnalyticsData }) {
   const stageOrder = ["inquiry", "visit", "assessment", "offered", "enrolled"];
   const byStage = new Map(data.funnel.map((f) => [f.stage, f.n]));
   const maxStage = Math.max(...stageOrder.map((s) => byStage.get(s) ?? 0), 1);
+  const totalSources = data.sources.reduce((a, b) => a + b.n, 0);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="rounded-card border border-paper-200 bg-surface p-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Funnel · conversion</p>
-        <div className="mt-3 flex flex-col gap-2">
+    <div className="grid gap-3.5 lg:grid-cols-3">
+      <Card>
+        <CardHead title="Funnel conversion" sub="How many survive to each stage" />
+        <div className="flex flex-col gap-2.5">
           {stageOrder.map((s, i) => {
             const n = byStage.get(s) ?? 0;
             const prev = i > 0 ? byStage.get(stageOrder[i - 1]!) ?? 0 : n;
             const pct = prev > 0 ? Math.round((100 * n) / prev) : 0;
             return (
               <div key={s} className="flex items-center gap-2">
-                <span className="w-20 shrink-0 text-[11.5px] text-ink-700">{STAGE_LABELS[s] ?? s}</span>
-                <div className="h-5 flex-1 overflow-hidden rounded-pill bg-paper-100">
+                <span className="w-20 shrink-0 text-[12px] font-medium text-ink-700">{STAGE_LABELS[s] ?? s}</span>
+                <div className="h-4 flex-1 overflow-hidden rounded-full bg-paper-100">
                   <div
-                    className="h-full rounded-pill bg-pine-700 transition-[width] duration-500"
+                    className="h-full rounded-full bg-pine-700 transition-[width] duration-500"
                     style={{ width: `${Math.max(4, Math.round((100 * n) / maxStage))}%` }}
                   />
                 </div>
-                <span className="w-14 shrink-0 text-right font-mono text-[11px] text-ink-500">
+                <span className="w-16 shrink-0 text-right font-mono text-[11px] text-muted">
                   {n} · {i === 0 ? "100%" : `${pct}%`}
                 </span>
               </div>
             );
           })}
         </div>
-        <p className="mt-2 text-[11.5px] text-ink-500">Each bar shows how many survive to the next stage.</p>
-      </div>
+      </Card>
 
-      <div className="rounded-card border border-paper-200 bg-surface p-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Where families come from</p>
+      <Card>
+        <CardHead title="Inquiry sources" sub="Where families hear about the school" />
         {data.sources.length === 0 ? (
-          <p className="mt-4 text-[12.5px] text-ink-500">No inquiries yet — the donut fills as the desk logs families.</p>
+          <p className="py-6 text-center text-[12.5px] text-muted">
+            No inquiries yet — the chart fills as the desk logs families.
+          </p>
         ) : (
           <>
-            <div className="mt-2 grid place-items-center">
+            <div className="grid place-items-center">
               <StatisticDonut
                 slices={data.sources.map((s) => ({ label: s.source, value: s.n }))}
                 centerLabel="all families"
-                centerValue={data.sources.reduce((a, b) => a + b.n, 0)}
-                size={150}
+                centerValue={totalSources}
+                size={148}
                 thickness={22}
               />
             </div>
-            <DonutLegend
-              slices={data.sources.map((s) => ({ label: s.source, value: s.n }))}
-              total={data.sources.reduce((a, b) => a + b.n, 0)}
-            />
+            <div className="mt-2">
+              <DonutLegend
+                slices={data.sources.map((s) => ({ label: s.source, value: s.n }))}
+                total={totalSources}
+              />
+            </div>
           </>
         )}
-      </div>
+      </Card>
 
-      <div className="rounded-card border border-paper-200 bg-surface p-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Enrolment trend · 6 months</p>
-        <div className="mt-1">
-          <CashflowChart
-            months={data.trend.map((t) => ({
-              label: monthLabel(t.month),
-              up: t.inquiries,
-              down: t.enrolled,
-            }))}
-            upLabel="Inquiries"
-            downLabel="Enrolled"
-          />
-        </div>
-      </div>
+      <Card>
+        <CardHead title="Enrolment trend" sub="Last 6 months · inquiries vs enrolled" />
+        <CashflowChart
+          months={data.trend.map((t) => ({
+            label: monthLabel(t.month),
+            up: t.inquiries,
+            down: t.enrolled,
+          }))}
+          upLabel="Inquiries"
+          downLabel="Enrolled"
+        />
+      </Card>
     </div>
   );
 }
