@@ -455,8 +455,12 @@ function ClassPlacementPicker({
     () => classes.map((c) => ({ ...c, ...splitClassGradeAndStream(c) })),
     [classes],
   );
-  const [grade, setGrade] = useState("");
-  const [stream, setStream] = useState("");
+  const selectedClass = useMemo(
+    () => enriched.find((c) => String(c.id) === classId) ?? null,
+    [enriched, classId],
+  );
+  const [grade, setGrade] = useState(selectedClass?.grade ?? "");
+  const [stream, setStream] = useState(selectedClass?.stream ?? "");
 
   const grades = useMemo(() => [...new Set(enriched.map((c) => c.grade))], [enriched]);
   const streams = useMemo(
@@ -485,9 +489,12 @@ function ClassPlacementPicker({
               const nextGrade = e.target.value;
               setGrade(nextGrade);
               setStream("");
-              const firstMatch = enriched.find((c) => !nextGrade || c.grade === nextGrade);
-              if (firstMatch && enriched.filter((c) => c.grade === nextGrade).length === 1) {
-                onChange(String(firstMatch.id));
+              const gradeMatches = enriched.filter((c) => !nextGrade || c.grade === nextGrade);
+              if (gradeMatches.length === 1) {
+                onChange(String(gradeMatches[0]!.id));
+                setStream(gradeMatches[0]!.stream);
+              } else if (classId && !gradeMatches.some((c) => String(c.id) === classId)) {
+                onChange("");
               }
             }}
             className={INPUT_CLS}
@@ -511,7 +518,11 @@ function ClassPlacementPicker({
               const matches = enriched.filter(
                 (c) => (!grade || c.grade === grade) && (!nextStream || c.stream === nextStream),
               );
-              if (matches.length === 1) onChange(String(matches[0]!.id));
+              if (matches.length === 1) {
+                onChange(String(matches[0]!.id));
+              } else if (classId && !matches.some((c) => String(c.id) === classId)) {
+                onChange("");
+              }
             }}
             className={INPUT_CLS}
           >
@@ -526,7 +537,19 @@ function ClassPlacementPicker({
 
         <label className="grid gap-1 text-[11.5px] font-semibold text-ink-700">
           Class
-          <select value={classId} onChange={(e) => onChange(e.target.value)} className={INPUT_CLS}>
+          <select
+            value={classId}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              onChange(nextId);
+              const picked = enriched.find((c) => String(c.id) === nextId);
+              if (picked) {
+                setGrade(picked.grade);
+                setStream(picked.stream);
+              }
+            }}
+            className={INPUT_CLS}
+          >
             <option value="">{emptyLabel}</option>
             {matchingClasses.map((c) => (
               <option key={c.id} value={c.id}>
@@ -606,10 +629,37 @@ function AddLearnerDialog({
     return null;
   }
 
+  function isValidKePhone(raw: string): boolean {
+    const d = raw.replace(/[^\d]/g, "");
+    return /^(?:254|0)?[17]\d{8}$/.test(d);
+  }
+
+  function validateStep2(): string | null {
+    if ((g1Name.trim() && !g1Phone.trim()) || (!g1Name.trim() && g1Phone.trim())) {
+      return "Primary guardian needs both full name and phone number (or leave both blank).";
+    }
+    if (g1Phone.trim() && !isValidKePhone(g1Phone)) {
+      return "Primary guardian phone must be a Kenyan number (07…, 01… or +2547…).";
+    }
+    if ((g2Name.trim() && !g2Phone.trim()) || (!g2Name.trim() && g2Phone.trim())) {
+      return "Second guardian needs both full name and phone number (or leave both blank).";
+    }
+    if (g2Phone.trim() && !isValidKePhone(g2Phone)) {
+      return "Second guardian phone must be a Kenyan number (07…, 01… or +2547…).";
+    }
+    if ((sosName.trim() && !sosPhone.trim()) || (!sosName.trim() && sosPhone.trim())) {
+      return "SOS emergency contact needs both name and phone number (or leave both blank).";
+    }
+    if (sosPhone.trim() && !isValidKePhone(sosPhone)) {
+      return "SOS emergency phone must be a Kenyan number (07…, 01… or +2547…).";
+    }
+    return null;
+  }
+
   async function upsertAndLinkGuardian(
     learnerId: string,
     g: { fullName: string; phone: string; email?: string; relationship: string; waOptIn?: boolean; isPrimary: boolean },
-  ): Promise<boolean> {
+  ): Promise<{ ok: boolean; error?: string }> {
     const norm = normalizeKeDigits(g.phone);
     let guardianId = existingGuardians.find((eg) => normalizeKeDigits(eg.phone) === norm)?.id;
     if (!guardianId) {
@@ -620,17 +670,17 @@ function AddLearnerDialog({
         relationship: g.relationship,
         waOptIn: g.waOptIn,
       });
-      if (!res.ok) return false;
+      if (!res.ok) return { ok: false, error: res.error ?? "Could not save guardian." };
       const d = (res.data ?? {}) as { id?: string };
       guardianId = d.id;
     }
-    if (!guardianId) return false;
+    if (!guardianId) return { ok: false, error: "Guardian ID was not returned." };
     const linkRes = await linkGuardianAction({
       learnerId,
       guardianId,
       relationship: g.relationship,
     });
-    if (!linkRes.ok) return false;
+    if (!linkRes.ok) return { ok: false, error: linkRes.error ?? "Could not link guardian to learner." };
     if (g.isPrimary) {
       await setGuardianRelationshipAction({
         learnerId,
@@ -639,7 +689,7 @@ function AddLearnerDialog({
         isPrimary: true,
       });
     }
-    return true;
+    return { ok: true };
   }
 
   const saveAll = () => {
@@ -648,6 +698,11 @@ function AddLearnerDialog({
     if (s1Err) {
       setStep(1);
       return setErr(s1Err);
+    }
+    const s2Err = validateStep2();
+    if (s2Err) {
+      setStep(2);
+      return setErr(s2Err);
     }
 
     start(async () => {
@@ -671,11 +726,12 @@ function AddLearnerDialog({
       const learnerId = resData.id;
       const admissionNo = resData.admissionNo ?? (adm.trim() || "new learner");
       const summaryParts: string[] = [];
+      const warnings: string[] = [];
 
       if (learnerId) {
         let linkedGuardians = 0;
         if (g1Name.trim() && g1Phone.trim()) {
-          const ok = await upsertAndLinkGuardian(learnerId, {
+          const res = await upsertAndLinkGuardian(learnerId, {
             fullName: g1Name,
             phone: g1Phone,
             email: g1Email,
@@ -683,16 +739,18 @@ function AddLearnerDialog({
             waOptIn: g1Wa,
             isPrimary: true,
           });
-          if (ok) linkedGuardians++;
+          if (res.ok) linkedGuardians++;
+          else if (res.error) warnings.push(`Primary guardian: ${res.error}`);
         }
         if (g2Name.trim() && g2Phone.trim()) {
-          const ok = await upsertAndLinkGuardian(learnerId, {
+          const res = await upsertAndLinkGuardian(learnerId, {
             fullName: g2Name,
             phone: g2Phone,
             relationship: g2Rel,
             isPrimary: false,
           });
-          if (ok) linkedGuardians++;
+          if (res.ok) linkedGuardians++;
+          else if (res.error) warnings.push(`Second guardian: ${res.error}`);
         }
         if (linkedGuardians > 0) summaryParts.push(`${linkedGuardians} guardian(s) linked`);
 
@@ -718,11 +776,15 @@ function AddLearnerDialog({
               parentDeclared,
             });
             if (hr.ok) healthSaved++;
+            else if (hr.error) warnings.push(`Health note: ${hr.error}`);
           }
         }
         if (healthSaved > 0) summaryParts.push(`${healthSaved} health/SOS note(s) sent to Infirmary`);
       }
 
+      if (warnings.length > 0) {
+        notifyToast({ tone: "warn", title: "Saved with notices", body: warnings.join(" ") });
+      }
       const fullName = [firstName.trim(), middleName.trim(), lastName.trim()].filter(Boolean).join(" ");
       onSaved(
         `${fullName} enrolled as ${admissionNo}${summaryParts.length ? ` (${summaryParts.join(" · ")})` : ""}.`,
@@ -792,6 +854,10 @@ function AddLearnerDialog({
               if (step === 1) {
                 const e1 = validateStep1();
                 if (e1) return setErr(e1);
+              }
+              if (step === 2) {
+                const e2 = validateStep2();
+                if (e2) return setErr(e2);
               }
               setErr(null);
               setStep((s) => (s === 1 ? 2 : 3));
@@ -1218,7 +1284,8 @@ function EditLearnerDialog({
     learner.gender === "M" || learner.gender === "F" ? learner.gender : "",
   );
   const [dob, setDob] = useState("");
-  const [classId, setClassId] = useState("");
+  const matchedClass = classes.find((c) => c.name === learner.class);
+  const [classId, setClassId] = useState(matchedClass ? String(matchedClass.id) : "");
   const [boarding, setBoarding] = useState(false);
   const [upi, setUpi] = useState("");
   const [birthCertNo, setBirthCertNo] = useState("");
