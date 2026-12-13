@@ -1,14 +1,13 @@
 import { requireSession, requireBootstrap, getLearners } from "@/lib/api";
-import { KpiCard, SerifHeader } from "@mandela/ui";
+import { SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
 import { ConductClient } from "./ConductClient";
 
 /**
- * Conduct & Welfare (docs/BUILD-PHASES.md Phase 2) — ㊹ Discipline & Merits
- * and ㊺ Counselling on one calm screen, separated by design: discipline is
- * administrative, counselling is therapeutic. The DPA law is enforced in
- * the API — this admin page can only ever receive the counselling COUNT.
+ * Conduct & Welfare — Discipline & Merits alongside confidential Counselling
+ * (DPA-strict: admin/teachers see counts only unless they hold counselling access).
  */
 export default async function ConductPage() {
   const me = await requireSession();
@@ -21,17 +20,26 @@ export default async function ConductPage() {
   const roster = learners.learners ?? [];
 
   return (
-    <div className="flex flex-col gap-s6">
-      <AppLiveBar />
+    <div className="pb-6">
       <SerifHeader
         crumb="People / Conduct & Welfare"
-        title="Conduct & Welfare"
-        sub="Merit and demerit incidents with parent notifications, beside the confidential counselling register — visible here only as counts, never as case contents."
+        title={<>Conduct &amp; Welfare.</>}
+        sub="Merits, demerits, and parent alerts beside the confidential counselling register."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/people" variant="secondary" size="sm">
+              People overview
+            </ButtonLink>
+            <ButtonLink href="/app/people/learners" variant="secondary" size="sm">
+              Learners
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
-      <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Learners on record" value={roster.length} note="Pick a learner to record an incident" />
+      <div className="mt-4">
+        <ConductClient learners={roster.map((l) => ({ id: l.id, name: l.name, class: l.class }))} />
       </div>
-      <ConductClient learners={roster.map((l) => ({ id: l.id, name: l.name, class: l.class }))} />
     </div>
   );
 }

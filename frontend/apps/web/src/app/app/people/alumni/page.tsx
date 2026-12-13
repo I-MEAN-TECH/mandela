@@ -1,13 +1,13 @@
 import { requireSession, requireBootstrap, getAlumni, getLearners, markAlumniAction } from "@/lib/api";
-import { Card, CardHead, DataTable, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
+import { CalendarDays, GraduationCap, Handshake } from "lucide-react";
+import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
+import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
-import { AlumniClient } from "./AlumniClient";
+import { AlumniClient, AlumniRegisterCard } from "./AlumniClient";
 
 /**
- * Alumni (flank #2) — the register of learners who have walked out the gate
- * for the last time: graduated year, final class, mentor availability.
- * Talk comms to alumni ride the normal announcement fanout.
+ * Alumni — graduated learners, final class, and mentor availability.
  */
 export default async function AlumniPage() {
   const me = await requireSession();
@@ -17,59 +17,69 @@ export default async function AlumniPage() {
   const [alumni, learners] = await Promise.all([getAlumni(), getLearners()]);
   const rows = alumni && "alumni" in alumni ? alumni.alumni : [];
   const mentors = rows.filter((r) => r.mentor_available).length;
+  const years = new Set(rows.map((r) => r.graduated_on.slice(0, 4))).size;
   const roster = learners.learners
     .filter((l) => l.status === "active")
     .slice(0, 300)
     .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}` }));
 
   return (
-    <div>
+    <div className="pb-6">
       <SerifHeader
-        crumb={`${boot.school.name} / People`}
+        crumb={`${boot.school.name} / People / Alumni`}
         title={<>Those who went before.</>}
-        sub="The alumni register — who graduated, who mentors, who stays reachable. Directory visibility is consent-gated."
-        actions={<AppLiveBar />}
+        sub="The alumni register — who graduated, who mentors, and who stays reachable."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/people" variant="secondary" size="sm">
+              People overview
+            </ButtonLink>
+            <ButtonLink href="/app/people/learners" variant="secondary" size="sm">
+              Learners
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid gap-s3h sm:grid-cols-3">
-          <KpiCard ink label="Alumni on register" value={rows.length} note="marked graduated" />
-          <KpiCard label="Mentors available" value={mentors} note="give talks, host visits" />
-          <KpiCard label="Graduation years" value={new Set(rows.map((r) => r.graduated_on.slice(0, 4))).size} note="distinct years" />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <KpiCard
+            hot
+            icon={<GraduationCap size={18} strokeWidth={1.9} />}
+            label="Alumni on register"
+            value={rows.length}
+            note="Marked graduated"
+            tone="ok"
+          />
+          <KpiCard
+            icon={<Handshake size={18} strokeWidth={1.9} />}
+            label="Mentors available"
+            value={mentors}
+            note="Give talks, host visits"
+            tone={mentors > 0 ? "ok" : "neutral"}
+          />
+          <KpiCard
+            icon={<CalendarDays size={18} strokeWidth={1.9} />}
+            label="Graduation years"
+            value={years}
+            note="Distinct cohorts"
+            tone="neutral"
+          />
         </div>
 
-        <Card>
-          <CardHead title="Mark a learner graduated" sub="The learner leaves the active roll and joins this register" />
-          {roster.length === 0 ? (
-            <EmptyState title="No learners to mark" body="Alumni arrive from the active roll." />
-          ) : (
-            <AlumniClient learners={roster} action={markAlumniAction} />
-          )}
-        </Card>
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.8fr)]">
+          <AlumniRegisterCard rows={rows} />
 
-        <Card>
-          <CardHead title="Alumni register" sub={`${rows.length} on the register`} />
-          {rows.length === 0 ? (
-            <EmptyState title="No alumni yet" body="Mark a learner graduated and they appear here." />
-          ) : (
-            <DataTable
-              columns={[
-                { key: "name", title: "Alumnus" },
-                { key: "adm", title: "Admission no" },
-                { key: "graduated", title: "Graduated" },
-                { key: "final", title: "Final class" },
-                { key: "mentor", title: "Mentor" },
-              ]}
-              rows={rows.map((r) => ({
-                name: <span className="font-semibold">{r.learner}</span>,
-                adm: <span className="font-mono text-xs text-muted">{r.adm}</span>,
-                graduated: r.graduated_on,
-                final: r.final_class ?? "—",
-                mentor: r.mentor_available ? "available" : "—",
-              }))}
-            />
-          )}
-        </Card>
+          <Card className="self-start">
+            <CardHead title="Mark a learner graduated" sub="Moves learner off the active roll to Alumni" />
+            {roster.length === 0 ? (
+              <EmptyState title="No learners to mark" body="Alumni arrive from the active roll." />
+            ) : (
+              <AlumniClient learners={roster} action={markAlumniAction} />
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );
