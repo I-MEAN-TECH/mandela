@@ -13,13 +13,14 @@ import {
 import {
   Card,
   CardHead,
-  DataTable,
   EmptyState,
   KpiCard,
   SchoolhouseStackedChart,
   SerifHeader,
-  StatusPill,
 } from "@mandela/ui";
+import { ButtonLink } from "@/components/ButtonLink";
+import { AppLiveBar } from "../LiveBar";
+import { PeopleClassesCard } from "./PeopleClassesCard";
 import { noun } from "@/lib/plural";
 
 const MODULES = [
@@ -70,6 +71,19 @@ export default async function PeoplePage() {
         crumb="People"
         title="Everyone, in one place."
         sub="Learners, staff, guardians, and admissions organized for fast action."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/people/learners" variant="secondary" size="sm">
+              Learners
+            </ButtonLink>
+            {canManageStaff ? (
+              <ButtonLink href="/app/people/staff" variant="primary" size="sm">
+                Staff register
+              </ButtonLink>
+            ) : null}
+            <AppLiveBar />
+          </div>
+        }
       />
 
       <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)]">
@@ -144,28 +158,7 @@ export default async function PeoplePage() {
         </div>
       </Card>
 
-      <Card className="min-w-0">
-        <CardHead title="Classes" sub="Live learner count per class" />
-        {"error" in classes ? (
-          <EmptyState title="Classes unavailable" body="We could not load class records. Try again shortly." />
-        ) : (
-          <DataTable
-            columns={[
-              { key: "name", title: "Class" },
-              { key: "code", title: "Code" },
-              { key: "status", title: "Status" },
-              { key: "learners", title: "Learners", align: "right" },
-            ]}
-            rows={classRows.map((c) => ({
-              name: <span className="font-semibold text-ink-950">{c.name}</span>,
-              code: <span className="text-muted">{c.code}</span>,
-              status: <StatusPill tone={Number(c.learners) > 0 ? "ok" : "neutral"}>{Number(c.learners) > 0 ? "Active" : "Empty"}</StatusPill>,
-              learners: Number(c.learners),
-            }))}
-            empty={<EmptyState title="No classes yet" body="Add classes to start enrolling learners." />}
-          />
-        )}
-      </Card>
+      <PeopleClassesCard classes={classRows} error={"error" in classes} />
     </div>
   );
 }

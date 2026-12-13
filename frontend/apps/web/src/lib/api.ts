@@ -493,13 +493,23 @@ export async function getIntegrity(): Promise<
 export async function createStaffAction(input: {
   fullName: string; email: string; phone?: string; role: string; classes: string[]; tscNo?: string; nationalId?: string;
 }) {
-  return mutate("/web/staff", input);
+  const res = await mutate("/web/staff", input);
+  if (res.ok) {
+    revalidatePath("/app/people/staff");
+    revalidatePath("/app/people");
+  }
+  return res;
 }
 
 export async function updateStaffAction(input: {
   id: string; role?: string; active?: boolean; classes?: string[]; tscNo?: string; nationalId?: string; phone?: string;
 }) {
-  return mutate("/web/staff/update", input);
+  const res = await mutate("/web/staff/update", input);
+  if (res.ok) {
+    revalidatePath("/app/people/staff");
+    revalidatePath("/app/people");
+  }
+  return res;
 }
 
 export interface LearningAreaRow { code: string; name: string }
