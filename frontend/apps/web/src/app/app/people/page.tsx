@@ -21,17 +21,8 @@ import {
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../LiveBar";
 import { PeopleClassesCard } from "./PeopleClassesCard";
+import { PeopleSubNav, getVisiblePeopleNav } from "./PeopleSubNav";
 import { noun } from "@/lib/plural";
-
-const MODULES = [
-  { href: "/app/people/staff", title: "Staff Register", desc: "Contacts, TSC/ID, and active status." },
-  { href: "/app/people/learners", title: "Learners", desc: "Search by admission number, class, or status." },
-  { href: "/app/people/admissions", title: "Admissions", desc: "Family inquiries and enrollment progress." },
-  { href: "/app/people/guardians", title: "Guardians", desc: "Family contacts and communication consent." },
-  { href: "/app/people/exam-entries", title: "Exam Entries", desc: "KEMIS and identity readiness." },
-  { href: "/app/people/hr", title: "HR & Leave", desc: "Leave requests and recorded days." },
-  { href: "/app/people/conduct", title: "Conduct", desc: "Welfare records with role-based access." },
-];
 
 export default async function PeoplePage() {
   const me = await requireSession();
@@ -57,13 +48,7 @@ export default async function PeoplePage() {
   const guardianTotal = guardians && !("error" in guardians) ? Number(guardians.stats.total) : null;
   const classRows = "error" in classes ? [] : classes.classes;
 
-  const visibleModules = MODULES.filter((module) => {
-    if (canManageStaff) return true;
-    if (module.href === "/app/people/learners") return true;
-    if (role === "counter" && module.href === "/app/people/admissions") return true;
-    if (role === "teacher" && module.href === "/app/people/conduct") return true;
-    return false;
-  });
+  const visibleModules = getVisiblePeopleNav(role).filter((item) => item.href !== "/app/people");
 
   return (
     <div className="grid min-w-0 gap-3.5">
@@ -85,6 +70,8 @@ export default async function PeoplePage() {
           </div>
         }
       />
+
+      <PeopleSubNav activeHref="/app/people" role={role} />
 
       <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)]">
         <div className="grid grid-cols-2 gap-3">
@@ -147,7 +134,7 @@ export default async function PeoplePage() {
               className="group flex flex-col justify-between rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3.5 transition-colors hover:border-paper-400 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2"
             >
               <div>
-                <p className="text-[14px] font-bold text-ink-950">{m.title}</p>
+                <p className="text-[14px] font-bold text-ink-950">{m.label}</p>
                 <p className="mt-1 text-[12px] leading-snug text-muted">{m.desc}</p>
               </div>
               <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-ink-950">

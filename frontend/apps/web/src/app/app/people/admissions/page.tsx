@@ -4,6 +4,7 @@ import { EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
+import { PeopleSubNav } from "../PeopleSubNav";
 import { FunnelBoard, NewInquiryForm } from "./AdmissionsClient";
 import { DirectAdmissionForm } from "./DirectAdmissionForm";
 import { AdmissionsCharts } from "./AdmissionsCharts";
@@ -65,6 +66,7 @@ export default async function AdmissionsPage() {
       />
 
       <div className="mt-4 grid gap-3.5">
+        <PeopleSubNav activeHref="/app/people/admissions" role={me.principal.role} />
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard
             hot

@@ -4,6 +4,7 @@ import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
+import { PeopleSubNav } from "../PeopleSubNav";
 import { AlumniClient, AlumniRegisterCard } from "./AlumniClient";
 
 /**
@@ -43,6 +44,7 @@ export default async function AlumniPage() {
       />
 
       <div className="mt-4 grid gap-3.5">
+        <PeopleSubNav activeHref="/app/people/alumni" role={me.principal.role} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <KpiCard
             hot
