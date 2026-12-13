@@ -1,8 +1,9 @@
 import { requireSession, requireBootstrap, getLearnersResult, getClassesResult } from "@/lib/api";
-import { ArrowRight, GraduationCap, Venus, Mars, DoorOpen } from "lucide-react";
-import { Card, CardHead, KpiCard, EmptyState, SerifHeader, CountUp } from "@mandela/ui";
+import { DoorOpen, GraduationCap, Mars, Venus } from "lucide-react";
+import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import { ButtonLink } from "@/components/ButtonLink";
+import { AppLiveBar } from "../../LiveBar";
 import { ImportClient } from "./ImportClient";
 import { LearnerRoster } from "./LearnerActions";
 
@@ -18,64 +19,117 @@ export default async function LearnersPage() {
   const [learners, classes] = await Promise.all([getLearnersResult(), getClassesResult()]);
   if ("error" in learners) {
     return (
-      <>
-        <SerifHeader crumb="People / Learners" title="Learners" sub="The learner register could not be loaded." />
-        <div className="mt-s7"><EmptyState title="Learner register unavailable" body="We could not load learner records. Try again shortly." /></div>
-      </>
+      <div className="pb-6">
+        <SerifHeader
+          crumb="People / Learners"
+          title="Learners"
+          sub="The learner register could not be loaded."
+          actions={<AppLiveBar />}
+        />
+        <div className="mt-4">
+          <EmptyState title="Learner register unavailable" body="We could not load learner records. Try again shortly." />
+        </div>
+      </div>
     );
   }
+
   const rows = learners.learners;
   const active = rows.filter((l) => l.status === "active");
   const classRows = "error" in classes ? [] : classes.classes;
   const canEdit = (me.principal.role === "admin" || me.principal.role === "principal") && !("error" in classes);
   const girls = active.filter((l) => l.gender === "F").length;
   const boys = active.filter((l) => l.gender === "M").length;
+  const totalInClasses = classRows.reduce((s, c) => s + (Number(c.learners) || 0), 0);
 
   return (
-    <div>
+    <div className="pb-6">
       <SerifHeader
         crumb="People / Learners"
         title={<>Every learner, on one roll.</>}
-        sub="Admission numbers, classes and status — the school's roll, live from the database."
+        sub="Admission numbers, classes, and status — the school's roll, live from the database."
         actions={
-          <Link href="/app/people" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
-            People overview
-            <ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/people" variant="secondary" size="sm">
+              People overview
+            </ButtonLink>
+            <ButtonLink href="/app/people/admissions" variant="secondary" size="sm">
+              Admissions
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
         }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        {/* Roll vitals */}
-        <div className="grid grid-cols-2 gap-s3h xl:grid-cols-4">
-          <KpiCard icon={<GraduationCap size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={active.length} />} label="On roll" note={`${rows.length - active.length} inactive`} />
-          <KpiCard icon={<Venus size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={girls} />} label="Girls" note={active.length ? `${Math.round((girls / active.length) * 100)}% of the roll` : undefined} />
-          <KpiCard icon={<Mars size={20} strokeWidth={1.75} aria-hidden />} value={<CountUp value={boys} />} label="Boys" note={active.length ? `${Math.round((boys / active.length) * 100)}% of the roll` : undefined} />
-          <KpiCard icon={<DoorOpen size={20} strokeWidth={1.75} aria-hidden />} value={"error" in classes ? "—" : <CountUp value={classes.classes.length} />} label="Classes" note={"error" in classes ? "class list unavailable" : `${classes.classes.reduce((s, c) => s + (Number(c.learners) || 0), 0)} active learners`} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard
+            hot
+            icon={<GraduationCap size={18} strokeWidth={1.9} />}
+            value={active.length}
+            label="On roll"
+            note={`${rows.length - active.length} inactive`}
+            tone="ok"
+          />
+          <KpiCard
+            icon={<Venus size={18} strokeWidth={1.9} />}
+            value={girls}
+            label="Girls"
+            note={active.length ? `${Math.round((girls / active.length) * 100)}% of active roll` : "No active learners"}
+            tone="neutral"
+          />
+          <KpiCard
+            icon={<Mars size={18} strokeWidth={1.9} />}
+            value={boys}
+            label="Boys"
+            note={active.length ? `${Math.round((boys / active.length) * 100)}% of active roll` : "No active learners"}
+            tone="neutral"
+          />
+          <KpiCard
+            icon={<DoorOpen size={18} strokeWidth={1.9} />}
+            value={"error" in classes ? "—" : classRows.length}
+            label="Classes"
+            note={"error" in classes ? "Class list unavailable" : `${totalInClasses} active learners`}
+            tone={"error" in classes ? "warn" : "neutral"}
+          />
         </div>
 
-        {"error" in classes ? <p className="rounded-sm border border-warn/30 bg-warn-bg p-s3 text-[13px] text-warn" role="status">Class options are unavailable. Add and edit actions are paused until the list loads.</p> : null}
+        {"error" in classes ? (
+          <p className="rounded-[10px] border border-warn/30 bg-warn-bg p-3 text-[13px] text-warn" role="status">
+            Class options are unavailable. Add and edit actions are paused until the list loads.
+          </p>
+        ) : null}
 
-        <div className="grid gap-s3h xl:grid-cols-[1fr_340px]">
-          {/* The roster — search, filter, edit, status: the roll you can actually work */}
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.75fr)]">
           <LearnerRoster rows={rows} classes={classRows} canEdit={canEdit} />
 
-          {/* Classes side card */}
-          <Card>
-            <CardHead title="Classes" sub={"error" in classes ? "Unavailable" : `${classes.classes.length} running`} />
+          <Card className="self-start">
+            <CardHead
+              title="Classes"
+              sub={"error" in classes ? "Unavailable" : `${classRows.length} running`}
+              action={
+                <ButtonLink href="/app/academics" variant="ghost" size="sm">
+                  Timetable
+                </ButtonLink>
+              }
+            />
             {"error" in classes ? (
               <EmptyState title="Class list unavailable" body="Try again shortly. Learner records remain visible." />
-            ) : classes.classes.length === 0 ? (
+            ) : classRows.length === 0 ? (
               <EmptyState title="No classes yet" body="Add classes to start enrolling learners." />
             ) : (
-              <ul className="grid gap-s2.5">
-                {classes.classes.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-3 rounded-sm border border-paper-200 bg-paper-50 px-4 py-3">
+              <ul className="grid max-h-[420px] gap-2 overflow-y-auto pr-0.5">
+                {classRows.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-paper-50 px-3.5 py-2.5"
+                  >
                     <span className="min-w-0">
-                      <span className="block truncate text-[13.5px] font-semibold text-ink-950">{c.name}</span>
+                      <span className="block truncate text-[13px] font-semibold text-ink-950">{c.name}</span>
                       <span className="block font-mono text-[11px] text-muted">{c.code}</span>
                     </span>
-                    <span className="numeral shrink-0 text-[13px] font-semibold text-pine-700">{c.learners}</span>
+                    <span className="numeral shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-[12px] font-semibold text-pine-700">
+                      {c.learners}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -83,10 +137,8 @@ export default async function LearnersPage() {
           </Card>
         </div>
 
-        {/* 360 + bulk import */}
         <ImportClient />
       </div>
     </div>
   );
 }
-
