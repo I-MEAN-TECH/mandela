@@ -21,8 +21,18 @@ import {
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../LiveBar";
 import { PeopleClassesCard } from "./PeopleClassesCard";
-import { PeopleSubNav, getVisiblePeopleNav } from "./PeopleSubNav";
 import { noun } from "@/lib/plural";
+
+const MODULES = [
+  { href: "/app/people/staff", label: "Staff Register", desc: "Contacts, TSC/ID, and active status." },
+  { href: "/app/people/learners", label: "Learners", desc: "Search by admission number, class, or status." },
+  { href: "/app/people/admissions", label: "Admissions", desc: "Family inquiries and enrollment progress." },
+  { href: "/app/people/guardians", label: "Guardians", desc: "Family contacts and communication consent." },
+  { href: "/app/people/exam-entries", label: "Exam Entries", desc: "KEMIS and identity readiness." },
+  { href: "/app/people/hr", label: "HR & Leave", desc: "Leave requests and recorded days." },
+  { href: "/app/people/conduct", label: "Conduct", desc: "Welfare records with role-based access." },
+  { href: "/app/people/alumni", label: "Alumni", desc: "Graduated learners and mentor directory." },
+];
 
 export default async function PeoplePage() {
   const me = await requireSession();
@@ -48,7 +58,13 @@ export default async function PeoplePage() {
   const guardianTotal = guardians && !("error" in guardians) ? Number(guardians.stats.total) : null;
   const classRows = "error" in classes ? [] : classes.classes;
 
-  const visibleModules = getVisiblePeopleNav(role).filter((item) => item.href !== "/app/people");
+  const visibleModules = MODULES.filter((module) => {
+    if (canManageStaff) return true;
+    if (module.href === "/app/people/learners" || module.href === "/app/people/alumni") return true;
+    if (role === "counter" && module.href === "/app/people/admissions") return true;
+    if (role === "teacher" && module.href === "/app/people/conduct") return true;
+    return false;
+  });
 
   return (
     <div className="grid min-w-0 gap-3.5">
@@ -70,8 +86,6 @@ export default async function PeoplePage() {
           </div>
         }
       />
-
-      <PeopleSubNav activeHref="/app/people" role={role} />
 
       <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)]">
         <div className="grid grid-cols-2 gap-3">

@@ -1107,7 +1107,7 @@ export async function getLearnersResult() {
   return read<{ learners: LearnerRow[] } | { error: string }>("/web/learners", { error: "unavailable" });
 }
 
-export interface ClassRow { id: number; code: string; name: string; learners: string }
+export interface ClassRow { id: number; code: string; name: string; grade_name?: string | null; learners: string }
 export async function getClasses() {
   return read<{ classes: ClassRow[] }>("/web/classes", { classes: [] });
 }

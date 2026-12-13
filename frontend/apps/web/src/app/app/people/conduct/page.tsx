@@ -3,7 +3,6 @@ import { SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
-import { PeopleSubNav } from "../PeopleSubNav";
 import { ConductClient } from "./ConductClient";
 
 /**
@@ -38,8 +37,7 @@ export default async function ConductPage() {
           </div>
         }
       />
-      <div className="mt-4 grid gap-3.5">
-        <PeopleSubNav activeHref="/app/people/conduct" role={me.principal.role} />
+      <div className="mt-4">
         <ConductClient learners={roster.map((l) => ({ id: l.id, name: l.name, class: l.class }))} />
       </div>
     </div>

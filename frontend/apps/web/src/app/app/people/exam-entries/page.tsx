@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
-import { PeopleSubNav } from "../PeopleSubNav";
 import { ExamEntriesPanel } from "../ExamEntries";
 import { CandidatesPanel } from "./CandidatesClient";
 
@@ -42,7 +41,6 @@ export default async function ExamEntriesPage() {
       />
 
       <div className="mt-4 grid gap-3.5">
-        <PeopleSubNav activeHref="/app/people/exam-entries" role={role} />
         {!kemis || "error" in kemis ? (
           <EmptyState title="Readiness unavailable" body="Could not load KEMIS readiness. Try again shortly." />
         ) : (

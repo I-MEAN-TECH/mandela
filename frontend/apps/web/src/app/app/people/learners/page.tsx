@@ -1,10 +1,9 @@
-import { requireSession, requireBootstrap, getLearnersResult, getClassesResult } from "@/lib/api";
+import { requireSession, requireBootstrap, getLearnersResult, getClassesResult, getGuardians } from "@/lib/api";
 import { DoorOpen, GraduationCap, Mars, Venus } from "lucide-react";
 import { Card, CardHead, EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
-import { PeopleSubNav } from "../PeopleSubNav";
 import { ImportClient } from "./ImportClient";
 import { LearnerRoster } from "./LearnerActions";
 
@@ -17,7 +16,11 @@ export default async function LearnersPage() {
   await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
 
-  const [learners, classes] = await Promise.all([getLearnersResult(), getClassesResult()]);
+  const [learners, classes, guardiansRes] = await Promise.all([
+    getLearnersResult(),
+    getClassesResult(),
+    me.principal.role === "admin" || me.principal.role === "principal" ? getGuardians() : Promise.resolve(null),
+  ]);
   if ("error" in learners) {
     return (
       <div className="pb-6">
@@ -37,6 +40,10 @@ export default async function LearnersPage() {
   const rows = learners.learners;
   const active = rows.filter((l) => l.status === "active");
   const classRows = "error" in classes ? [] : classes.classes;
+  const existingGuardians =
+    guardiansRes && !("error" in guardiansRes)
+      ? guardiansRes.guardians.map((g) => ({ id: g.id, full_name: g.full_name, phone: g.phone }))
+      : [];
   const canEdit = (me.principal.role === "admin" || me.principal.role === "principal") && !("error" in classes);
   const girls = active.filter((l) => l.gender === "F").length;
   const boys = active.filter((l) => l.gender === "M").length;
@@ -62,7 +69,6 @@ export default async function LearnersPage() {
       />
 
       <div className="mt-4 grid gap-3.5">
-        <PeopleSubNav activeHref="/app/people/learners" role={me.principal.role} />
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard
             hot
@@ -102,7 +108,7 @@ export default async function LearnersPage() {
         ) : null}
 
         <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.75fr)]">
-          <LearnerRoster rows={rows} classes={classRows} canEdit={canEdit} />
+          <LearnerRoster rows={rows} classes={classRows} existingGuardians={existingGuardians} canEdit={canEdit} />
 
           <Card className="self-start">
             <CardHead

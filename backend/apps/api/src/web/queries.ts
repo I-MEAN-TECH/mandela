@@ -702,10 +702,12 @@ export async function listLearners(dbName: string, principal: Extract<Principal,
 
 export async function listClasses(dbName: string, principal: Extract<Principal, { kind: "staff" }>) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const r = await c.query<{ id: number; code: string; name: string; learners: string }>(
-      `SELECT cl.id, cl.code, cl.name,
-              (SELECT COUNT(*)::text FROM learner l WHERE l.class_id = cl.id AND l.status = 'active') AS learners
-       FROM class cl ORDER BY cl.code`,
+    const r = await c.query<{ id: number; code: string; name: string; grade_name: string | null; learners: string }>(
+      `SELECT cl.id, cl.code, cl.name, l.name AS grade_name,
+              (SELECT COUNT(*)::text FROM learner lr WHERE lr.class_id = cl.id AND lr.status = 'active') AS learners
+       FROM class cl
+       LEFT JOIN curriculum_level l ON l.id = cl.level_id
+       ORDER BY cl.code`,
     );
     return r.rows;
   });
