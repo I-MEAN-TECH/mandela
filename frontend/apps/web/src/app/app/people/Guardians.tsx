@@ -2,12 +2,15 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Download, Search, Upload } from "lucide-react";
+import Link from "next/link";
 import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
-import { ErrorSummary, useForm, Field, inputCls } from "@/components/Form";
+
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
-import type { GuardianDirectoryData } from "@/lib/api";
+import type { GuardianDirectoryData, LearnerRow } from "@/lib/api";
 import { upsertGuardianAction, importGuardiansAction } from "@/lib/api";
+import { GuardianEnrollCard } from "./guardians/GuardianEnrollWizard";
+import { GuardianStatusToggle } from "./guardians/[id]/GuardianActions";
 
 type WaFilter = "all" | "wa" | "no_wa" | "unlinked";
 
@@ -19,7 +22,7 @@ function csvCell(value: string): string {
 const INPUT_CLS =
   "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-ink-950";
 
-export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
+export function Guardians({ initial, learners }: { initial: GuardianDirectoryData; learners?: LearnerRow[] }) {
   const [data, setData] = useState(initial);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -30,52 +33,6 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
   const [relFilter, setRelFilter] = useState<string>("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
-
-  const form = useForm({
-    fields: {
-      fullName: { label: "Full name", required: true },
-      phone: {
-        label: "Phone number",
-        required: true,
-        validate: (v) => {
-          const d = v.replace(/[^\d]/g, "");
-          return /^(?:254|0)?[17]\d{8}$/.test(d) ? null : "must be a Kenyan number (07…, 01… or +2547…)";
-        },
-      },
-      email: {
-        label: "Email",
-        validate: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : "must look like an email, e.g. jane@gmail.com"),
-      },
-    },
-    initial: { relationship: "mother" },
-    onSubmit: (values) => {
-      startTransition(async () => {
-        const r = await upsertGuardianAction({
-          fullName: (values.fullName ?? "").trim(),
-          phone: (values.phone ?? "").trim(),
-          email: values.email ? values.email.trim() : undefined,
-          relationship: values.relationship || "mother",
-        });
-        if (r.ok) {
-          notifyToast({
-            tone: "ok",
-            title: "Guardian added",
-            body: `${values.fullName ?? "Guardian"} added to the register.`,
-          });
-          form.reset();
-          const { getGuardians } = await import("@/lib/api");
-          const fresh = await getGuardians();
-          if (!("error" in fresh)) setData(fresh);
-        } else {
-          notifyToast({
-            tone: "danger",
-            title: "Could not save guardian",
-            body: r.error ?? "Please check the fields and try again.",
-          });
-        }
-      });
-    },
-  });
 
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -118,7 +75,7 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
       if (waFilter === "unlinked" && Boolean(g.children)) return false;
       if (relFilter && g.relationship !== relFilter) return false;
       if (term) {
-        const hay = `${g.full_name} ${g.phone} ${g.email ?? ""} ${g.children ?? ""} ${g.relationship}`.toLowerCase();
+        const hay = `${g.full_name} ${g.phone} ${g.email ?? ""} ${g.children ?? ""} ${g.relationship} ${g.national_id ?? ""} ${g.occupation ?? ""} ${g.town ?? ""} ${g.postal_address ?? ""} ${g.notes ?? ""}`.toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
@@ -129,7 +86,10 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
   const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   function exportCsv() {
-    const header = ["Name", "Phone", "Email", "Relationship", "Children", "WhatsApp", "Status"];
+    const header = [
+      "Name", "Phone", "Email", "Relationship", "Children", "WhatsApp", "SMS fallback",
+      "National ID", "Occupation", "Town", "Postal address", "Notes", "Status",
+    ];
     const body = filtered.map((g) => [
       g.full_name,
       g.phone,
@@ -137,6 +97,12 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
       g.relationship,
       g.children ?? "",
       g.wa_opt_in ? "Opted in" : "No",
+      g.sms_fallback ? "On" : "Off",
+      g.national_id ?? "",
+      g.occupation ?? "",
+      g.town ?? "",
+      g.postal_address ?? "",
+      g.notes ?? "",
       g.active ? "Active" : "Inactive",
     ]);
     const csv = [header, ...body].map((row) => row.map((v) => csvCell(String(v))).join(",")).join("\r\n");
@@ -295,14 +261,23 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
                     </p>
                     <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2">
                       <StatusPill tone={g.active ? "ok" : "neutral"}>{g.active ? "active" : "inactive"}</StatusPill>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="min-h-[36px] whitespace-nowrap"
-                        onClick={() => setEditing(g)}
-                      >
-                        Edit
-                      </Button>
+                      <span className="flex items-center gap-1">
+                        <Link
+                          href={`/app/people/guardians/${g.id}`}
+                          className="inline-flex min-h-[36px] items-center rounded-pill px-3 text-[12.5px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4"
+                        >
+                          View
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="min-h-[36px] whitespace-nowrap"
+                          onClick={() => setEditing(g)}
+                        >
+                          Edit
+                        </Button>
+                        <GuardianStatusToggle guardianId={g.id} name={g.full_name} active={g.active} />
+                      </span>
                     </div>
                   </article>
                 ))}
@@ -339,14 +314,23 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
                           <StatusPill tone={g.active ? "ok" : "neutral"}>{g.active ? "active" : "inactive"}</StatusPill>
                         </td>
                         <td className="px-2.5 py-2.5 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="min-h-[32px] whitespace-nowrap"
-                            onClick={() => setEditing(g)}
-                          >
-                            Edit
-                          </Button>
+                          <span className="inline-flex items-center gap-1">
+                            <Link
+                              href={`/app/people/guardians/${g.id}`}
+                              className="inline-flex min-h-[32px] items-center rounded-pill px-2.5 text-[12.5px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4"
+                            >
+                              View
+                            </Link>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="min-h-[32px] whitespace-nowrap"
+                              onClick={() => setEditing(g)}
+                            >
+                              Edit
+                            </Button>
+                            <GuardianStatusToggle guardianId={g.id} name={g.full_name} active={g.active} />
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -370,55 +354,7 @@ export function Guardians({ initial }: { initial: GuardianDirectoryData }) {
         </Card>
 
         {/* Add form */}
-        <Card id="new-guardian-form" className="self-start">
-          <CardHead title="Add a guardian" sub="Audit-logged; duplicate phones are refused" />
-          <form className="grid gap-3" onSubmit={form.handleSubmit} noValidate>
-            <ErrorSummary errors={form.summary} />
-            <Field name="fullName" label="Full name" hint="As it appears on their ID." error={form.errorFor("fullName") ?? undefined}>
-              <input {...form.bind("fullName")} className={inputCls(!!form.errorFor("fullName"))} autoComplete="off" />
-            </Field>
-            <Field name="phone" label="Phone number" hint="07…, 01… or +2547…" error={form.errorFor("phone") ?? undefined}>
-              <input {...form.bind("phone")} type="tel" inputMode="tel" className={inputCls(!!form.errorFor("phone"))} autoComplete="off" />
-            </Field>
-            <Field name="email" label="Email" optional error={form.errorFor("email") ?? undefined}>
-              <input {...form.bind("email")} type="email" className={inputCls(!!form.errorFor("email"))} autoComplete="off" />
-            </Field>
-            <fieldset>
-              <legend className="text-[12.5px] font-semibold text-ink-700">Relationship</legend>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-                {[
-                  { v: "mother", label: "Mother" },
-                  { v: "father", label: "Father" },
-                  { v: "guardian", label: "Guardian" },
-                ].map((o) => (
-                  <label
-                    key={o.v}
-                    className={`inline-flex min-h-[36px] cursor-pointer items-center rounded-full border px-3.5 text-[12.5px] font-semibold transition-colors ${
-                      form.values.relationship === o.v
-                        ? "border-pine-700 bg-pine-700 text-white"
-                        : "border-border bg-surface text-ink-600 hover:bg-paper-100"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="relationship"
-                      value={o.v}
-                      checked={form.values.relationship === o.v}
-                      onChange={() => form.setValue("relationship", o.v)}
-                      className="sr-only"
-                    />
-                    {o.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <div className="pt-1">
-              <Button type="submit" variant="primary" loading={pending} className="min-h-[38px]">
-                Add to register
-              </Button>
-            </div>
-          </form>
-        </Card>
+        <GuardianEnrollCard learners={learners ?? []} />
       </div>
 
       {editing ? (
@@ -457,6 +393,12 @@ function EditGuardianDialog({
   const [email, setEmail] = useState(guardian.email ?? "");
   const [relationship, setRelationship] = useState(guardian.relationship);
   const [waOptIn, setWaOptIn] = useState(guardian.wa_opt_in);
+  const [smsFallback, setSmsFallback] = useState(guardian.sms_fallback);
+  const [nationalId, setNationalId] = useState(guardian.national_id ?? "");
+  const [occupation, setOccupation] = useState(guardian.occupation ?? "");
+  const [town, setTown] = useState(guardian.town ?? "");
+  const [postalAddress, setPostalAddress] = useState(guardian.postal_address ?? "");
+  const [notes, setNotes] = useState(guardian.notes ?? "");
 
   const save = () => {
     setErr(null);
@@ -471,6 +413,12 @@ function EditGuardianDialog({
         email: email.trim() || undefined,
         relationship,
         waOptIn,
+        smsFallback,
+        nationalId: nationalId.trim() || undefined,
+        occupation: occupation.trim() || undefined,
+        town: town.trim() || undefined,
+        postalAddress: postalAddress.trim() || undefined,
+        notes: notes.trim() || undefined,
       });
       if (!r.ok) {
         setErr(r.error ?? "Could not save.");
@@ -563,6 +511,47 @@ function EditGuardianDialog({
             />
             Opted into WhatsApp announcements
           </label>
+          <label className="flex items-center gap-2 text-[13px] text-ink-700">
+            <input
+              type="checkbox"
+              checked={smsFallback}
+              onChange={(e) => setSmsFallback(e.target.checked)}
+              className="h-4 w-4"
+            />
+            Send an SMS when WhatsApp fails
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-nid">
+                National ID
+              </label>
+              <input id="eg-nid" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className={INPUT_CLS} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-job">
+                Occupation
+              </label>
+              <input id="eg-job" value={occupation} onChange={(e) => setOccupation(e.target.value)} className={INPUT_CLS} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-town">
+                Town / county
+              </label>
+              <input id="eg-town" value={town} onChange={(e) => setTown(e.target.value)} className={INPUT_CLS} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-postal">
+                Postal address
+              </label>
+              <input id="eg-postal" value={postalAddress} onChange={(e) => setPostalAddress(e.target.value)} className={INPUT_CLS} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-notes">
+              Office note
+            </label>
+            <input id="eg-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={INPUT_CLS} />
+          </div>
           {err ? (
             <p role="alert" className="text-[12.5px] font-semibold text-danger">
               {err}
@@ -582,8 +571,14 @@ function EditGuardianDialog({
   );
 }
 
-/** Minimal CSV parser: header row (name,phone,email,relationship), quoted cells, CRLF-safe. */
-export function parseCsv(text: string): { rows: { fullName: string; phone: string; email?: string; relationship: string }[] } | { error: string } {
+/** Minimal CSV parser: header row (name,phone,email,relationship,...), quoted cells, CRLF-safe. */
+export function parseCsv(text: string): {
+  rows: {
+    fullName: string; phone: string; email?: string; relationship: string;
+    nationalId?: string; occupation?: string; town?: string; postalAddress?: string;
+    notes?: string; waOptIn?: boolean; smsFallback?: boolean;
+  }[];
+} | { error: string } {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
   if (lines.length < 2) return { error: "The file needs a header row plus at least one guardian row." };
   const split = (line: string): string[] => {
@@ -613,18 +608,43 @@ export function parseCsv(text: string): { rows: { fullName: string; phone: strin
   const iPhone = idx(["phone", "phonenumber", "mobile", "tel"]);
   const iEmail = idx(["email", "emailaddress"]);
   const iRel = idx(["relationship", "relation", "role"]);
+  const iNid = idx(["nationalid", "nid", "idnumber"]);
+  const iOcc = idx(["occupation", "job", "work"]);
+  const iTown = idx(["town", "county", "location"]);
+  const iPostal = idx(["postaladdress", "postal", "pobox", "address"]);
+  const iNotes = idx(["notes", "note", "remark"]);
+  const iWa = idx(["whatsapp", "wa", "waoptin", "waoptedin"]);
+  const iSms = idx(["sms", "smsfallback", "smsfallback"]);
   if (iName < 0 || iPhone < 0) {
     return { error: "The header needs at least a name and a phone column (e.g. name,phone,email,relationship)." };
   }
   const relMap: Record<string, string> = { mother: "mother", father: "father", guardian: "guardian", parent: "guardian" };
-  const rows: { fullName: string; phone: string; email?: string; relationship: string }[] = [];
+  const truthy = (v: string | undefined) =>
+    v ? /^(1|true|yes|y|opted\s*in)$/i.test(v.trim()) : undefined;
+  const rows: {
+    fullName: string; phone: string; email?: string; relationship: string;
+    nationalId?: string; occupation?: string; town?: string; postalAddress?: string;
+    notes?: string; waOptIn?: boolean; smsFallback?: boolean;
+  }[] = [];
   for (const line of lines.slice(1)) {
     const cells = split(line);
     const fullName = cells[iName] ?? "";
     const phone = cells[iPhone] ?? "";
     if (!fullName || !phone) continue;
     const relationship = relMap[cells[iRel]?.toLowerCase() ?? "guardian"] ?? "guardian";
-    rows.push({ fullName, phone, email: iEmail >= 0 ? cells[iEmail] || undefined : undefined, relationship });
+    rows.push({
+      fullName,
+      phone,
+      email: iEmail >= 0 ? cells[iEmail] || undefined : undefined,
+      relationship,
+      nationalId: iNid >= 0 ? cells[iNid] || undefined : undefined,
+      occupation: iOcc >= 0 ? cells[iOcc] || undefined : undefined,
+      town: iTown >= 0 ? cells[iTown] || undefined : undefined,
+      postalAddress: iPostal >= 0 ? cells[iPostal] || undefined : undefined,
+      notes: iNotes >= 0 ? cells[iNotes] || undefined : undefined,
+      waOptIn: iWa >= 0 ? truthy(cells[iWa]) : undefined,
+      smsFallback: iSms >= 0 ? truthy(cells[iSms]) : undefined,
+    });
   }
   return { rows };
 }

@@ -38,7 +38,7 @@ export default async function ConductPage() {
         }
       />
       <div className="mt-4">
-        <ConductClient learners={roster.map((l) => ({ id: l.id, name: l.name, class: l.class }))} />
+        <ConductClient learners={roster.map((l) => ({ id: l.id, name: l.name, class: l.class }))} canManage={me.principal.role === "admin" || me.principal.role === "principal"} />
       </div>
     </div>
   );

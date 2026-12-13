@@ -18,7 +18,7 @@ export default async function InfirmaryPage() {
   await requireBootstrap();
 
   const [data, learners] = await Promise.all([getInfirmary(), getLearners()]);
-  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name }));
+  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name, class: l.class }));
 
   return (
     <div className="flex flex-col gap-s6">

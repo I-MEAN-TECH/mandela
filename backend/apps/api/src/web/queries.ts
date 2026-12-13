@@ -687,10 +687,11 @@ export async function listLearners(dbName: string, principal: Extract<Principal,
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{
       id: string; admission_no: string; name: string; class: string | null; status: string; gender: string | null;
+      dob: string | null;
     }>(
       `SELECT l.id, l.admission_no,
               l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name AS name,
-              cl.name AS class, l.status::text, l.gender
+              cl.name AS class, l.status::text, l.gender, l.date_of_birth::text AS dob
        FROM learner l LEFT JOIN class cl ON cl.id = l.class_id
        WHERE ($1::int IS NULL OR l.class_id = $1::int)
        ORDER BY l.admission_no LIMIT $2`,
@@ -703,7 +704,7 @@ export async function listLearners(dbName: string, principal: Extract<Principal,
 export async function listClasses(dbName: string, principal: Extract<Principal, { kind: "staff" }>) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{ id: number; code: string; name: string; grade_name: string | null; learners: string }>(
-      `SELECT cl.id, cl.code, cl.name, l.name AS grade_name,
+      `SELECT cl.id, cl.code, cl.name, l.label AS grade_name,
               (SELECT COUNT(*)::text FROM learner lr WHERE lr.class_id = cl.id AND lr.status = 'active') AS learners
        FROM class cl
        LEFT JOIN curriculum_level l ON l.id = cl.level_id
@@ -1620,7 +1621,13 @@ export async function listMessages(dbName: string, principal: Extract<Principal,
 // ---------------------------------------------------------------------------
 
 export interface StaffRow {
-  id: string; full_name: string; role: string; email: string | null; phone: string | null; active: boolean; classes: string | null; tsc_no: string | null; national_id: string | null;
+  id: string; full_name: string; role: string; email: string | null; phone: string | null; active: boolean; classes: string | null; department: string | null; tsc_no: string | null; national_id: string | null;
+  gender: string | null; date_of_birth: string | null; county: string | null; postal_address: string | null;
+  employment_type: string | null; date_joined: string | null; designation: string | null;
+  kra_pin: string | null; nssf_no: string | null; shif_no: string | null;
+  bank_name: string | null; bank_branch: string | null; bank_account_name: string | null; bank_account_no: string | null;
+  next_of_kin_name: string | null; next_of_kin_relationship: string | null; next_of_kin_phone: string | null;
+  blood_group: string | null; allergies: string | null; chronic_conditions: string | null; medical_notes: string | null;
 }
 
 export async function listStaff(dbName: string, principal: Extract<Principal, { kind: "staff" }>): Promise<StaffRow[]> {
@@ -1633,6 +1640,62 @@ export async function listStaff(dbName: string, principal: Extract<Principal, { 
   });
 }
 
+export interface StaffDetail {
+  staff: StaffRow;
+  contract: {
+    population: string; basic_cents: string; frequency: string;
+    effective_from: string; effective_to: string | null; active: boolean;
+  } | null;
+  leave: { approvedDays: number; pending: number };
+  leaveHistory: { id: string; kind: string; state: string; starts_on: string; ends_on: string; days: number; reason: string; decision_reason: string }[];
+  sections: { name: string; kind: string }[];
+}
+
+/** One staff profile for the Staff 360 page. Leaders only — it holds IDs and pay data. */
+export async function staffDetail(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<StaffDetail> {
+  if (!canManagePeople(principal.role)) throw new Error("staff profile is leaders-only");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const s = await c.query<StaffRow>(
+      `SELECT ${peopleStaffDirectoryColumns(principal.role)} FROM staff WHERE id = $1`,
+      [id],
+    );
+    if (!s.rowCount) throw new Error("staff member not found");
+    const contract = await c.query<StaffDetail["contract"] & object>(
+      `SELECT population, basic_cents::text, frequency, effective_from::text, effective_to::text, active
+       FROM staff_contract WHERE staff_id = $1 AND active
+       ORDER BY effective_from DESC LIMIT 1`,
+      [id],
+    );
+    const leave = await c.query<{ approved: number; pending: number }>(
+      `SELECT COALESCE(SUM(days) FILTER (WHERE state = 'approved'), 0)::int AS approved,
+              count(*) FILTER (WHERE state = 'pending')::int AS pending
+       FROM staff_leave
+       WHERE staff_id = $1 AND starts_on >= date_trunc('year', CURRENT_DATE)::date`,
+      [id],
+    );
+    const leaveHistory = await c.query<{ id: string; kind: string; state: string; starts_on: string; ends_on: string; days: number; reason: string; decision_reason: string }>(
+      `SELECT id::text, kind::text AS kind, state::text AS state, starts_on::text, ends_on::text, days, reason, decision_reason
+       FROM staff_leave WHERE staff_id = $1 ORDER BY starts_on DESC LIMIT 25`,
+      [id],
+    );
+    const sections = await c.query<{ name: string; kind: string }>(
+      `SELECT name, kind::text AS kind FROM section WHERE head_staff_id = $1 ORDER BY name`,
+      [id],
+    );
+    return {
+      staff: s.rows[0]!,
+      contract: contract.rows[0] ?? null,
+      leave: { approvedDays: leave.rows[0]?.approved ?? 0, pending: leave.rows[0]?.pending ?? 0 },
+      leaveHistory: leaveHistory.rows,
+      sections: sections.rows,
+    };
+  });
+}
+
 export interface CreateStaffInput {
   fullName: string;
   email: string;
@@ -1641,6 +1704,34 @@ export interface CreateStaffInput {
   classes: string[];
   tscNo?: string;
   nationalId?: string;
+  // Person and contact
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  county?: string | null;
+  postalAddress?: string | null;
+  // Employment terms
+  employmentType?: string | null;
+  dateJoined?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  // Payroll and statutory
+  kraPin?: string | null;
+  nssfNo?: string | null;
+  shifNo?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNo?: string | null;
+  population?: "bom" | "term" | null;
+  basicSalaryCents?: number | null;
+  // Emergency and health
+  nextOfKinName?: string | null;
+  nextOfKinRelationship?: string | null;
+  nextOfKinPhone?: string | null;
+  bloodGroup?: string | null;
+  allergies?: string | null;
+  chronicConditions?: string | null;
+  medicalNotes?: string | null;
 }
 
 const STAFF_ROLES = ["admin", "principal", "teacher", "bursar", "counter", "driver"] as const;
@@ -1662,9 +1753,21 @@ export async function createStaff(
     const dup = await c.query<{ id: string }>(`SELECT id FROM staff WHERE email = $1`, [input.email]);
     if (dup.rowCount) return { ok: false as const, error: "A staff member with that email already exists" };
     try {
+      const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
       const r = await c.query<{ id: string }>(
-        `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes, active, tsc_no, national_id)
-         VALUES ($1, $2, $3, $4, $5::user_role, $6, true, $7, $8)
+        `INSERT INTO staff (
+           auth_user_id, full_name, email, phone, role, classes, active, tsc_no, national_id,
+           gender, date_of_birth, county, postal_address,
+           employment_type, date_joined, designation,
+           kra_pin, nssf_no, shif_no,
+           bank_name, bank_branch, bank_account_name, bank_account_no,
+           next_of_kin_name, next_of_kin_relationship, next_of_kin_phone,
+           blood_group, allergies, chronic_conditions, medical_notes, department
+         ) VALUES (
+           $1, $2, $3, $4, $5::user_role, $6, true, $7, $8,
+           $9::char(1), $10::date, $11, $12, $13, $14::date, $15,
+           $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30
+         )
          RETURNING id`,
         [
           `seed_${crypto.randomUUID()}`, // better-auth owns this column in v2
@@ -1675,14 +1778,46 @@ export async function createStaff(
           input.classes,
           input.tscNo ?? null,
           input.nationalId ?? null,
+          clean(input.gender)?.slice(0, 1) ?? null,
+          clean(input.dateOfBirth),
+          clean(input.county),
+          clean(input.postalAddress),
+          clean(input.employmentType),
+          clean(input.dateJoined),
+          clean(input.designation),
+          clean(input.kraPin),
+          clean(input.nssfNo),
+          clean(input.shifNo),
+          clean(input.bankName),
+          clean(input.bankBranch),
+          clean(input.bankAccountName),
+          clean(input.bankAccountNo),
+          clean(input.nextOfKinName),
+          clean(input.nextOfKinRelationship),
+          clean(input.nextOfKinPhone),
+          clean(input.bloodGroup),
+          clean(input.allergies),
+          clean(input.chronicConditions),
+          clean(input.medicalNotes),
+          clean(input.department),
         ],
       );
+      const staffId = r.rows[0]!.id;
+      // BOM and term staff get a contract row so Payroll can run for them.
+      // TSC-seconded staff are state-paid and stay contract-free by design.
+      if (input.population && typeof input.basicSalaryCents === "number" && input.basicSalaryCents >= 0) {
+        await c.query(
+          `INSERT INTO staff_contract (staff_id, population, basic_cents, effective_from)
+           VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE))`,
+          [staffId, input.population, input.basicSalaryCents, clean(input.dateJoined)],
+        );
+      }
       await c.query(
         `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
          VALUES ($1, 'staff', 'staff.create', 'staff', $2, $3)`,
-        [principal.userId, r.rows[0]!.id, JSON.stringify({ full_name: input.fullName, role: input.role, email: input.email })],
+        [principal.userId, staffId, JSON.stringify({ full_name: input.fullName, role: input.role, email: input.email })],
       );
-      return { ok: true as const, id: r.rows[0]!.id };
+      return { ok: true as const, id: staffId };
     } catch (err) {
       return { ok: false as const, error: (err as Error).message };
     }
@@ -1697,6 +1832,28 @@ export interface UpdateStaffInput {
   tscNo?: string;
   nationalId?: string;
   phone?: string;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  county?: string | null;
+  postalAddress?: string | null;
+  employmentType?: string | null;
+  dateJoined?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  kraPin?: string | null;
+  nssfNo?: string | null;
+  shifNo?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNo?: string | null;
+  nextOfKinName?: string | null;
+  nextOfKinRelationship?: string | null;
+  nextOfKinPhone?: string | null;
+  bloodGroup?: string | null;
+  allergies?: string | null;
+  chronicConditions?: string | null;
+  medicalNotes?: string | null;
 }
 
 /**
@@ -1743,9 +1900,42 @@ export async function updateStaff(
            classes   = COALESCE($4, classes),
            tsc_no    = COALESCE($5, tsc_no),
            national_id = COALESCE($6, national_id),
-           phone     = COALESCE($7, phone)
+           phone     = COALESCE($7, phone),
+           gender = COALESCE($8::char(1), gender),
+           date_of_birth = COALESCE($9::date, date_of_birth),
+           county = COALESCE($10, county),
+           postal_address = COALESCE($11, postal_address),
+           employment_type = COALESCE($12, employment_type),
+           date_joined = COALESCE($13::date, date_joined),
+           designation = COALESCE($14, designation),
+           kra_pin = COALESCE($15, kra_pin),
+           nssf_no = COALESCE($16, nssf_no),
+           shif_no = COALESCE($17, shif_no),
+           bank_name = COALESCE($18, bank_name),
+           bank_branch = COALESCE($19, bank_branch),
+           bank_account_name = COALESCE($20, bank_account_name),
+           bank_account_no = COALESCE($21, bank_account_no),
+           next_of_kin_name = COALESCE($22, next_of_kin_name),
+           next_of_kin_relationship = COALESCE($23, next_of_kin_relationship),
+           next_of_kin_phone = COALESCE($24, next_of_kin_phone),
+           blood_group = COALESCE($25, blood_group),
+           allergies = COALESCE($26, allergies),
+           chronic_conditions = COALESCE($27, chronic_conditions),
+           medical_notes = COALESCE($28, medical_notes),
+           department = COALESCE($29, department),
+           updated_at = now()
          WHERE id = $1 RETURNING id`,
-        [input.id, input.role ?? null, input.active ?? null, input.classes ?? null, input.tscNo ?? null, input.nationalId ?? null, input.phone ?? null],
+        [
+          input.id, input.role ?? null, input.active ?? null, input.classes ?? null,
+          input.tscNo ?? null, input.nationalId ?? null, input.phone ?? null,
+          input.gender ?? null, input.dateOfBirth ?? null, input.county ?? null, input.postalAddress ?? null,
+          input.employmentType ?? null, input.dateJoined ?? null, input.designation ?? null,
+          input.kraPin ?? null, input.nssfNo ?? null, input.shifNo ?? null,
+          input.bankName ?? null, input.bankBranch ?? null, input.bankAccountName ?? null, input.bankAccountNo ?? null,
+          input.nextOfKinName ?? null, input.nextOfKinRelationship ?? null, input.nextOfKinPhone ?? null,
+          input.bloodGroup ?? null, input.allergies ?? null, input.chronicConditions ?? null, input.medicalNotes ?? null,
+          input.department ?? null,
+        ],
       );
       if (!r.rowCount) return { ok: false as const, error: "Staff member not found" };
 
@@ -3226,13 +3416,19 @@ export async function kemisReadiness(dbName: string, principal: Extract<Principa
     const missingL = await c.query<{
       id: string; name: string; admission_no: string; class: string | null;
       upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null;
+      has_guardian: boolean;
     }>(
       `SELECT l.id, l.first_name || ' ' || l.last_name AS name, l.admission_no,
               cl.name AS class, l.upi, l.birth_cert_no, l.gender,
-              l.date_of_birth::text
+              l.date_of_birth::text,
+              EXISTS (
+                SELECT 1 FROM learner_guardian lg JOIN guardian g ON g.id = lg.guardian_id
+                WHERE lg.learner_id = l.id AND g.active
+              ) AS has_guardian
        FROM learner l LEFT JOIN class cl ON cl.id = l.class_id
        WHERE l.status = 'active'
          AND (l.upi IS NULL OR l.birth_cert_no IS NULL OR l.date_of_birth IS NULL
+              OR l.gender IS NULL
               OR NOT EXISTS (
                 SELECT 1 FROM learner_guardian lg JOIN guardian g ON g.id = lg.guardian_id
                 WHERE lg.learner_id = l.id AND g.active))
@@ -3265,6 +3461,8 @@ export async function kemisReadiness(dbName: string, principal: Extract<Principa
           ...(r.upi ? [] : ["UPI"]),
           ...(r.birth_cert_no ? [] : ["Birth cert entry no"]),
           ...(r.date_of_birth ? [] : ["Date of birth"]),
+          ...(r.gender ? [] : ["Gender"]),
+          ...(r.has_guardian ? [] : ["Guardian"]),
         ],
       })),
       missing_staff: missingS.rows.map((r) => ({
@@ -3417,6 +3615,8 @@ export interface GuardianDirectory {
   guardians: {
     id: string; full_name: string; phone: string; email: string | null; relationship: string;
     wa_opt_in: boolean; active: boolean; children: string | null;
+    sms_fallback: boolean; national_id: string | null; occupation: string | null; town: string | null;
+    postal_address: string | null; notes: string;
   }[];
   stats: { total: string; wa: string; with_children: string };
 }
@@ -3426,6 +3626,7 @@ export async function guardianDirectory(dbName: string, principal: Extract<Princ
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const rows = await c.query<GuardianDirectory["guardians"][number]>(
       `SELECT g.id, g.full_name, g.phone, g.email, g.relationship, g.wa_opt_in, g.active,
+              g.sms_fallback, g.national_id, g.occupation, g.town, g.postal_address, g.notes,
               COALESCE(string_agg(l.first_name || ' ' || l.last_name, ', ' ORDER BY l.first_name), NULL) AS children
        FROM guardian g
        LEFT JOIN learner_guardian lg ON lg.guardian_id = g.id
@@ -3450,6 +3651,12 @@ export interface UpsertGuardianInput {
   email?: string;
   relationship: string;   // mother | father | guardian
   waOptIn?: boolean;
+  smsFallback?: boolean;
+  nationalId?: string;
+  occupation?: string;
+  town?: string;
+  postalAddress?: string;
+  notes?: string;
 }
 
 /** Normalize any Kenyan dialing format to 2547XXXXXXXX. */
@@ -3480,16 +3687,24 @@ export async function upsertGuardian(
         before = prev.rows[0] ?? null;
         await c.query(
           `UPDATE guardian SET full_name = $1, phone = $2, email = $3, relationship = $4,
-                  wa_opt_in = $5, updated_at = now() WHERE id = $6`,
-          [input.fullName, phone, input.email || null, input.relationship, input.waOptIn ?? false, id],
+                  wa_opt_in = $5, sms_fallback = COALESCE($7, sms_fallback),
+                  national_id = COALESCE($8, national_id), occupation = COALESCE($9, occupation),
+                  town = COALESCE($10, town), postal_address = COALESCE($11, postal_address),
+                  notes = COALESCE($12, notes), updated_at = now() WHERE id = $6`,
+          [input.fullName, phone, input.email || null, input.relationship, input.waOptIn ?? false, id,
+           input.smsFallback ?? null, input.nationalId ?? null, input.occupation ?? null,
+           input.town ?? null, input.postalAddress ?? null, input.notes ?? null],
         );
       } else {
         const dup = await c.query<{ id: string }>(`SELECT id FROM guardian WHERE phone = $1`, [phone]);
         if (dup.rowCount) return { ok: false as const, error: "A guardian with that phone number is already on the register" };
         const r = await c.query<{ id: string }>(
-          `INSERT INTO guardian (full_name, phone, email, relationship, wa_opt_in)
-           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [input.fullName, phone, input.email || null, input.relationship, input.waOptIn ?? false],
+          `INSERT INTO guardian (full_name, phone, email, relationship, wa_opt_in, sms_fallback,
+                                 national_id, occupation, town, postal_address, notes)
+           VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8, $9, $10, COALESCE($11, '')) RETURNING id`,
+          [input.fullName, phone, input.email || null, input.relationship, input.waOptIn ?? false,
+           input.smsFallback ?? null, input.nationalId ?? null, input.occupation ?? null,
+           input.town ?? null, input.postalAddress ?? null, input.notes ?? null],
         );
         id = r.rows[0]!.id;
       }
@@ -3506,11 +3721,213 @@ export async function upsertGuardian(
   });
 }
 
+export interface GuardianDetail {
+  guardian: {
+    id: string; full_name: string; phone: string; email: string | null; relationship: string;
+    wa_opt_in: boolean; wa_opt_in_at: string | null; sms_fallback: boolean; active: boolean;
+    has_login: boolean; created_at: string;
+    national_id: string | null; occupation: string | null; town: string | null;
+    postal_address: string | null; notes: string;
+  };
+  children: {
+    id: string; admission_no: string; name: string; class_name: string | null; status: string;
+    billed_cents: string; paid_cents: string; balance_cents: string; attendance_rate: number | null;
+  }[];
+  totals: { billed_cents: string; paid_cents: string; balance_cents: string; attendance_rate: number | null };
+  term: string | null;
+}
+
+/** Guardian 360 — the family contact plus every child, their ledger and attendance. */
+export async function guardianDetail(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<GuardianDetail> {
+  if (!canManagePeople(principal.role)) throw new Error("only admin or principal can read a guardian");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const g = await c.query<GuardianDetail["guardian"]>(
+      `SELECT id::text, full_name, phone, email, relationship, wa_opt_in,
+              wa_opt_in_at::text, sms_fallback, active,
+              (auth_user_id IS NOT NULL) AS has_login, created_at::text,
+              national_id, occupation, town, postal_address, notes
+       FROM guardian WHERE id = $1`,
+      [id],
+    );
+    if (!g.rowCount) throw new Error("guardian not found");
+    const term = await c.query<{ id: number; label: string }>(
+      `SELECT id, label FROM term ORDER BY starts_on DESC LIMIT 1`,
+    );
+    const termId = term.rows[0]?.id ?? null;
+    const kids = await c.query<{
+      id: string; admission_no: string; name: string; class_name: string | null; status: string;
+      billed: string; paid: string; attendance_rate: number | null;
+    }>(
+      `SELECT l.id::text, l.admission_no,
+              l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name AS name,
+              cl.name AS class_name, l.status::text AS status,
+              (SELECT COALESCE(SUM(CASE WHEN fi.is_optional = false
+                                          OR EXISTS (SELECT 1 FROM consent cc
+                                                     WHERE cc.id = fi.consent_id AND cc.choice = 'granted')
+                                         THEN fi.amount END), 0)::text
+               FROM fee_item fi WHERE fi.learner_id = l.id AND fi.term_id = $2) AS billed,
+              (SELECT COALESCE(SUM(p.amount), 0)::text FROM payments p
+               WHERE p.learner_id = l.id AND p.state = 'confirmed') AS paid,
+              (SELECT CASE WHEN count(*) = 0 THEN NULL
+                           ELSE (100.0 * count(*) FILTER (WHERE a.mark IN ('present','late')) / count(*))::numeric(5,1) END
+               FROM attendance a WHERE a.learner_id = l.id) AS attendance_rate
+       FROM learner_guardian lg JOIN learner l ON l.id = lg.learner_id
+       LEFT JOIN class cl ON cl.id = l.class_id
+       WHERE lg.guardian_id = $1
+       ORDER BY l.first_name, l.last_name`,
+      [id, termId],
+    );
+    let billedTotal = 0;
+    let paidTotal = 0;
+    const children = kids.rows.map((k) => {
+      const billed = Number(k.billed);
+      const paid = Math.min(Number(k.paid), billed);
+      billedTotal += billed;
+      paidTotal += paid;
+      return {
+        id: k.id, admission_no: k.admission_no, name: k.name, class_name: k.class_name,
+        status: k.status, billed_cents: String(billed), paid_cents: String(paid),
+        balance_cents: String(billed - paid),
+        attendance_rate: k.attendance_rate === null ? null : Number(k.attendance_rate),
+      };
+    });
+    const rates = children.map((k) => k.attendance_rate).filter((r): r is number => r !== null);
+    return {
+      guardian: g.rows[0]!,
+      children,
+      totals: {
+        billed_cents: String(billedTotal),
+        paid_cents: String(paidTotal),
+        balance_cents: String(billedTotal - paidTotal),
+        attendance_rate: rates.length ? Math.round((rates.reduce((a, b) => a + b, 0) / rates.length) * 10) / 10 : null,
+      },
+      term: term.rows[0]?.label ?? null,
+    };
+  });
+}
+
+/** Deactivate or reactivate a guardian. Audit-logged; leaders only. */
+export async function setGuardianActive(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string; active: boolean },
+) {
+  if (!canManagePeople(principal.role)) {
+    return { ok: false as const, error: "Only admin or principal can change the guardian register" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const prev = await c.query<{ active: boolean; full_name: string }>(
+      `SELECT active, full_name FROM guardian WHERE id = $1`, [input.id]);
+    if (!prev.rowCount) return { ok: false as const, error: "Guardian not found" };
+    await c.query(`UPDATE guardian SET active = $1, updated_at = now() WHERE id = $2`, [input.active, input.id]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'guardian.status', 'guardian', $2, $3, $4)`,
+      [principal.userId, input.id, JSON.stringify({ active: prev.rows[0]!.active }), JSON.stringify({ active: input.active })],
+    );
+    return { ok: true as const };
+  });
+}
+
+export interface GuardianEnrolInput {
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  relationship: string;
+  nationalId?: string | null;
+  occupation?: string | null;
+  town?: string | null;
+  postalAddress?: string | null;
+  notes?: string | null;
+  waOptIn: boolean;
+  smsFallback: boolean;
+  children: { learnerId: string; isPrimary: boolean }[];
+}
+
+/**
+ * One parent enrolment: the person, their children links, and the consent
+ * record in one audited save. A phone already on the register is refused and
+ * the existing row is returned so the office can open it instead.
+ */
+export async function enrollGuardian(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: GuardianEnrolInput,
+) {
+  if (!canManagePeople(principal.role)) {
+    return { ok: false as const, error: "Only admin or principal can add a guardian" };
+  }
+  const phone = normalizeKePhone(input.phone);
+  if (!phone) {
+    return { ok: false as const, error: "Enter a Kenyan phone number — 07…, 01… or +2547… (any format works)" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    try {
+      const dup = await c.query<{ id: string; full_name: string }>(
+        `SELECT id::text, full_name FROM guardian WHERE phone = $1`, [phone]);
+      if (dup.rowCount) {
+        return {
+          ok: false as const,
+          existingId: dup.rows[0]!.id,
+          error: `${dup.rows[0]!.full_name} already uses this phone number — open that guardian instead`,
+        };
+      }
+      const created = await c.query<{ id: string }>(
+        `INSERT INTO guardian (full_name, phone, email, relationship, wa_opt_in, wa_opt_in_at,
+                               sms_fallback, national_id, occupation, town, postal_address, notes)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 THEN now() END, $6, $7, $8, $9, $10, $11)
+         RETURNING id::text`,
+        [input.fullName, phone, input.email || null, input.relationship, input.waOptIn,
+         input.smsFallback, input.nationalId || null, input.occupation || null,
+         input.town || null, input.postalAddress || null, input.notes || ""],
+      );
+      const id = created.rows[0]!.id;
+      let linked = 0;
+      for (const child of input.children) {
+        const r = await c.query(
+          `INSERT INTO learner_guardian (learner_id, guardian_id, relationship, is_primary)
+           VALUES ($1, $2, $3, $4) ON CONFLICT (learner_id, guardian_id) DO NOTHING`,
+          [child.learnerId, id, input.relationship, child.isPrimary],
+        );
+        linked += r.rowCount ?? 0;
+        if (child.isPrimary) {
+          await c.query(
+            `UPDATE learner_guardian SET is_primary = false
+             WHERE learner_id = $1 AND guardian_id <> $2`,
+            [child.learnerId, id],
+          );
+        }
+      }
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+         VALUES ($1, 'staff', 'guardian.enrol', 'guardian', $2, $3)`,
+        [principal.userId, id,
+         JSON.stringify({
+           full_name: input.fullName, phone, relationship: input.relationship,
+           wa_opt_in: input.waOptIn, sms_fallback: input.smsFallback,
+           children: input.children.map((ch) => ch.learnerId),
+         })],
+      );
+      return { ok: true as const, id, linked };
+    } catch (err) {
+      return { ok: false as const, error: (err as Error).message };
+    }
+  });
+}
+
 /** Bulk CSV import — one INSERT per row, phone-normalized, audit-logged once. */
 export async function importGuardians(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  rows: { fullName: string; phone: string; email?: string; relationship: string }[],
+  rows: {
+    fullName: string; phone: string; email?: string; relationship: string;
+    nationalId?: string; occupation?: string; town?: string; postalAddress?: string;
+    notes?: string; waOptIn?: boolean; smsFallback?: boolean;
+  }[],
 ) {
   if (rows.length === 0) return { ok: false as const, error: "The file had no rows" };
   if (rows.length > 2000) return { ok: false as const, error: "Split files above 2000 rows" };
@@ -3533,9 +3950,12 @@ export async function importGuardians(
           continue;
         }
         await c.query(
-          `INSERT INTO guardian (full_name, phone, email, relationship)
-           VALUES ($1, $2, $3, $4)`,
-          [r.fullName, phone, r.email || null, r.relationship],
+          `INSERT INTO guardian (full_name, phone, email, relationship, national_id, occupation,
+                                 town, postal_address, notes, wa_opt_in, sms_fallback)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, false), COALESCE($11, true))`,
+          [r.fullName, phone, r.email || null, r.relationship, r.nationalId || null,
+           r.occupation || null, r.town || null, r.postalAddress || null, r.notes || "",
+           r.waOptIn ?? null, r.smsFallback ?? null],
         );
         imported++;
       }
@@ -3612,6 +4032,7 @@ export interface BellState {
   pending_payments: number;
   announcements_7d: number;
   audit_7d: number;
+  unread_notifications: number;
 }
 
 /** The bell's real counts — the dot only shows when work is waiting. */
@@ -3620,16 +4041,19 @@ export async function bellState(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<BellState> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const r = await c.query<{ pending: string; ann: string; audit: string }>(
+    const r = await c.query<{ pending: string; ann: string; audit: string; notif: string }>(
       `SELECT
          (SELECT COUNT(*) FROM payments WHERE state = 'pending')::text AS pending,
          (SELECT COUNT(*) FROM announcement WHERE created_at >= CURRENT_DATE - INTERVAL '7 days')::text AS ann,
-         (SELECT COUNT(*) FROM audit_log WHERE at >= CURRENT_DATE - INTERVAL '7 days')::text AS audit`,
+         (SELECT COUNT(*) FROM audit_log WHERE at >= CURRENT_DATE - INTERVAL '7 days')::text AS audit,
+         (SELECT COUNT(*) FROM staff_notification WHERE staff_id = $1::uuid AND read_at IS NULL)::text AS notif`,
+      [principal.userId],
     );
     return {
       pending_payments: Number(r.rows[0]!.pending),
       announcements_7d: Number(r.rows[0]!.ann),
       audit_7d: Number(r.rows[0]!.audit),
+      unread_notifications: Number(r.rows[0]!.notif),
     };
   });
 }
@@ -5779,6 +6203,7 @@ export async function listIncidents(
        JOIN learner l ON l.id = di.learner_id
        LEFT JOIN class cl ON cl.id = di.class_id
        LEFT JOIN staff st ON st.id = di.recorded_by
+       WHERE di.deleted_at IS NULL
        ORDER BY di.occurred_on DESC, di.created_at DESC
        LIMIT 200`,
     );
@@ -5811,6 +6236,41 @@ export async function recordIncident(
        JSON.stringify({ kind: input.kind, category: input.category, points: input.points, notified: input.notifyParent })],
     );
     return { ok: true as const };
+  });
+}
+
+export async function deleteIncident(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!["admin", "principal"].includes(principal.role ?? "")) return { ok: false, error: "Only admin/principal can delete incidents" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: string }>(`UPDATE discipline_incident SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id::text`, [id]);
+    if (!r.rowCount) return { ok: false, error: "Incident not found" };
+    await c.query(`INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after) VALUES ($1, 'staff', 'discipline.delete', 'discipline_incident', $2, $3)`, [principal.userId, id, JSON.stringify({})]);
+    return { ok: true };
+  });
+}
+
+export async function editIncident(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string; kind?: string; category?: string; points?: number; description?: string; action?: string | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!["admin", "principal", "teacher"].includes(principal.role ?? "")) return { ok: false, error: "staff only" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    await c.query(
+      `UPDATE discipline_incident SET
+         kind = COALESCE($2::incident_kind, kind),
+         category = COALESCE($3, category),
+         points = COALESCE($4, points),
+         description = COALESCE($5, description),
+         action = COALESCE($6, action)
+       WHERE id = $1 AND deleted_at IS NULL`,
+      [input.id, input.kind ?? null, input.category ?? null, input.points ?? null, input.description ?? null, input.action ?? null],
+    );
+    return { ok: true };
   });
 }
 
@@ -5855,7 +6315,8 @@ export async function disciplineOverview(
 
 export interface CounsellingCaseRow {
   id: string; learner_id: string; learner: string; class_name: string | null;
-  status: string; summary: string; referral: string | null; opened_on: string;
+  status: string; severity: string; summary: string; referral: string | null; opened_on: string;
+  follow_up_on: string | null; closed_on: string | null; assigned_to: string | null;
   notes: { on: string; note: string; by: string }[];
 }
 
@@ -5883,7 +6344,9 @@ export async function counsellingOverview(
     if (canOpen) {
       const r = await c.query<CounsellingCaseRow>(
         `SELECT cc.id::text, cc.learner_id::text, l.first_name || ' ' || l.last_name AS learner,
-                cl.name AS class_name, cc.status, cc.summary, cc.referral, cc.opened_on::text, cc.notes
+                cl.name AS class_name, cc.status, cc.severity, cc.summary, cc.referral,
+                cc.opened_on::text, cc.follow_up_on::text, cc.closed_on::text,
+                cc.assigned_to::text, cc.notes
          FROM counselling_case cc
          JOIN learner l ON l.id = cc.learner_id
          LEFT JOIN class cl ON cl.id = l.class_id
@@ -5901,13 +6364,14 @@ export async function counsellingOverview(
 export async function openCase(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  input: { learnerId: string; summary: string; referral?: string | null },
+  input: { learnerId: string; summary: string; referral?: string | null; severity?: string; followUpOn?: string | null; assignedTo?: string | null },
 ): Promise<{ ok: true }> {
+  const sev = ["low", "medium", "high", "critical"].includes(input.severity ?? "") ? input.severity! : "low";
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{ id: string }>(
-      `INSERT INTO counselling_case (learner_id, summary, referral, opened_by)
-       VALUES ($1, $2, $3, $4) RETURNING id::text`,
-      [input.learnerId, input.summary, input.referral ?? null, principal.userId],
+      `INSERT INTO counselling_case (learner_id, summary, referral, opened_by, severity, follow_up_on, assigned_to)
+       VALUES ($1, $2, $3, $4, $5, $6::date, $7::uuid) RETURNING id::text`,
+      [input.learnerId, input.summary, input.referral ?? null, principal.userId, sev, input.followUpOn ?? null, input.assignedTo ?? null],
     );
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
@@ -5948,7 +6412,9 @@ export async function closeCase(
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{ id: string }>(
       `UPDATE counselling_case SET status = $2,
-              referral = COALESCE($3, referral), updated_at = now()
+              referral = COALESCE($3, referral),
+              closed_on = CASE WHEN $2 IN ('referred','closed') THEN COALESCE(closed_on, CURRENT_DATE) ELSE closed_on END,
+              updated_at = now()
        WHERE id = $1 RETURNING id::text`,
       [input.id, input.status, input.referral ?? null],
     );
@@ -5959,6 +6425,20 @@ export async function closeCase(
       [principal.userId, input.status, input.id, JSON.stringify({ status: input.status })],
     );
     return { ok: true as const };
+  });
+}
+
+export async function deleteCounsellingCase(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") return { ok: false, error: "Only admin/principal can delete cases" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: string }>(`DELETE FROM counselling_case WHERE id = $1 RETURNING id::text`, [id]);
+    if (!r.rowCount) return { ok: false, error: "Case not found" };
+    await c.query(`INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after) VALUES ($1, 'staff', 'counselling.case.delete', 'counselling_case', $2, $3)`, [principal.userId, id, JSON.stringify({})]);
+    return { ok: true };
   });
 }
 
@@ -6021,8 +6501,15 @@ export interface Learner360 {
   guardians: { id: string; full_name: string; phone: string; relationship: string; is_primary: boolean }[];
   ledger: { billed_cents: string; paid_cents: string; balance_cents: string } | null;
   attendance: { present: number; absent: number; late: number; rate: number };
+  attendanceDays: { day: string; mark: string }[];
   conduct: { merits: number; demerits: number };
+  incidents: {
+    id: string; kind: string; category: string; points: number; description: string;
+    action: string | null; occurred_on: string; recorded_by_name: string | null;
+  }[];
+  ledgerLines: { name: string; amount_cents: string; is_optional: boolean; source: string; consent: string }[];
   sections: { name: string; kind: string }[];
+  siblings: { id: string; admission_no: string; name: string; class_name: string | null }[];
 }
 
 export async function learner360(
@@ -6085,11 +6572,42 @@ export async function learner360(
       `SELECT s.name, s.kind::text AS kind FROM section_member sm
        JOIN section s ON s.id = sm.section_id
        WHERE sm.learner_id = $1 AND sm.active ORDER BY s.name`, [id]);
+    const days = await c.query<{ day: string; mark: string }>(
+      `SELECT day::text AS day, mark::text AS mark FROM attendance
+       WHERE learner_id = $1 ORDER BY day DESC LIMIT 14`, [id]);
+    const inc = await c.query<Learner360["incidents"][number]>(
+      `SELECT di.id::text, di.kind::text AS kind, di.category, di.points, di.description,
+              di.action, di.occurred_on::text AS occurred_on, st.full_name AS recorded_by_name
+       FROM discipline_incident di LEFT JOIN staff st ON st.id = di.recorded_by
+       WHERE di.learner_id = $1
+       ORDER BY di.occurred_on DESC, di.created_at DESC LIMIT 10`, [id]);
+    const lines = term.rowCount
+      ? await c.query<Learner360["ledgerLines"][number]>(
+          `SELECT fi.name, fi.amount::text AS amount_cents, fi.is_optional, fi.source,
+                  COALESCE((SELECT cc.choice::text FROM consent cc WHERE cc.id = fi.consent_id), 'none') AS consent
+           FROM fee_item fi WHERE fi.learner_id = $1 AND fi.term_id = $2
+           ORDER BY fi.is_optional, fi.name`, [id, term.rows[0]!.id])
+      : { rows: [] as Learner360["ledgerLines"] };
+    const sib = await c.query<Learner360["siblings"][number]>(
+      `SELECT DISTINCT sib.id::text, sib.admission_no,
+              sib.first_name || ' ' || COALESCE(sib.middle_name || ' ', '') || sib.last_name AS name,
+              cl.name AS class_name
+       FROM learner_guardian lg
+       JOIN learner_guardian lg2 ON lg2.guardian_id = lg.guardian_id AND lg2.learner_id <> lg.learner_id
+       JOIN learner sib ON sib.id = lg2.learner_id
+       LEFT JOIN class cl ON cl.id = sib.class_id
+       WHERE lg.learner_id = $1 AND sib.status = 'active'
+       ORDER BY name`, [id]);
     return {
       learner: l.rows[0]!, guardians: g.rows,
       ledger,
       attendance: { present: a.rows[0]!.present, absent: a.rows[0]!.absent, late: a.rows[0]!.late, rate: Number(a.rows[0]!.rate) },
-      conduct: cond.rows[0]!, sections: sec.rows,
+      attendanceDays: days.rows,
+      conduct: cond.rows[0]!,
+      incidents: inc.rows,
+      ledgerLines: lines.rows,
+      sections: sec.rows,
+      siblings: sib.rows,
     };
   });
 }
@@ -7377,7 +7895,8 @@ export async function upsertLearner(
         await c.query(
           `UPDATE learner SET
              first_name = $2, middle_name = $3, last_name = $4,
-             gender = $5, date_of_birth = $6,
+             gender = COALESCE($5::char(1), gender),
+             date_of_birth = COALESCE($6::date, date_of_birth),
              class_id = COALESCE($7, class_id), boarding = COALESCE($8, boarding),
              upi = COALESCE($9, upi), birth_cert_no = COALESCE($10, birth_cert_no),
              status = COALESCE($11::learner_status, status)
@@ -7561,7 +8080,7 @@ export async function hrOverview(
 export async function raiseLeave(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  input: { staffId?: string; kind: string; startsOn: string; endsOn: string; reason: string },
+  input: { staffId?: string; kind: string; startsOn: string; endsOn: string; reason: string; coverStaffId?: string | null; coverNote?: string | null },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const kinds = ["annual", "sick", "maternity", "paternity", "compassionate", "other"];
   if (!kinds.includes(input.kind)) return { ok: false, error: "Unknown leave kind" };
@@ -7572,14 +8091,44 @@ export async function raiseLeave(
       `SELECT (SELECT COUNT(*) FROM generate_series($1::date, $2::date, '1 day'))::text AS n`,
       [input.startsOn, input.endsOn]);
     const ins = await c.query<{ id: string }>(
-      `INSERT INTO staff_leave (staff_id, kind, starts_on, ends_on, days, reason, raised_by)
-       VALUES ($1, $2::leave_kind, $3::date, $4::date, $5, $6, $7) RETURNING id::text AS id`,
-      [targetId, input.kind, input.startsOn, input.endsOn, Number(days.rows[0]!.n), input.reason, principal.userId]);
+      `INSERT INTO staff_leave (staff_id, kind, starts_on, ends_on, days, reason, raised_by, cover_staff_id, cover_note)
+       VALUES ($1, $2::leave_kind, $3::date, $4::date, $5, $6, $7, $8, $9) RETURNING id::text AS id`,
+      [targetId, input.kind, input.startsOn, input.endsOn, Number(days.rows[0]!.n), input.reason, principal.userId, input.coverStaffId ?? null, input.coverNote ?? null]);
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'leave.raise', 'staff_leave', $2, $3)`,
       [principal.userId, ins.rows[0]!.id, JSON.stringify(input)]);
     return { ok: true, id: ins.rows[0]!.id };
+  });
+}
+
+/** Edit a pending leave request's dates/reason/cover (raiser or leader). */
+export async function editLeave(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string; startsOn: string; endsOn: string; reason: string; coverStaffId?: string | null; coverNote?: string | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (input.endsOn < input.startsOn) return { ok: false, error: "Leave cannot end before it starts" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const prev = await c.query<{ staff_id: string; state: string }>(
+      `SELECT staff_id::text AS staff_id, state::text AS state FROM staff_leave WHERE id = $1`, [input.id]);
+    if (!prev.rowCount) return { ok: false, error: "Leave request not found" };
+    const p = prev.rows[0]!;
+    const isLeader = principal.role === "admin" || principal.role === "principal";
+    if (p.staff_id !== principal.userId && !isLeader) return { ok: false, error: "You can only edit your own leave" };
+    if (p.state !== "pending") return { ok: false, error: "Only pending requests can be edited" };
+    const days = await c.query<{ n: string }>(
+      `SELECT (SELECT COUNT(*) FROM generate_series($1::date, $2::date, '1 day'))::text AS n`,
+      [input.startsOn, input.endsOn]);
+    await c.query(
+      `UPDATE staff_leave SET starts_on = $2::date, ends_on = $3::date, days = $4, reason = $5, cover_staff_id = $6, cover_note = $7
+       WHERE id = $1`,
+      [input.id, input.startsOn, input.endsOn, Number(days.rows[0]!.n), input.reason, input.coverStaffId ?? null, input.coverNote ?? null]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'leave.edit', 'staff_leave', $2, $3, $4)`,
+      [principal.userId, input.id, JSON.stringify(p), JSON.stringify(input)]);
+    return { ok: true };
   });
 }
 
@@ -7603,10 +8152,136 @@ export async function decideLeave(
        WHERE id = $1`,
       [input.id, next, principal.userId, input.reason.trim()]);
     await c.query(
+      `INSERT INTO staff_notification (staff_id, title, body, href)
+       VALUES ($1, $2, $3, $4)`,
+      [prev.rows[0]!.staff_id, `Leave ${next}`, `Your ${input.approve ? "approved" : "rejected"} leave request: ${input.reason.trim()}`, "/app/people/hr"]);
+    await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
        VALUES ($1, 'staff', $2, 'staff_leave', $3, $4, $5)`,
       [principal.userId, input.approve ? "leave.approve" : "leave.reject", input.id,
        JSON.stringify(prev.rows[0]), JSON.stringify(input)]);
+    return { ok: true };
+  });
+}
+
+/** Cancel a leave request — the raiser or a leader, only while pending or future-approved. */
+export async function cancelLeave(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string; reason: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (input.reason.trim().length < 4) return { ok: false, error: "A reason is mandatory to cancel leave" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const prev = await c.query<{ staff_id: string; state: string; starts_on: string }>(
+      `SELECT staff_id::text AS staff_id, state::text AS state, starts_on::text FROM staff_leave WHERE id = $1`, [input.id]);
+    if (!prev.rowCount) return { ok: false, error: "Leave request not found" };
+    const p = prev.rows[0]!;
+    const isLeader = principal.role === "admin" || principal.role === "principal";
+    if (p.staff_id !== principal.userId && !isLeader) return { ok: false, error: "You can only cancel your own leave" };
+    if (p.state === "rejected" || p.state === "cancelled") return { ok: false, error: "Already closed" };
+    if (p.state === "approved" && p.starts_on <= new Date().toISOString().slice(0, 10)) {
+      return { ok: false, error: "Leave already started — use the decision trail" };
+    }
+    await c.query(
+      `UPDATE staff_leave SET state = 'cancelled'::leave_state, decided_by = $2, decision_reason = $3, decided_at = now()
+       WHERE id = $1`,
+      [input.id, principal.userId, input.reason.trim()]);
+    await c.query(
+      `INSERT INTO staff_notification (staff_id, title, body, href)
+       VALUES ($1, $2, $3, $4)`,
+      [p.staff_id, "Leave cancelled", `Your leave request was cancelled: ${input.reason.trim()}`, "/app/people/hr"]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'leave.cancel', 'staff_leave', $2, $3, $4)`,
+      [principal.userId, input.id, JSON.stringify(p), JSON.stringify(input)]);
+    return { ok: true };
+  });
+}
+
+/** Update a leave rule's entitlement days and note (admin only). */
+export async function updateLeaveRule(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { kind: string; days: number; note?: string | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (principal.role !== "admin") return { ok: false, error: "Only admin can edit leave rules" };
+  if (input.days < 0 || input.days > 365) return { ok: false, error: "Days must be 0–365" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    await c.query(
+      `UPDATE staff_leave_rules SET days = $2, note = $3 WHERE kind = $1::leave_kind`,
+      [input.kind, input.days, input.note ?? null]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'leave.rule.update', 'staff_leave_rules', $2, $3)`,
+      [principal.userId, input.kind, JSON.stringify(input)]);
+    return { ok: true };
+  });
+}
+
+export interface StaffAttendanceRow {
+  staff_id: string; staff_name: string; role: string; mark: string | null; note: string | null;
+}
+
+export async function listStaffAttendance(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  day: string,
+): Promise<StaffAttendanceRow[]> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<StaffAttendanceRow>(
+      `SELECT s.id::text AS staff_id, s.full_name AS staff_name, s.role::text AS role,
+              sa.mark, sa.note
+       FROM staff s
+       LEFT JOIN staff_attendance sa ON sa.staff_id = s.id AND sa.day = $1::date
+       WHERE s.active
+       ORDER BY s.full_name`,
+      [day],
+    );
+    return r.rows;
+  });
+}
+
+export async function markStaffAttendance(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { day: string; marks: { staffId: string; mark: string; note?: string }[] },
+): Promise<{ ok: true; count: number }> {
+  if (principal.role !== "admin" && principal.role !== "principal") throw new Error("leaders mark staff attendance");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    let n = 0;
+    for (const m of input.marks) {
+      await c.query(
+        `INSERT INTO staff_attendance (staff_id, day, mark, marked_by, note)
+         VALUES ($1, $2::date, $3, $4, $5)
+         ON CONFLICT (staff_id, day) DO UPDATE SET mark = EXCLUDED.mark, marked_by = EXCLUDED.marked_by, note = EXCLUDED.note`,
+        [m.staffId, input.day, m.mark, principal.userId, m.note ?? null],
+      );
+      n++;
+    }
+    return { ok: true, count: n };
+  });
+}
+
+export async function listStaffNotifications(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+): Promise<{ id: string; title: string; body: string; href: string | null; read_at: string | null; created_at: string }[]> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: string; title: string; body: string; href: string | null; read_at: string | null; created_at: string }>(
+      `SELECT id::text, title, body, href, read_at::text, created_at::text
+       FROM staff_notification WHERE staff_id = $1::uuid ORDER BY created_at DESC LIMIT 25`,
+      [principal.userId],
+    );
+    return r.rows;
+  });
+}
+
+export async function markStaffNotificationsRead(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+): Promise<{ ok: true }> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    await c.query(`UPDATE staff_notification SET read_at = now() WHERE staff_id = $1::uuid AND read_at IS NULL`, [principal.userId]);
     return { ok: true };
   });
 }
@@ -8341,20 +9016,22 @@ export async function listExamEntries(
 ) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const rows = await c.query<{
-      id: string; learner: string; admission_no: string; curriculum: string;
-      exam_name: string; exam_year: number; candidate_no: string | null; status: string;
+      id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null;
+      curriculum: string; exam_name: string; exam_year: number; candidate_no: string | null; status: string;
     }>(
-      `SELECT e.id::text,
+      `SELECT e.id::text, e.learner_id::text,
               l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name AS learner,
-              l.admission_no, e.curriculum,
+              l.admission_no, cl.name AS class_name, e.curriculum,
               e.exam_name, e.exam_year, e.candidate_no, e.status
        FROM exam_entry e JOIN learner l ON l.id = e.learner_id
-       ORDER BY e.exam_year DESC, e.exam_name, l.last_name LIMIT 200`,
+       LEFT JOIN class cl ON cl.id = l.class_id
+       ORDER BY e.exam_year DESC, e.exam_name, l.last_name LIMIT 500`,
     );
-    const learners = await c.query<{ id: string; label: string }>(
-      `SELECT id::text, first_name || ' ' || COALESCE(middle_name || ' ', '') || last_name || ' - ' || admission_no AS label
-       FROM learner
-       WHERE status = 'active' ORDER BY last_name, first_name LIMIT 500`,
+    const learners = await c.query<{ id: string; label: string; class_name: string | null }>(
+      `SELECT l.id::text, l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name || ' - ' || l.admission_no AS label,
+              cl.name AS class_name
+       FROM learner l LEFT JOIN class cl ON cl.id = l.class_id
+       WHERE l.status = 'active' ORDER BY l.last_name, l.first_name LIMIT 500`,
     );
     return { ok: true as const, rows: rows.rows, learners: learners.rows };
   });
@@ -8397,6 +9074,29 @@ export async function upsertExamEntry(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'exam_entry.upsert', 'exam_entry', $2, $3)`,
       [principal.userId, input.learnerId, JSON.stringify(input)],
+    );
+    return { ok: true as const };
+  });
+}
+
+export async function deleteExamEntry(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  id: string,
+) {
+  if (!["admin", "principal"].includes(principal.role)) {
+    return { ok: false as const, error: "Only leaders remove exam entries" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ learner_id: string; exam_name: string; exam_year: number }>(
+      `DELETE FROM exam_entry WHERE id = $1 RETURNING learner_id::text, exam_name, exam_year`,
+      [id],
+    );
+    if (r.rowCount === 0) return { ok: false as const, error: "Entry not found" };
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'exam_entry.delete', 'exam_entry', $2, $3)`,
+      [principal.userId, id, JSON.stringify(r.rows[0])],
     );
     return { ok: true as const };
   });
@@ -8745,6 +9445,57 @@ export async function admitLearnerWithLink(
         return { ok: false, error: row?.error ?? "Admission failed." };
       }
       return { ok: true, learnerId: row.learner_id, admissionNo: row.admission_no!, linkCode: row.link_code };
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => undefined);
+      throw e;
+    }
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+/**
+ * Office moment for a learner already on the roll: issues the one-time family
+ * link code on the guardian and queues the welcome WhatsApp — the same
+ * outcome as the walk-in admission desk. Runs as mandela_app with the same
+ * permissive GUC; the 062 definer re-checks the actor role.
+ */
+export async function issueFamilyLink(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { learnerId: string; guardianId?: string | null },
+): Promise<
+  | { ok: true; linkCode: string; guardianName: string; guardianPhone: string; admissionNo: string }
+  | { ok: false; error: string }
+> {
+  try {
+    const db = getSchoolPool(dbName);
+    await db.query("BEGIN");
+    try {
+      await db.query("SELECT set_config('app.user_id', $1, true)", [principal.userId]);
+      await db.query("SELECT set_config('app.role', $1, true)", [principal.role]);
+      await db.query("SELECT set_config('app.admitting', 'on', true)");
+      await db.query("SET LOCAL ROLE mandela_app");
+      const r = await db.query<{
+        ok: boolean; link_code: string | null; guardian_id: string | null;
+        guardian_name: string | null; guardian_phone: string | null;
+        admission_no: string | null; error: string | null;
+      }>(
+        `SELECT * FROM app_issue_family_link($1,$2,$3,$4)`,
+        [principal.userId, input.learnerId, input.guardianId ?? null, config.WEB_ORIGIN],
+      );
+      await db.query("COMMIT");
+      const row = r.rows[0];
+      if (!row || !row.ok || row.error || !row.link_code) {
+        return { ok: false, error: row?.error ?? "Could not issue the family link code." };
+      }
+      return {
+        ok: true,
+        linkCode: row.link_code,
+        guardianName: row.guardian_name ?? "",
+        guardianPhone: row.guardian_phone ?? "",
+        admissionNo: row.admission_no ?? "",
+      };
     } catch (e) {
       await db.query("ROLLBACK").catch(() => undefined);
       throw e;
@@ -9595,36 +10346,116 @@ export async function recordPocketTxn(
 }
 
 // ---------------------------------------------------------------- 2 ALUMNI
+export interface AlumniRow {
+  learner_id: string; learner: string; adm: string; graduated_on: string;
+  final_class: string | null; mentor_available: boolean; directory_visible: boolean;
+  email: string | null; phone: string | null; current_institution: string | null;
+  occupation: string | null; mentor_topics: string | null; notes: string | null;
+}
 export async function listAlumni(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-): Promise<{ alumni: { learner_id: string; learner: string; adm: string; graduated_on: string; final_class: string | null; mentor_available: boolean }[]; total: string }> {
+): Promise<{ alumni: AlumniRow[]; total: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const r = await c.query<{ learner_id: string; learner: string; adm: string; graduated_on: string; final_class: string | null; mentor_available: boolean }>(
+    const r = await c.query<AlumniRow>(
       `SELECT a.learner_id::text,
               trim(l.first_name || ' ' || coalesce(l.middle_name || ' ', '') || l.last_name) AS learner,
-              l.admission_no AS adm, a.graduated_on::text, a.final_class, a.mentor_available
+              l.admission_no AS adm, a.graduated_on::text, a.final_class, a.mentor_available,
+              a.directory_visible, a.email, a.phone, a.current_institution, a.occupation,
+              a.mentor_topics, a.notes
        FROM alumni_profile a JOIN learner l ON l.id = a.learner_id
+       WHERE a.deleted_at IS NULL
        ORDER BY a.graduated_on DESC LIMIT 500`,
     );
-    const t = await c.query<{ n: string }>(`SELECT count(*)::text AS n FROM alumni_profile`);
+    const t = await c.query<{ n: string }>(`SELECT count(*)::text AS n FROM alumni_profile WHERE deleted_at IS NULL`);
     return { alumni: r.rows, total: t.rows[0]?.n ?? "0" };
+  });
+}
+
+export async function editAlumni(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: {
+    learnerId: string;
+    graduatedOn?: string;
+    finalClass?: string | null;
+    mentorAvailable?: boolean;
+    directoryVisible?: boolean;
+    email?: string | null;
+    phone?: string | null;
+    currentInstitution?: string | null;
+    occupation?: string | null;
+    mentorTopics?: string | null;
+    notes?: string | null;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (![ "admin", "principal", "teacher" ].includes(principal.role ?? "")) return { ok: false, error: "staff only" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    await c.query(
+      `UPDATE alumni_profile SET
+         graduated_on = COALESCE($2::date, graduated_on),
+         final_class = COALESCE($3, final_class),
+         mentor_available = COALESCE($4, mentor_available),
+         directory_visible = COALESCE($5, directory_visible),
+         email = COALESCE($6, email),
+         phone = COALESCE($7, phone),
+         current_institution = COALESCE($8, current_institution),
+         occupation = COALESCE($9, occupation),
+         mentor_topics = COALESCE($10, mentor_topics),
+         notes = COALESCE($11, notes)
+       WHERE learner_id = $1 AND deleted_at IS NULL`,
+      [input.learnerId, input.graduatedOn ?? null, input.finalClass ?? null, input.mentorAvailable ?? null,
+       input.directoryVisible ?? null, input.email ?? null, input.phone ?? null, input.currentInstitution ?? null,
+       input.occupation ?? null, input.mentorTopics ?? null, input.notes ?? null],
+    );
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after) VALUES ($1, 'staff', 'alumni.edit', 'alumni_profile', $2, $3::jsonb)`,
+      [principal.userId, input.learnerId, JSON.stringify(input)],
+    );
+    return { ok: true };
+  });
+}
+
+export async function deleteAlumni(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  learnerId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (![ "admin", "principal" ].includes(principal.role ?? "")) return { ok: false, error: "leaders only" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ learner_id: string }>(`UPDATE alumni_profile SET deleted_at = now() WHERE learner_id = $1 AND deleted_at IS NULL RETURNING learner_id::text`, [learnerId]);
+    if (!r.rowCount) return { ok: false, error: "Alumnus not found" };
+    await c.query(`UPDATE learner SET status = 'active' WHERE id = $1 AND status = 'alumni'`, [learnerId]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after) VALUES ($1, 'staff', 'alumni.delete', 'alumni_profile', $2, $3::jsonb)`,
+      [principal.userId, learnerId, JSON.stringify({})],
+    );
+    return { ok: true };
   });
 }
 
 export async function markAlumni(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  input: { learnerId: string; graduatedOn: string; finalClass?: string | null; mentorAvailable?: boolean; notes?: string | null },
+  input: { learnerId: string; graduatedOn: string; finalClass?: string | null; mentorAvailable?: boolean; notes?: string | null;
+           email?: string | null; phone?: string | null; currentInstitution?: string | null; occupation?: string | null;
+           mentorTopics?: string | null; directoryVisible?: boolean },
 ): Promise<{ ok: true }> {
   if (!["admin", "principal"].includes(principal.role ?? "")) throw new Error("leaders mark alumni");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     await c.query(
-      `INSERT INTO alumni_profile (learner_id, graduated_on, final_class, mentor_available, notes)
-       VALUES ($1, $2::date, $3, $4, $5)
+      `INSERT INTO alumni_profile (learner_id, graduated_on, final_class, mentor_available, notes, email, phone, current_institution, occupation, mentor_topics, directory_visible)
+       VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (learner_id) DO UPDATE SET graduated_on = EXCLUDED.graduated_on,
-         final_class = EXCLUDED.final_class, mentor_available = EXCLUDED.mentor_available, notes = EXCLUDED.notes`,
-      [input.learnerId, input.graduatedOn, input.finalClass ?? null, input.mentorAvailable ?? false, input.notes ?? null],
+         final_class = EXCLUDED.final_class, mentor_available = EXCLUDED.mentor_available, notes = EXCLUDED.notes,
+         email = COALESCE(EXCLUDED.email, alumni_profile.email), phone = COALESCE(EXCLUDED.phone, alumni_profile.phone),
+         current_institution = COALESCE(EXCLUDED.current_institution, alumni_profile.current_institution),
+         occupation = COALESCE(EXCLUDED.occupation, alumni_profile.occupation),
+         mentor_topics = COALESCE(EXCLUDED.mentor_topics, alumni_profile.mentor_topics),
+         directory_visible = COALESCE(EXCLUDED.directory_visible, alumni_profile.directory_visible)`,
+      [input.learnerId, input.graduatedOn, input.finalClass ?? null, input.mentorAvailable ?? false, input.notes ?? null,
+       input.email ?? null, input.phone ?? null, input.currentInstitution ?? null, input.occupation ?? null,
+       input.mentorTopics ?? null, input.directoryVisible ?? null],
     );
     await c.query(`UPDATE learner SET status = 'alumni' WHERE id = $1 AND status IN ('active','graduated')`, [input.learnerId]);
     await c.query(

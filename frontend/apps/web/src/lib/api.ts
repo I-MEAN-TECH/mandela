@@ -350,6 +350,23 @@ export async function admitWithLinkAction(input: {
   return { ok: r.ok, admissionNo: d.admissionNo, linkCode: d.linkCode, error: r.error };
 }
 
+export async function issueFamilyLinkAction(input: {
+  learnerId: string; guardianId?: string | null;
+}): Promise<{ ok: boolean; linkCode?: string | null; guardianName?: string | null; guardianPhone?: string | null; admissionNo?: string; error?: string }> {
+  const r = await mutate("/web/people/family-link", input);
+  const d = (r.data ?? {}) as {
+    linkCode?: string | null; guardianName?: string | null; guardianPhone?: string | null; admissionNo?: string;
+  };
+  return {
+    ok: r.ok,
+    linkCode: d.linkCode,
+    guardianName: d.guardianName,
+    guardianPhone: d.guardianPhone,
+    admissionNo: d.admissionNo,
+    error: r.error,
+  };
+}
+
 export async function redeemLinkCodeAction(code: string): Promise<{ ok: boolean; learner?: string; error?: string }> {
   const r = await mutate("/web/guardian/link-code", { code });
   const d = (r.data ?? {}) as { learner?: string };
@@ -490,9 +507,17 @@ export async function getIntegrity(): Promise<
   }
 }
 
-export async function createStaffAction(input: {
-  fullName: string; email: string; phone?: string; role: string; classes: string[]; tscNo?: string; nationalId?: string;
-}) {
+export interface StaffEnrolInput {
+  fullName: string; email: string; phone?: string; role: string; classes: string[]; tscNo?: string | null; nationalId?: string | null;
+  gender?: "M" | "F" | null; dateOfBirth?: string | null; county?: string | null; postalAddress?: string | null;
+  employmentType?: "tsc" | "bom" | "term" | "intern" | null; dateJoined?: string | null; designation?: string | null; department?: string | null;
+  kraPin?: string | null; nssfNo?: string | null; shifNo?: string | null;
+  bankName?: string | null; bankBranch?: string | null; bankAccountName?: string | null; bankAccountNo?: string | null;
+  population?: "bom" | "term" | null; basicSalaryCents?: number | null;
+  nextOfKinName?: string | null; nextOfKinRelationship?: string | null; nextOfKinPhone?: string | null;
+  bloodGroup?: string | null; allergies?: string | null; chronicConditions?: string | null; medicalNotes?: string | null;
+}
+export async function createStaffAction(input: StaffEnrolInput) {
   const res = await mutate("/web/staff", input);
   if (res.ok) {
     revalidatePath("/app/people/staff");
@@ -501,9 +526,7 @@ export async function createStaffAction(input: {
   return res;
 }
 
-export async function updateStaffAction(input: {
-  id: string; role?: string; active?: boolean; classes?: string[]; tscNo?: string; nationalId?: string; phone?: string;
-}) {
+export async function updateStaffAction(input: Partial<StaffEnrolInput> & { id: string; active?: boolean }) {
   const res = await mutate("/web/staff/update", input);
   if (res.ok) {
     revalidatePath("/app/people/staff");
@@ -576,7 +599,7 @@ export async function getStaffHome() {
 export interface KemisReadinessData {
   learners: { total: number; with_upi: number; with_birth_cert: number; with_guardian: number; with_dob: number };
   staff: { total: number; with_national_id: number; with_tsc: number };
-  missing_learners: { id: string; name: string; admission_no: string; class: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; missing: string[] }[];
+  missing_learners: { id: string; name: string; admission_no: string; class: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; has_guardian?: boolean; missing: string[] }[];
   missing_staff: { id: string; name: string; role: string; missing: string[] }[];
 }
 
@@ -948,6 +971,8 @@ export async function disbursePayrollAction(input: { runId: string; how: "bank-f
 export interface GuardianRow {
   id: string; full_name: string; phone: string; email: string | null; relationship: string;
   wa_opt_in: boolean; active: boolean; children: string | null;
+  sms_fallback: boolean; national_id: string | null; occupation: string | null; town: string | null;
+  postal_address: string | null; notes: string;
 }
 export interface GuardianDirectoryData {
   guardians: GuardianRow[];
@@ -960,12 +985,64 @@ export async function getGuardians() {
 
 export async function upsertGuardianAction(input: {
   id?: string; fullName: string; phone: string; email?: string; relationship: string; waOptIn?: boolean;
+  smsFallback?: boolean; nationalId?: string; occupation?: string; town?: string; postalAddress?: string; notes?: string;
 }) {
   return mutate("/web/admin/guardians/upsert", input);
 }
 
-export async function importGuardiansAction(rows: { fullName: string; phone: string; email?: string; relationship: string }[]) {
+export async function importGuardiansAction(rows: {
+  fullName: string; phone: string; email?: string; relationship: string;
+  nationalId?: string; occupation?: string; town?: string; postalAddress?: string;
+  notes?: string; waOptIn?: boolean; smsFallback?: boolean;
+}[]) {
   return mutate("/web/admin/guardians/import", { rows });
+}
+
+export interface GuardianDetail {
+  guardian: {
+    id: string; full_name: string; phone: string; email: string | null; relationship: string;
+    wa_opt_in: boolean; wa_opt_in_at: string | null; sms_fallback: boolean; active: boolean;
+    has_login: boolean; created_at: string;
+    national_id: string | null; occupation: string | null; town: string | null;
+    postal_address: string | null; notes: string;
+  };
+  children: {
+    id: string; admission_no: string; name: string; class_name: string | null; status: string;
+    billed_cents: string; paid_cents: string; balance_cents: string; attendance_rate: number | null;
+  }[];
+  totals: { billed_cents: string; paid_cents: string; balance_cents: string; attendance_rate: number | null };
+  term: string | null;
+}
+
+export async function getGuardianDetail(id: string) {
+  return read<GuardianDetail | { error: string }>(`/web/admin/guardians/${id}`, { error: "unavailable" });
+}
+
+export interface GuardianEnrolInput {
+  fullName: string;
+  phone: string;
+  email?: string;
+  relationship: string;
+  nationalId?: string;
+  occupation?: string;
+  town?: string;
+  postalAddress?: string;
+  notes?: string;
+  waOptIn: boolean;
+  smsFallback: boolean;
+  children: { learnerId: string; isPrimary: boolean }[];
+}
+
+export async function enrollGuardianAction(input: GuardianEnrolInput) {
+  const res = await mutate("/web/admin/guardians/enroll", input);
+  if (res.ok) revalidatePath("/app/people/guardians");
+  return res;
+}
+
+export async function setGuardianActiveAction(input: { id: string; active: boolean }) {
+  const res = await mutate("/web/admin/guardians/active", input);
+  if (res.ok) revalidatePath(`/app/people/guardians/${input.id}`);
+  return res;
 }
 
 /** Admin Today — the governance pulse. Errors read as "unavailable". */
@@ -1099,6 +1176,7 @@ export async function getGuardianHome() {
 
 export interface LearnerRow {
   id: string; admission_no: string; name: string; class: string | null; status: string; gender: string | null;
+  dob?: string | null;
 }
 export async function getLearners() {
   return read<{ learners: LearnerRow[] }>("/web/learners", { learners: [] });
@@ -1267,7 +1345,26 @@ export async function getMessages() {
 }
 
 export interface StaffRow {
-  id: string; full_name: string; role: string; email: string | null; phone: string | null; active: boolean; classes: string | null; tsc_no: string | null; national_id: string | null;
+  id: string; full_name: string; role: string; email: string | null; phone: string | null; active: boolean; classes: string | null; department: string | null; tsc_no: string | null; national_id: string | null;
+  gender: string | null; date_of_birth: string | null; county: string | null; postal_address: string | null;
+  employment_type: string | null; date_joined: string | null; designation: string | null;
+  kra_pin: string | null; nssf_no: string | null; shif_no: string | null;
+  bank_name: string | null; bank_branch: string | null; bank_account_name: string | null; bank_account_no: string | null;
+  next_of_kin_name: string | null; next_of_kin_relationship: string | null; next_of_kin_phone: string | null;
+  blood_group: string | null; allergies: string | null; chronic_conditions: string | null; medical_notes: string | null;
+}
+export interface StaffDetail {
+  staff: StaffRow;
+  contract: {
+    population: string; basic_cents: string; frequency: string;
+    effective_from: string; effective_to: string | null; active: boolean;
+  } | null;
+  leave: { approvedDays: number; pending: number };
+  leaveHistory: { id: string; kind: string; state: string; starts_on: string; ends_on: string; days: number; reason: string; decision_reason: string }[];
+  sections: { name: string; kind: string }[];
+}
+export async function getStaffDetail(id: string) {
+  return read<StaffDetail | { error: string }>(`/web/staff/${id}`, { error: "unavailable" });
 }
 export async function getStaffDirectory() {
   return read<{ staff: StaffRow[] }>("/web/staff", { staff: [] });
@@ -1523,7 +1620,8 @@ export async function recordIncidentAction(input: {
 }
 export interface CounsellingCaseRow {
   id: string; learner_id: string; learner: string; class_name: string | null;
-  status: string; summary: string; referral: string | null; opened_on: string;
+  status: string; severity: string; summary: string; referral: string | null; opened_on: string;
+  follow_up_on: string | null; closed_on: string | null; assigned_to: string | null;
   notes: { on: string; note: string; by: string }[];
 }
 export interface CounsellingData {
@@ -1534,8 +1632,17 @@ export interface CounsellingData {
 export async function getCounselling() {
   return read<CounsellingData | { error: string }>("/web/admin/counselling", { error: "unavailable" });
 }
-export async function openCaseAction(input: { learnerId: string; summary: string; referral?: string | null }) {
+export async function openCaseAction(input: { learnerId: string; summary: string; referral?: string | null; severity?: string; followUpOn?: string | null; assignedTo?: string | null }) {
   return mutate("/web/admin/counselling/open", input);
+}
+export async function deleteIncidentAction(input: { id: string }) {
+  return mutate("/web/admin/discipline/delete", input);
+}
+export async function editIncidentAction(input: { id: string; kind?: "merit" | "demerit"; category?: string; points?: number; description?: string; action?: string | null }) {
+  return mutate("/web/admin/discipline/edit", input);
+}
+export async function deleteCounsellingCaseAction(input: { id: string }) {
+  return mutate("/web/admin/counselling/delete", input);
 }
 export async function appendCaseNoteAction(input: { id: string; note: string }) {
   return mutate("/web/admin/counselling/note", input);
@@ -1598,8 +1705,15 @@ export interface Learner360 {
   guardians: { id: string; full_name: string; phone: string; relationship: string; is_primary: boolean }[];
   ledger: { billed_cents: string; paid_cents: string; balance_cents: string } | null;
   attendance: { present: number; absent: number; late: number; rate: number };
+  attendanceDays: { day: string; mark: string }[];
   conduct: { merits: number; demerits: number };
+  incidents: {
+    id: string; kind: string; category: string; points: number; description: string;
+    action: string | null; occurred_on: string; recorded_by_name: string | null;
+  }[];
+  ledgerLines: { name: string; amount_cents: string; is_optional: boolean; source: string; consent: string }[];
   sections: { name: string; kind: string }[];
+  siblings: { id: string; admission_no: string; name: string; class_name: string | null }[];
 }
 export async function getLearner360(id: string) {
   return read<Learner360 | { error: string }>(`/web/admin/learners/${id}/360`, { error: "unavailable" });
@@ -1812,11 +1926,39 @@ export interface HrData {
 export async function getHrOverview() {
   return read<HrData | { error: string }>("/web/admin/hr", { error: "unavailable" });
 }
-export async function raiseLeaveAction(input: { staffId?: string; kind: string; startsOn: string; endsOn: string; reason: string }) {
+export async function raiseLeaveAction(input: { staffId?: string; kind: string; startsOn: string; endsOn: string; reason: string; coverStaffId?: string | null; coverNote?: string | null }) {
   return mutate("/web/admin/hr/leave/raise", input);
 }
 export async function decideLeaveAction(input: { id: string; approve: boolean; reason: string }) {
   return mutate("/web/admin/hr/leave/decide", input);
+}
+export async function editLeaveAction(input: { id: string; startsOn: string; endsOn: string; reason: string; coverStaffId?: string | null; coverNote?: string | null }) {
+  return mutate("/web/admin/hr/leave/edit", input);
+}
+export async function cancelLeaveAction(input: { id: string; reason: string }) {
+  return mutate("/web/admin/hr/leave/cancel", input);
+}
+export async function updateLeaveRuleAction(input: { kind: string; days: number; note?: string | null }) {
+  return mutate("/web/admin/hr/leave/rule", input);
+}
+export interface StaffAttendanceRow {
+  staff_id: string; staff_name: string; role: string; mark: string | null; note: string | null;
+}
+export async function getStaffAttendance(day?: string) {
+  const q = day ? `?day=${encodeURIComponent(day)}` : "";
+  return read<{ rows: StaffAttendanceRow[]; day: string } | { error: string }>(`/web/admin/hr/attendance${q}`, { error: "unavailable", rows: [], day: "" });
+}
+export async function markStaffAttendanceAction(input: { day: string; marks: { staffId: string; mark: string; note?: string }[] }) {
+  return mutate("/web/admin/hr/attendance/mark", input);
+}
+export interface StaffNotification {
+  id: string; title: string; body: string; href: string | null; read_at: string | null; created_at: string;
+}
+export async function getStaffNotifications() {
+  return read<{ rows: StaffNotification[] } | { error: string }>("/web/admin/notifications", { error: "unavailable", rows: [] });
+}
+export async function markStaffNotificationsReadAction() {
+  return mutate("/web/admin/notifications/read", {});
 }
 export interface SlotRow {
   id: string; class_id: number; class_name: string; class_code: string;
@@ -1975,10 +2117,10 @@ export async function getAdmissionsAnalytics() {
 }
 
 export interface ExamEntryRow {
-  id: string; learner: string; admission_no: string; curriculum: string;
-  exam_name: string; exam_year: number; candidate_no: string | null; status: string;
+  id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null;
+  curriculum: string; exam_name: string; exam_year: number; candidate_no: string | null; status: string;
 }
-export interface ExamEntriesData { ok: boolean; rows: ExamEntryRow[]; learners: { id: string; label: string }[] }
+export interface ExamEntriesData { ok: boolean; rows: ExamEntryRow[]; learners: { id: string; label: string; class_name: string | null }[] }
 export async function getExamEntries() {
   return read<ExamEntriesData | { error: string }>("/web/admin/exam-entries", { error: "unavailable" });
 }
@@ -1987,6 +2129,10 @@ export async function upsertExamEntryAction(input: {
   examYear: number; candidateNo?: string; status: string;
 }) {
   return mutate("/web/admin/exam-entries/upsert", input);
+}
+
+export async function deleteExamEntryAction(id: string) {
+  return mutate("/web/admin/exam-entries/delete", { id });
 }
 
 export async function moveLearnerClassAction(input: { learnerId: string; toClassId: number; kind: string; reason?: string }) {
@@ -2170,12 +2316,18 @@ export async function recordPocketTxnAction(input: { learnerId: string; directio
   return res;
 }
 
-export interface AlumniRow { learner_id: string; learner: string; adm: string; graduated_on: string; final_class: string | null; mentor_available: boolean }
+export interface AlumniRow { learner_id: string; learner: string; adm: string; graduated_on: string; final_class: string | null; mentor_available: boolean; directory_visible: boolean; email: string | null; phone: string | null; current_institution: string | null; occupation: string | null; mentor_topics: string | null; notes: string | null }
 export async function getAlumni() {
   return read<{ alumni: AlumniRow[] } | { error: string }>("/web/admin/alumni", { error: "unavailable" });
 }
-export async function markAlumniAction(input: { learnerId: string; graduatedOn: string; finalClass?: string | null; mentorAvailable?: boolean; notes?: string | null }) {
+export async function markAlumniAction(input: { learnerId: string; graduatedOn: string; finalClass?: string | null; mentorAvailable?: boolean; notes?: string | null; email?: string | null; phone?: string | null; currentInstitution?: string | null; occupation?: string | null; mentorTopics?: string | null; directoryVisible?: boolean }) {
   return mutate("/web/admin/alumni/mark", input);
+}
+export async function editAlumniAction(input: { learnerId: string; graduatedOn?: string; finalClass?: string | null; mentorAvailable?: boolean; directoryVisible?: boolean; email?: string | null; phone?: string | null; currentInstitution?: string | null; occupation?: string | null; mentorTopics?: string | null; notes?: string | null }) {
+  return mutate("/web/admin/alumni/edit", input);
+}
+export async function deleteAlumniAction(input: { learnerId: string }) {
+  return mutate("/web/admin/alumni/delete", input);
 }
 
 export interface MediaConsentRow { learner_id: string; learner: string; class_name: string | null; guardian_id: string; guardian: string; phone: string; state: string }

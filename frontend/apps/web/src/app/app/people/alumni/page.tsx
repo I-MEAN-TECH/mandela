@@ -21,7 +21,7 @@ export default async function AlumniPage() {
   const roster = learners.learners
     .filter((l) => l.status === "active")
     .slice(0, 300)
-    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}` }));
+    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class }));
 
   return (
     <div className="pb-6">
@@ -69,14 +69,14 @@ export default async function AlumniPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.8fr)]">
-          <AlumniRegisterCard rows={rows} />
+          <AlumniRegisterCard rows={rows} canManage={me.principal.role === "admin" || me.principal.role === "principal"} />
 
           <Card className="self-start">
             <CardHead title="Mark a learner graduated" sub="Moves learner off the active roll to Alumni" />
             {roster.length === 0 ? (
               <EmptyState title="No learners to mark" body="Alumni arrive from the active roll." />
             ) : (
-              <AlumniClient learners={roster} action={markAlumniAction} />
+              <AlumniClient learners={roster} action={markAlumniAction} canManage={me.principal.role === "admin" || me.principal.role === "principal"} />
             )}
           </Card>
         </div>

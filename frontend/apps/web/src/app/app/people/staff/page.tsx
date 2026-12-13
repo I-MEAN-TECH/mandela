@@ -4,7 +4,8 @@ import { Card, CardHead, KpiCard, EmptyState, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
-import { AddStaffForm, StaffDirectoryClient } from "../StaffRegister";
+import { StaffDirectoryClient } from "../StaffRegister";
+import { StaffEnrollCard } from "./StaffEnrollWizard";
 
 /**
  * People › Staff Register — Schoolhouse workbench: headcount KPIs,
@@ -93,10 +94,7 @@ export default async function StaffRegisterPage() {
         <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.8fr)]">
           <StaffDirectoryClient rows={rows} principalsActive={principalsActive} classCodes={classCodes} />
 
-          <Card id="new-staff-form" className="scroll-mt-6 self-start">
-            <CardHead title="Add staff member" sub="Creates an audit-logged staff record" />
-            <AddStaffForm classCodes={classCodes} />
-          </Card>
+          <StaffEnrollCard classCodes={classCodes} />
         </div>
       </div>
     </div>

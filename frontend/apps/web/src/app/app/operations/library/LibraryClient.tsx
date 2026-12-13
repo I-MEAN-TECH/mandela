@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
 import {
   addLibraryTitleAction, issueCopyAction, returnCopyAction, type LibraryData,
 } from "@/lib/api";
@@ -17,7 +18,7 @@ export function LibraryClient({
 }: {
   overdue: LibraryData["overdue"];
   most: LibraryData["most_borrowed"];
-  learners: { id: string; name: string }[];
+  learners: { id: string; name: string; class?: string | null }[];
   loans: LibraryData["loans"];
 }) {
   const router = useRouter();
@@ -152,10 +153,9 @@ export function LibraryClient({
         </div>
         <div className="grid gap-s2 border-t border-border p-s5 sm:grid-cols-4">
           <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-          <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={learner} onChange={(e) => setLearner(e.target.value)}>
-            <option value="">— learner —</option>
-            {learners.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          <div className="sm:col-span-2">
+            <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— learner —" />
+          </div>
           <input type="number" min={1} max={60} className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} />
           <div className="flex gap-s2">
             <Button variant="primary" disabled={pending} onClick={issue}>Issue</Button>

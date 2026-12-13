@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardHead, CashflowChart, Money, Button } from "@mandela/ui";
-import { payrollExportAction, type PayrollDashData } from "@/lib/api";
+import { payrollExportAction, applyLeaveProrationAction, type PayrollDashData } from "@/lib/api";
 
 /**
  * Payroll dashboard (flank batch C) — the office's month-at-a-glance:
@@ -92,6 +92,38 @@ export function ExportCsv({ month }: { month: string }) {
         {pending ? "Preparing…" : `Export ${month} CSV`}
       </Button>
       {msg ? <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
+    </div>
+  );
+}
+
+export function ProrateButton({ period }: { period: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="secondary"
+        className="min-h-[36px]"
+        disabled={pending}
+        onClick={() => {
+          setMsg(null);
+          start(async () => {
+            const r = await applyLeaveProrationAction({ period });
+            if (r && "error" in r && r.error) {
+              setMsg(r.error);
+              return;
+            }
+            const d = (r?.data ?? {}) as { confirmed?: number; total?: number };
+            setMsg(`Prorated ${d.confirmed ?? 0} of ${d.total ?? 0} runs.`);
+            router.refresh();
+          });
+        }}
+      >
+        {pending ? "Prorating…" : `Apply leave proration · ${period}`}
+      </Button>
+      {msg ? <span className="text-[12px] text-muted">{msg}</span> : null}
     </div>
   );
 }

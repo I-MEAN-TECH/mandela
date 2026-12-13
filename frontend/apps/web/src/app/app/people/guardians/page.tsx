@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getGuardians } from "@/lib/api";
+import { requireSession, requireBootstrap, getGuardians, getLearners } from "@/lib/api";
 import { Link2, MessageCircle, MessageSquareOff, Users } from "lucide-react";
 import { EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
@@ -18,6 +18,7 @@ export default async function GuardiansPage() {
   if (!(role === "admin" || role === "principal")) redirect("/app/people");
 
   const guardians = await getGuardians();
+  const learners = await getLearners();
   const data = guardians && !("error" in guardians) ? guardians : null;
   const total = data ? Number(data.stats.total) : 0;
   const wa = data ? Number(data.stats.wa) : 0;
@@ -77,7 +78,7 @@ export default async function GuardiansPage() {
         </div>
 
         {data ? (
-          <Guardians initial={data} />
+          <Guardians initial={data} learners={learners.learners} />
         ) : (
           <EmptyState
             title="Guardian register unavailable"

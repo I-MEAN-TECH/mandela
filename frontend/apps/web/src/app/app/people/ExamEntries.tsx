@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Search } from "lucide-react";
-import { Button, Card, CardHead, EmptyState, Meter, StatusPill } from "@mandela/ui";
+import { Button, Meter, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { upsertLearnerAction, type KemisReadinessData } from "@/lib/api";
@@ -18,10 +18,10 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
 
   if ("error" in data) {
     return (
-      <Card>
-        <CardHead title="KEMIS readiness" sub="Exam registration gates" />
-        <EmptyState title="Could not load readiness" body="The school database did not respond. Try again shortly." />
-      </Card>
+      <div className="rounded-[14px] border border-paper-200 bg-surface p-s5 shadow-soft">
+        <p className="microlabel">KEMIS readiness</p>
+        <p className="mt-2 text-[13px] text-muted">The school database did not respond. Try again shortly.</p>
+      </div>
     );
   }
 
@@ -40,19 +40,19 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
   const visibleLearners = filteredLearners.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   return (
-    <Card>
-      <CardHead
-        title="KEMIS readiness"
-        sub="No UPI means no national exam entry and no licence renewal"
-        action={
-          <StatusPill tone={learnerPct >= 95 ? "ok" : learnerPct >= 70 ? "warn" : "danger"}>
-            {learnerPct}% exam-ready
-          </StatusPill>
-        }
-      />
+    <div className="rounded-[14px] border border-paper-200 bg-surface shadow-soft">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-paper-200 px-s5 py-s4">
+        <div>
+          <p className="microlabel">KEMIS readiness</p>
+          <p className="mt-1 text-[13px] text-ink-600">No UPI means no national exam entry and no licence renewal</p>
+        </div>
+        <StatusPill tone={learnerPct >= 95 ? "ok" : learnerPct >= 70 ? "warn" : "danger"}>
+          {learnerPct}% exam-ready
+        </StatusPill>
+      </div>
 
       {/* Completeness meters */}
-      <div className="grid gap-3.5 border-b border-border pb-4 sm:grid-cols-2">
+      <div className="grid gap-3.5 border-b border-paper-200 px-s5 py-s4 sm:grid-cols-2">
         <MeterRow label="UPI assigned" done={L.with_upi} total={L.total} ok={learnerPct >= 95} />
         <MeterRow
           label="Birth cert entry no"
@@ -75,7 +75,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
       </div>
 
       {/* Fix-lists */}
-      <div className="grid gap-4 pt-4 lg:grid-cols-3">
+      <div className="grid gap-4 px-s5 py-s4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <p className="microlabel">Learners missing exam data · {filteredLearners.length}</p>
@@ -101,7 +101,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
           </div>
 
           {data.missing_learners.length === 0 ? (
-            <p className="rounded-[10px] border border-ok/30 bg-ok-bg px-3 py-2.5 text-[12.5px] font-semibold text-ok">
+            <p className="rounded-[10px] border border-ok/30 bg-ok/15 px-3 py-2.5 text-[12.5px] font-semibold text-ok">
               Every active learner is exam-ready.
             </p>
           ) : filteredLearners.length === 0 ? (
@@ -120,7 +120,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
                   </thead>
                   <tbody>
                     {visibleLearners.map((l) => (
-                      <tr key={l.id} className="border-t border-paper-200 first:border-t-0 hover:bg-paper-50">
+                      <tr key={l.id} className="border-t border-paper-200 first:border-t-0 hover:bg-paper-100">
                         <td className="px-3 py-2">
                           <span className="font-semibold text-ink-950">{l.name}</span>
                           <span className="ml-2 font-mono text-[10.5px] text-muted">{l.admission_no}</span>
@@ -131,7 +131,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
                             {l.missing.map((m) => (
                               <span
                                 key={m}
-                                className="rounded-full bg-warn-bg px-2 py-0.5 text-[10.5px] font-semibold text-warn"
+                                className="rounded-full bg-warn/15 px-2 py-0.5 text-[10.5px] font-semibold text-warn"
                               >
                                 {m}
                               </span>
@@ -164,7 +164,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
         <div>
           <p className="microlabel">Staff missing register fields · {data.missing_staff.length}</p>
           {data.missing_staff.length === 0 ? (
-            <p className="mt-2.5 rounded-[10px] border border-ok/30 bg-ok-bg px-3 py-2.5 text-[12.5px] font-semibold text-ok">
+            <p className="mt-2.5 rounded-[10px] border border-ok/30 bg-ok/15 px-3 py-2.5 text-[12.5px] font-semibold text-ok">
               Staff register complete.
             </p>
           ) : (
@@ -198,7 +198,7 @@ export function ExamEntriesPanel({ data }: { data: KemisReadinessData | { error:
           </p>
         </div>
       </div>
-    </Card>
+    </div>
   );
 }
 

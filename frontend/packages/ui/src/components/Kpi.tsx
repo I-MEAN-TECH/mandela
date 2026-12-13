@@ -50,7 +50,7 @@ export function KpiCard({
           ? "schoolhouse-hot border-0 text-ink-950"
           : ink
             ? "border-brand-deep bg-brand-deep text-brand-deep-contrast"
-            : "border-border bg-paper-50",
+            : "border-border bg-surface",
         className,
       )}
     >

@@ -331,6 +331,57 @@ export class WebController {
     return web.guardianDirectory(tenant.dbName, principal);
   }
 
+  /** One-form parent enrolment: person, children links and consent, audited. */
+  @Post("admin/guardians/enroll")
+  @HttpCode(200)
+  async enrollGuardian(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        fullName: z.string().trim().min(3).max(120),
+        phone: z.string().trim().min(9).max(20),
+        email: z.string().trim().email().max(160).optional().or(z.literal("")),
+        relationship: z.enum(["mother", "father", "guardian"]),
+        nationalId: z.string().trim().max(40).optional().or(z.literal("")),
+        occupation: z.string().trim().max(80).optional().or(z.literal("")),
+        town: z.string().trim().max(80).optional().or(z.literal("")),
+        postalAddress: z.string().trim().max(120).optional().or(z.literal("")),
+        notes: z.string().trim().max(400).optional().or(z.literal("")),
+        waOptIn: z.boolean(),
+        smsFallback: z.boolean(),
+        children: z.array(z.object({ learnerId: z.string().uuid(), isPrimary: z.boolean() })).max(20),
+      })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.enrollGuardian(tenant.dbName, principal, input);
+  }
+
+  /** Guardian 360 — the contact plus every child, ledger and attendance. */
+  @Get("admin/guardians/:id")
+  async guardianDetail(@Req() req: Request, @Param("id") id: string) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!web.canReadGuardianDirectory(principal.role)) throw new ForbiddenException("Only admin or principal can read the guardian register");
+    try {
+      return await web.guardianDetail(tenant.dbName, principal, id);
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
+  /** Deactivate or reactivate a guardian. Audit-logged. */
+  @Post("admin/guardians/active")
+  @HttpCode(200)
+  async guardianActive(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string().uuid(), active: z.boolean() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.setGuardianActive(tenant.dbName, principal, input);
+  }
+
   /** Create/update one guardian. Audit-logged. */
   @Post("admin/guardians/upsert")
   @HttpCode(200)
@@ -343,6 +394,12 @@ export class WebController {
         email: z.string().trim().email().max(160).optional().or(z.literal("")),
         relationship: z.enum(["mother", "father", "guardian"]),
         waOptIn: z.boolean().optional(),
+        smsFallback: z.boolean().optional(),
+        nationalId: z.string().trim().max(40).optional().or(z.literal("")),
+        occupation: z.string().trim().max(80).optional().or(z.literal("")),
+        town: z.string().trim().max(80).optional().or(z.literal("")),
+        postalAddress: z.string().trim().max(120).optional().or(z.literal("")),
+        notes: z.string().trim().max(400).optional().or(z.literal("")),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
@@ -1075,6 +1132,13 @@ export class WebController {
               phone: z.string().trim().min(9).max(20),
               email: z.string().trim().email().max(160).optional().or(z.literal("")),
               relationship: z.enum(["mother", "father", "guardian"]).default("guardian"),
+              nationalId: z.string().trim().max(40).optional().or(z.literal("")),
+              occupation: z.string().trim().max(80).optional().or(z.literal("")),
+              town: z.string().trim().max(80).optional().or(z.literal("")),
+              postalAddress: z.string().trim().max(120).optional().or(z.literal("")),
+              notes: z.string().trim().max(400).optional().or(z.literal("")),
+              waOptIn: z.boolean().optional(),
+              smsFallback: z.boolean().optional(),
             }),
           )
           .min(1)
@@ -1358,6 +1422,22 @@ export class WebController {
     return { staff: await web.listStaff(tenant.dbName, principal) };
   }
 
+  /** One staff profile (Staff 360). Leaders only. */
+  @Get("staff/:id")
+  async staffDetail(@Req() req: Request, @Param("id") id: string) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (principal.role !== "admin" && principal.role !== "principal") {
+      return { error: "Only admin or principal can view a staff profile" };
+    }
+    try {
+      return await web.staffDetail(tenant.dbName, principal, id);
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
   @Post("staff")
   @HttpCode(200)
   async createStaff(@Req() req: Request, @Body() body: unknown) {
@@ -1370,6 +1450,30 @@ export class WebController {
         classes: z.array(z.string().trim().min(1).max(20)).max(12).default([]),
         tscNo: z.string().trim().max(20).optional(),
         nationalId: z.string().trim().max(20).optional(),
+        gender: z.enum(["M", "F"]).nullish(),
+        dateOfBirth: z.string().trim().max(10).nullish(),
+        county: z.string().trim().max(60).nullish(),
+        postalAddress: z.string().trim().max(120).nullish(),
+        employmentType: z.enum(["tsc", "bom", "term", "intern"]).nullish(),
+        dateJoined: z.string().trim().max(10).nullish(),
+        designation: z.string().trim().max(80).nullish(),
+        department: z.string().trim().max(60).nullish(),
+        kraPin: z.string().trim().max(20).nullish(),
+        nssfNo: z.string().trim().max(24).nullish(),
+        shifNo: z.string().trim().max(24).nullish(),
+        bankName: z.string().trim().max(80).nullish(),
+        bankBranch: z.string().trim().max(80).nullish(),
+        bankAccountName: z.string().trim().max(120).nullish(),
+        bankAccountNo: z.string().trim().max(30).nullish(),
+        population: z.enum(["bom", "term"]).nullish(),
+        basicSalaryCents: z.number().int().min(0).max(1_000_000_000).nullish(),
+        nextOfKinName: z.string().trim().max(120).nullish(),
+        nextOfKinRelationship: z.string().trim().max(40).nullish(),
+        nextOfKinPhone: z.string().trim().max(20).nullish(),
+        bloodGroup: z.string().trim().max(10).nullish(),
+        allergies: z.string().trim().max(300).nullish(),
+        chronicConditions: z.string().trim().max(300).nullish(),
+        medicalNotes: z.string().trim().max(300).nullish(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
@@ -1435,6 +1539,28 @@ export class WebController {
         tscNo: z.string().trim().max(20).optional(),
         nationalId: z.string().trim().max(20).optional(),
         phone: z.string().trim().max(20).optional(),
+        gender: z.enum(["M", "F"]).nullish(),
+        dateOfBirth: z.string().trim().max(10).nullish(),
+        county: z.string().trim().max(60).nullish(),
+        postalAddress: z.string().trim().max(120).nullish(),
+        employmentType: z.enum(["tsc", "bom", "term", "intern"]).nullish(),
+        dateJoined: z.string().trim().max(10).nullish(),
+        designation: z.string().trim().max(80).nullish(),
+        kraPin: z.string().trim().max(20).nullish(),
+        nssfNo: z.string().trim().max(24).nullish(),
+        shifNo: z.string().trim().max(24).nullish(),
+        bankName: z.string().trim().max(80).nullish(),
+        bankBranch: z.string().trim().max(80).nullish(),
+        bankAccountName: z.string().trim().max(120).nullish(),
+        bankAccountNo: z.string().trim().max(30).nullish(),
+        nextOfKinName: z.string().trim().max(120).nullish(),
+        nextOfKinRelationship: z.string().trim().max(40).nullish(),
+        nextOfKinPhone: z.string().trim().max(20).nullish(),
+        bloodGroup: z.string().trim().max(10).nullish(),
+        allergies: z.string().trim().max(300).nullish(),
+        chronicConditions: z.string().trim().max(300).nullish(),
+        medicalNotes: z.string().trim().max(300).nullish(),
+        department: z.string().trim().max(60).nullish(),
       })
       .refine((v) => Object.keys(v).length > 1, { message: "Nothing to update" })
       .parse(body);
@@ -1940,6 +2066,9 @@ export class WebController {
     const input = z.object({
       learnerId: z.string().uuid(), summary: z.string().min(4).max(1000),
       referral: z.string().max(300).nullable().optional(),
+      severity: z.enum(["low", "medium", "high", "critical"]).optional(),
+      followUpOn: z.string().max(10).nullable().optional(),
+      assignedTo: z.string().uuid().nullable().optional(),
     }).parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
@@ -1968,6 +2097,40 @@ export class WebController {
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.closeCase(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/counselling/delete")
+  @HttpCode(200)
+  async counsellingDelete(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string().uuid() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.deleteCounsellingCase(tenant.dbName, principal, input.id);
+  }
+
+  @Post("admin/discipline/delete")
+  @HttpCode(200)
+  async disciplineDelete(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string().uuid() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.deleteIncident(tenant.dbName, principal, input.id);
+  }
+
+  @Post("admin/discipline/edit")
+  @HttpCode(200)
+  async disciplineEdit(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({
+      id: z.string().uuid(), kind: z.enum(["merit", "demerit"]).optional(),
+      category: z.string().min(2).max(60).optional(), points: z.number().int().min(1).max(100).optional(),
+      description: z.string().min(3).max(1000).optional(), action: z.string().max(300).nullable().optional(),
+    }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.editIncident(tenant.dbName, principal, input);
   }
 
   // --------------------------- ㉔ Events & Calendar -------------------------
@@ -2490,6 +2653,80 @@ export class WebController {
     return web.decideLeave(tenant.dbName, principal, input);
   }
 
+  @Post("admin/hr/leave/cancel")
+  @HttpCode(200)
+  async leaveCancel(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({ id: z.string().uuid(), reason: z.string().min(4) })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.cancelLeave(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/hr/leave/rule")
+  @HttpCode(200)
+  async leaveRule(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({ kind: z.enum(["annual", "sick", "maternity", "paternity", "compassionate", "other"]), days: z.number().int().min(0).max(365), note: z.string().nullable().optional() })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.updateLeaveRule(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/hr/leave/edit")
+  @HttpCode(200)
+  async leaveEdit(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({ id: z.string().uuid(), startsOn: z.string().min(8), endsOn: z.string().min(8), reason: z.string().default(""), coverStaffId: z.string().uuid().nullable().optional(), coverNote: z.string().nullable().optional() })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.editLeave(tenant.dbName, principal, input);
+  }
+
+  @Get("admin/hr/attendance")
+  async staffAttendance(@Req() req: Request, @Query("day") day?: string) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    const d = day && day.length >= 8 ? day : new Date().toISOString().slice(0, 10);
+    return { rows: await web.listStaffAttendance(tenant.dbName, principal, d), day: d };
+  }
+
+  @Post("admin/hr/attendance/mark")
+  @HttpCode(200)
+  async staffAttendanceMark(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({ day: z.string().min(8), marks: z.array(z.object({ staffId: z.string().uuid(), mark: z.enum(["present", "absent", "late", "on_leave"]), note: z.string().optional() })) })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.markStaffAttendance(tenant.dbName, principal, input);
+  }
+
+  @Get("admin/notifications")
+  async notifications(@Req() req: Request) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return { rows: await web.listStaffNotifications(tenant.dbName, principal) };
+  }
+
+  @Post("admin/notifications/read")
+  @HttpCode(200)
+  async notificationsRead(@Req() req: Request) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.markStaffNotificationsRead(tenant.dbName, principal);
+  }
+
   @Get("admin/timetable")
   async timetable(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
@@ -2744,6 +2981,16 @@ export class WebController {
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.upsertExamEntry(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/exam-entries/delete")
+  @HttpCode(200)
+  async examEntryDelete(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string().uuid() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.deleteExamEntry(tenant.dbName, principal, input.id);
   }
 
   @Post("admin/learners/move-class")
@@ -3185,11 +3432,45 @@ export class WebController {
   @Post("admin/alumni/mark")
   @HttpCode(200)
   async alumniMark(@Req() req: Request, @Body() body: unknown) {
-    const input = parseInput(z.object({ learnerId: z.string().min(1), graduatedOn: z.string().min(4), finalClass: z.string().optional().nullable(), mentorAvailable: z.boolean().optional(), notes: z.string().optional().nullable() }), body);
+    const input = parseInput(z.object({
+      learnerId: z.string().min(1), graduatedOn: z.string().min(4),
+      finalClass: z.string().optional().nullable(), mentorAvailable: z.boolean().optional(),
+      notes: z.string().optional().nullable(), email: z.string().optional().nullable(),
+      phone: z.string().optional().nullable(), currentInstitution: z.string().optional().nullable(),
+      occupation: z.string().optional().nullable(), mentorTopics: z.string().optional().nullable(),
+      directoryVisible: z.boolean().optional(),
+    }), body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.markAlumni(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/alumni/edit")
+  @HttpCode(200)
+  async alumniEdit(@Req() req: Request, @Body() body: unknown) {
+    const input = parseInput(z.object({
+      learnerId: z.string().min(1), graduatedOn: z.string().optional(),
+      finalClass: z.string().optional().nullable(), mentorAvailable: z.boolean().optional(),
+      directoryVisible: z.boolean().optional(), email: z.string().optional().nullable(),
+      phone: z.string().optional().nullable(), currentInstitution: z.string().optional().nullable(),
+      occupation: z.string().optional().nullable(), mentorTopics: z.string().optional().nullable(),
+      notes: z.string().optional().nullable(),
+    }), body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.editAlumni(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/alumni/delete")
+  @HttpCode(200)
+  async alumniDelete(@Req() req: Request, @Body() body: unknown) {
+    const input = parseInput(z.object({ learnerId: z.string().min(1) }), body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.deleteAlumni(tenant.dbName, principal, input.learnerId);
   }
 
   @Get("admin/media-consent")
@@ -3756,6 +4037,23 @@ export class WebController {
       body,
     );
     return web.admitLearnerWithLink(tenant.dbName, principal, input);
+  }
+
+  /** Leaders: issue the family link code + welcome WhatsApp for a learner on the roll. */
+  @Post("people/family-link")
+  @HttpCode(200)
+  async familyLink(@Req() req: Request, @Body() body: unknown) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    const input = parseInput(
+      z.object({
+        learnerId: z.string().uuid(),
+        guardianId: z.string().uuid().nullish(),
+      }),
+      body,
+    );
+    return web.issueFamilyLink(tenant.dbName, principal, input);
   }
 
   /** Profile/Pulse: does the signed-in account hold the Principal hat? */

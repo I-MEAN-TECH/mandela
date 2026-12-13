@@ -20,7 +20,8 @@ export default async function ExamEntriesPage() {
   if (!(role === "admin" || role === "principal")) redirect("/app/people");
 
   const [kemis, candidates] = await Promise.all([getKemisReadiness(), getExamEntries()]);
-
+  const entryCount =
+    !("error" in candidates) && candidates.ok ? candidates.rows.length : 0;
   return (
     <div className="pb-6">
       <SerifHeader

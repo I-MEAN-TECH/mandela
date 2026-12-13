@@ -9,7 +9,7 @@ import { notifyToast } from "@/components/ToastHost";
 
 const TEMPLATE =
   "admission_no,first_name,middle_name,last_name,gender,dob,class,stream,guardian_name,guardian_phone,guardian_email,boarding\n" +
-  "ADM-021,Amina,,Wanjiru,F,2013-04-12,G7B,,Gace Wanjiru,254711000111,gace@example.com,false\n" +
+  "ADM-021,Amina,,Wanjiru,F,2013-04-12,G7B,,Grace Wanjiru,254711000111,grace@example.com,false\n" +
   ",Brian,Otis,Omondi,M,2012-09-30,G8A,,Grace Otieno,0722 555 666,,true\n";
 
 export function ImportClient() {
@@ -81,7 +81,7 @@ export function ImportClient() {
           <textarea
             className="mt-2 min-h-[110px] w-full rounded-[10px] border border-border bg-surface px-3 py-2 font-mono text-[12px] text-ink-950 outline-none focus:border-ink-950"
             placeholder={
-              "admission_no,first_name,last_name,gender,dob,class,guardian_name,guardian_phone,boarding\nADM-021,Amina,Wanjiru,F,2013-04-12,G7B,Gace Wanjiru,254711000111,false"
+              "admission_no,first_name,last_name,gender,dob,class,guardian_name,guardian_phone,boarding\nADM-021,Amina,Wanjiru,F,2013-04-12,G7B,Grace Wanjiru,254711000111,false"
             }
             value={csv}
             onChange={(e) => setCsv(e.target.value)}

@@ -95,8 +95,9 @@ export default async function HrPage() {
 
         <HrClient
           data={hr}
-          staff={activeStaff.filter((s) => s.active).map((s) => ({ id: s.id, name: s.full_name, role: s.role }))}
+          staff={activeStaff.filter((s) => s.active).map((s) => ({ id: s.id, name: s.full_name, role: s.role, department: s.department ?? null }))}
           canDecide={me.principal.role === "admin" || me.principal.role === "principal"}
+          canManageRules={me.principal.role === "admin"}
         />
       </div>
     </div>

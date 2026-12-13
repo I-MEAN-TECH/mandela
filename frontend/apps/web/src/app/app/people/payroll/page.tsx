@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { noun } from "@/lib/plural";
 import { AppLiveBar } from "../../LiveBar";
-import { PayrollChart, StatutoryChecklist, ExportCsv } from "./PayrollDashClient";
+import { PayrollChart, StatutoryChecklist, ExportCsv, ProrateButton } from "./PayrollDashClient";
 
 /**
  * Payroll dashboard (flank batch C) — salaries due vs collected, staff paid,
@@ -60,6 +60,7 @@ export default async function PayrollDashPage() {
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <ExportCsv month={dash.month} />
+        <ProrateButton period={dash.month} />
         <Link href="/app/money/payroll" className="text-[13px] font-semibold text-pine-700 underline-offset-4 hover:underline">
           Open payroll runs &amp; contracts →
         </Link>

@@ -2,12 +2,12 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Pencil, X } from "lucide-react";
 import { Button, Card, CardHead, DataTable, EmptyState, StatusPill } from "@mandela/ui";
-import { ErrorSummary, Field, useForm, inputCls } from "@/components/Form";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
-import { createStaffAction, updateStaffAction, type StaffRow } from "@/lib/api";
+import { updateStaffAction, type StaffRow } from "@/lib/api";
 
 const inputCx =
   "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 placeholder:text-ink-400 focus:border-ink-950 focus:outline-none";
@@ -65,7 +65,7 @@ export function StaffDirectoryClient({
       if (roleGroup === "finance" && !["bursar", "counter"].includes(s.role)) return false;
       if (roleGroup === "support" && ["teacher", "admin", "principal", "bursar", "counter"].includes(s.role)) return false;
       if (q) {
-        const hay = `${s.full_name} ${s.role} ${s.email ?? ""} ${s.phone ?? ""} ${s.tsc_no ?? ""} ${s.national_id ?? ""} ${s.classes ?? ""}`.toLowerCase();
+        const hay = `${s.full_name} ${s.role} ${s.email ?? ""} ${s.phone ?? ""} ${s.tsc_no ?? ""} ${s.national_id ?? ""} ${s.kra_pin ?? ""} ${s.designation ?? ""} ${s.classes ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -81,14 +81,17 @@ export function StaffDirectoryClient({
       const safe = /^[=+@-]/.test(value) ? `'${value}` : value;
       return `"${safe.replaceAll('"', '""')}"`;
     };
-    const header = ["Name", "Role", "Email", "Phone", "TSC No", "National ID", "Classes", "Status"];
+    const header = ["Name", "Role", "Employed by", "Designation", "Email", "Phone", "TSC No", "National ID", "KRA PIN", "Classes", "Status"];
     const body = filtered.map((s) => [
       s.full_name,
       s.role,
+      s.employment_type ?? "",
+      s.designation ?? "",
       s.email ?? "",
       s.phone ?? "",
       s.tsc_no ?? "",
       s.national_id ?? "",
+      s.kra_pin ?? "",
       s.classes ?? "",
       s.active ? "Active" : "Inactive",
     ]);
@@ -241,6 +244,12 @@ export function StaffDirectoryClient({
                 status: <StatusPill tone={s.active ? "ok" : "neutral"}>{s.active ? "Active" : "Inactive"}</StatusPill>,
                 actions: (
                   <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                    <Link
+                      href={`/app/people/staff/${s.id}`}
+                      className="inline-flex min-h-[36px] items-center rounded-[8px] px-2.5 text-[11.5px] font-semibold text-pine-700 hover:bg-paper-100 sm:min-h-[32px]"
+                    >
+                      View
+                    </Link>
                     <button
                       type="button"
                       onClick={() => setEditing(s)}
@@ -303,6 +312,28 @@ function EditStaffDialog({
   const [classes, setClasses] = useState(staff.classes ?? "");
   const [tscNo, setTscNo] = useState(staff.tsc_no ?? "");
   const [nationalId, setNationalId] = useState(staff.national_id ?? "");
+  const [gender, setGender] = useState(staff.gender ?? "");
+  const [dateOfBirth, setDateOfBirth] = useState((staff.date_of_birth ?? "").slice(0, 10));
+  const [county, setCounty] = useState(staff.county ?? "");
+  const [postalAddress, setPostalAddress] = useState(staff.postal_address ?? "");
+  const [employmentType, setEmploymentType] = useState(staff.employment_type ?? "");
+  const [dateJoined, setDateJoined] = useState((staff.date_joined ?? "").slice(0, 10));
+  const [designation, setDesignation] = useState(staff.designation ?? "");
+  const [department, setDepartment] = useState(staff.department ?? "");
+  const [kraPin, setKraPin] = useState(staff.kra_pin ?? "");
+  const [nssfNo, setNssfNo] = useState(staff.nssf_no ?? "");
+  const [shifNo, setShifNo] = useState(staff.shif_no ?? "");
+  const [bankName, setBankName] = useState(staff.bank_name ?? "");
+  const [bankBranch, setBankBranch] = useState(staff.bank_branch ?? "");
+  const [bankAccountName, setBankAccountName] = useState(staff.bank_account_name ?? "");
+  const [bankAccountNo, setBankAccountNo] = useState(staff.bank_account_no ?? "");
+  const [nokName, setNokName] = useState(staff.next_of_kin_name ?? "");
+  const [nokRel, setNokRel] = useState(staff.next_of_kin_relationship ?? "");
+  const [nokPhone, setNokPhone] = useState(staff.next_of_kin_phone ?? "");
+  const [bloodGroup, setBloodGroup] = useState(staff.blood_group ?? "");
+  const [allergies, setAllergies] = useState(staff.allergies ?? "");
+  const [chronic, setChronic] = useState(staff.chronic_conditions ?? "");
+  const [medNotes, setMedNotes] = useState(staff.medical_notes ?? "");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -320,6 +351,28 @@ function EditStaffDialog({
         .filter(Boolean),
       tscNo: tscNo.trim() || undefined,
       nationalId: nationalId.trim() || undefined,
+      gender: gender === "M" || gender === "F" ? gender : null,
+      dateOfBirth: dateOfBirth || null,
+      county: county.trim() || null,
+      postalAddress: postalAddress.trim() || null,
+      employmentType: (employmentType || null) as "tsc" | "bom" | "term" | "intern" | null,
+      dateJoined: dateJoined || null,
+      designation: designation.trim() || null,
+      department: department.trim() || null,
+      kraPin: kraPin.trim() || null,
+      nssfNo: nssfNo.trim() || null,
+      shifNo: shifNo.trim() || null,
+      bankName: bankName.trim() || null,
+      bankBranch: bankBranch.trim() || null,
+      bankAccountName: bankAccountName.trim() || null,
+      bankAccountNo: bankAccountNo.trim() || null,
+      nextOfKinName: nokName.trim() || null,
+      nextOfKinRelationship: nokRel.trim() || null,
+      nextOfKinPhone: nokPhone.trim() || null,
+      bloodGroup: bloodGroup.trim() || null,
+      allergies: allergies.trim() || null,
+      chronicConditions: chronic.trim() || null,
+      medicalNotes: medNotes.trim() || null,
     });
     setSaving(false);
     if (!res.ok) {
@@ -341,7 +394,7 @@ function EditStaffDialog({
       onClick={onClose}
     >
       <form
-        className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5"
+        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius)] border border-border bg-surface p-5"
         onClick={(e) => e.stopPropagation()}
         onSubmit={submit}
       >
@@ -410,6 +463,132 @@ function EditStaffDialog({
               <input id="es-nid" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className={inputCx} />
             </div>
           </div>
+
+          <fieldset className="grid gap-2 rounded-[10px] border border-border bg-paper-50 p-2.5">
+            <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Person and employment
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="es-gender" className={labelCx}>Gender</label>
+                <select id="es-gender" value={gender} onChange={(e) => setGender(e.target.value)} className={inputCx}>
+                  <option value="">Not set</option>
+                  <option value="F">Female</option>
+                  <option value="M">Male</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="es-dob" className={labelCx}>Date of birth</label>
+                <input id="es-dob" type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-emptype" className={labelCx}>Employed by</label>
+                <select id="es-emptype" value={employmentType} onChange={(e) => setEmploymentType(e.target.value)} className={inputCx}>
+                  <option value="">Not set</option>
+                  <option value="tsc">TSC</option>
+                  <option value="bom">Board of Management</option>
+                  <option value="term">Term contract</option>
+                  <option value="intern">Intern</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="es-joined" className={labelCx}>Date joined</label>
+                <input id="es-joined" type="date" value={dateJoined} onChange={(e) => setDateJoined(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-desig" className={labelCx}>Designation</label>
+                <input id="es-desig" value={designation} onChange={(e) => setDesignation(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-dept" className={labelCx}>Department</label>
+                <input id="es-dept" value={department} onChange={(e) => setDepartment(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-county" className={labelCx}>Town / county</label>
+                <input id="es-county" value={county} onChange={(e) => setCounty(e.target.value)} className={inputCx} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="es-postal" className={labelCx}>Postal address</label>
+              <input id="es-postal" value={postalAddress} onChange={(e) => setPostalAddress(e.target.value)} className={inputCx} />
+            </div>
+          </fieldset>
+
+          <fieldset className="grid gap-2 rounded-[10px] border border-border bg-paper-50 p-2.5">
+            <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Payroll and statutory
+            </legend>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="es-kra" className={labelCx}>KRA PIN</label>
+                <input id="es-kra" value={kraPin} onChange={(e) => setKraPin(e.target.value.toUpperCase())} className={`${inputCx} font-mono`} />
+              </div>
+              <div>
+                <label htmlFor="es-nssf" className={labelCx}>NSSF</label>
+                <input id="es-nssf" value={nssfNo} onChange={(e) => setNssfNo(e.target.value)} className={`${inputCx} font-mono`} />
+              </div>
+              <div>
+                <label htmlFor="es-shif" className={labelCx}>SHIF / NHIF</label>
+                <input id="es-shif" value={shifNo} onChange={(e) => setShifNo(e.target.value)} className={`${inputCx} font-mono`} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="es-bank" className={labelCx}>Bank</label>
+                <input id="es-bank" value={bankName} onChange={(e) => setBankName(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-branch" className={labelCx}>Branch</label>
+                <input id="es-branch" value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-accname" className={labelCx}>Account name</label>
+                <input id="es-accname" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-accno" className={labelCx}>Account number</label>
+                <input id="es-accno" value={bankAccountNo} onChange={(e) => setBankAccountNo(e.target.value)} className={`${inputCx} font-mono`} />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="grid gap-2 rounded-[10px] border border-border bg-paper-50 p-2.5">
+            <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Emergency and health
+            </legend>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="es-nok" className={labelCx}>Next of kin</label>
+                <input id="es-nok" value={nokName} onChange={(e) => setNokName(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-nokrel" className={labelCx}>Relationship</label>
+                <input id="es-nokrel" value={nokRel} onChange={(e) => setNokRel(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-nokphone" className={labelCx}>Phone</label>
+                <input id="es-nokphone" value={nokPhone} onChange={(e) => setNokPhone(e.target.value)} className={inputCx} />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="es-blood" className={labelCx}>Blood group</label>
+                <input id="es-blood" value={bloodGroup} onChange={(e) => setBloodGroup(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-allergy" className={labelCx}>Allergies</label>
+                <input id="es-allergy" value={allergies} onChange={(e) => setAllergies(e.target.value)} className={inputCx} />
+              </div>
+              <div>
+                <label htmlFor="es-chronic" className={labelCx}>Chronic</label>
+                <input id="es-chronic" value={chronic} onChange={(e) => setChronic(e.target.value)} className={inputCx} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="es-med" className={labelCx}>Medical note</label>
+              <input id="es-med" value={medNotes} onChange={(e) => setMedNotes(e.target.value)} className={inputCx} />
+            </div>
+          </fieldset>
         </div>
 
         {err ? <p className="mt-2.5 text-[12.5px] font-semibold text-danger">{err}</p> : null}
@@ -424,122 +603,6 @@ function EditStaffDialog({
         </div>
       </form>
     </div>
-  );
-}
-
-export function AddStaffForm({ classCodes }: { classCodes: { code: string; name: string }[] }) {
-  const router = useRouter();
-  const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-
-  const form = useForm({
-    fields: {
-      fullName: {
-        label: "Full name",
-        required: true,
-        validate: (v) => (v.trim().length < 3 ? "must be at least 3 characters" : null),
-      },
-      email: {
-        label: "School email",
-        required: true,
-        validate: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : "must look like name@school"),
-      },
-      phone: {
-        label: "Phone",
-        validate: (v) => {
-          if (!v.trim()) return null;
-          const digits = v.replace(/\D/g, "");
-          return /^(?:254|\+254|0)?[17]\d{8}$/.test(digits) ? null : "must be a Kenyan number, e.g. 0712 345 678";
-        },
-      },
-      role: { label: "Role" },
-      classes: { label: "Classes" },
-      tscNo: { label: "TSC number" },
-      nationalId: { label: "National ID" },
-    },
-    initial: { role: "teacher" },
-    onSubmit: (values) =>
-      start(async () => {
-        const res = await createStaffAction({
-          fullName: (values.fullName ?? "").trim(),
-          email: (values.email ?? "").trim(),
-          phone: values.phone ? values.phone.trim() : undefined,
-          role: values.role || "teacher",
-          classes: values.classes ? values.classes.split(",").map((c) => c.trim()).filter(Boolean) : [],
-          tscNo: values.tscNo ? values.tscNo.trim() : undefined,
-          nationalId: values.nationalId ? values.nationalId.trim() : undefined,
-        });
-        if (res.ok) {
-          const name = (values.fullName ?? "").trim();
-          setMsg(`${name} added to the register.`);
-          notifyToast({ tone: "ok", title: "Staff member added", body: `${name} added to register.` });
-          form.reset();
-          router.refresh();
-        } else {
-          const err = res.error ?? "Could not add staff";
-          setMsg(err);
-          notifyToast({ tone: "danger", title: "Could not add staff", body: err });
-        }
-      }),
-  });
-
-  return (
-    <form onSubmit={form.handleSubmit} noValidate className="grid gap-2.5">
-      <ErrorSummary errors={form.summary} />
-
-      <Field name="fullName" label="Full name" error={form.errorFor("fullName")}>
-        <input {...form.bind("fullName")} autoComplete="off" className={inputCls(Boolean(form.errorFor("fullName")))} />
-      </Field>
-
-      <Field name="email" label="School email" hint="This is how the staff member signs in" error={form.errorFor("email")}>
-        <input {...form.bind("email")} type="email" autoComplete="off" className={inputCls(Boolean(form.errorFor("email")))} />
-      </Field>
-
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <Field name="phone" label="Phone" optional hint="07… / +2547…" error={form.errorFor("phone")}>
-          <input {...form.bind("phone")} type="tel" autoComplete="off" className={inputCls(Boolean(form.errorFor("phone")))} />
-        </Field>
-
-        <Field name="role" label="Role" error={form.errorFor("role")}>
-          <select {...form.bind("role")} className={inputCls(Boolean(form.errorFor("role")))}>
-            {ROLES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
-      <Field
-        name="classes"
-        label="Classes taught"
-        optional
-        hint={classCodes.length > 0 ? `Codes: ${classCodes.map((c) => c.code).join(", ")}` : "Leave empty for non-teaching roles"}
-        error={form.errorFor("classes")}
-      >
-        <input {...form.bind("classes")} autoComplete="off" className={inputCls(Boolean(form.errorFor("classes")))} />
-      </Field>
-
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <Field name="tscNo" label="TSC number" optional error={form.errorFor("tscNo")}>
-          <input {...form.bind("tscNo")} autoComplete="off" className={inputCls(Boolean(form.errorFor("tscNo")))} />
-        </Field>
-        <Field name="nationalId" label="National ID" optional error={form.errorFor("nationalId")}>
-          <input {...form.bind("nationalId")} autoComplete="off" className={inputCls(Boolean(form.errorFor("nationalId")))} />
-        </Field>
-      </div>
-
-      {msg ? (
-        <p role="status" className={`text-[12.5px] font-semibold ${msg.endsWith("register.") ? "text-ok" : "text-danger"}`}>
-          {msg}
-        </p>
-      ) : null}
-
-      <Button variant="primary" size="sm" className="h-10 rounded-[12px]" type="submit" disabled={pending}>
-        {pending ? "Adding…" : "Add to register"}
-      </Button>
-    </form>
   );
 }
 

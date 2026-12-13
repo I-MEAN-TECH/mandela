@@ -1,11 +1,19 @@
-import { requireSession, requireBootstrap, getAdmissions, getAdmissionsAnalytics, getCurriculumSetup } from "@/lib/api";
+import {
+  requireSession,
+  requireBootstrap,
+  getAdmissions,
+  getAdmissionsAnalytics,
+  getCurriculumSetup,
+  getClassesResult,
+  getGuardians,
+} from "@/lib/api";
 import { GraduationCap, PhoneCall, TrendingUp, UserPlus } from "lucide-react";
 import { EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
 import { AppLiveBar } from "../../LiveBar";
 import { FunnelBoard, NewInquiryForm } from "./AdmissionsClient";
-import { DirectAdmissionForm } from "./DirectAdmissionForm";
+import { AdmitLearnerCard } from "./AdmitLearnerCard";
 import { AdmissionsCharts } from "./AdmissionsCharts";
 
 /**
@@ -18,7 +26,14 @@ export default async function AdmissionsPage() {
     redirect("/app");
   }
   const boot = await requireBootstrap();
-  const [adm, cur, ana] = await Promise.all([getAdmissions(), getCurriculumSetup(), getAdmissionsAnalytics()]);
+  const canEnrol = ["admin", "principal"].includes(me.principal.role ?? "");
+  const [adm, cur, ana, classesRes, guardiansRes] = await Promise.all([
+    getAdmissions(),
+    getCurriculumSetup(),
+    getAdmissionsAnalytics(),
+    getClassesResult(),
+    canEnrol ? getGuardians() : Promise.resolve(null),
+  ]);
   if ("error" in adm) {
     return (
       <div className="pb-6">
@@ -41,7 +56,12 @@ export default async function AdmissionsPage() {
   const followups = adm.rows.filter(
     (r) => r.next_followup_on && r.stage !== "enrolled" && r.stage !== "lost" && r.next_followup_on <= today,
   );
+  const classRows = "error" in classesRes ? [] : classesRes.classes;
   const classOptions = "error" in cur ? [] : cur.classes.map((c) => ({ id: c.id, name: c.name }));
+  const existingGuardians =
+    guardiansRes && !("error" in guardiansRes)
+      ? guardiansRes.guardians.map((g) => ({ id: g.id, full_name: g.full_name, phone: g.phone }))
+      : [];
   const packOptions = "error" in cur ? [] : cur.packs.filter((p) => p.enabled).map((p) => ({ code: p.code, name: p.name }));
   const conversion = "ok" in ana && ana.ok ? ana.conversion : 0;
 
@@ -103,9 +123,7 @@ export default async function AdmissionsPage() {
         <FunnelBoard rows={adm.rows} classes={classOptions} />
 
         <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
-          {["admin", "principal"].includes(me.principal.role ?? "") ? (
-            <DirectAdmissionForm classes={classOptions} />
-          ) : null}
+          {canEnrol ? <AdmitLearnerCard classes={classRows} existingGuardians={existingGuardians} /> : null}
           <NewInquiryForm packs={packOptions} />
         </div>
       </div>

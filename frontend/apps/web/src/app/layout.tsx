@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans, Poppins, Geist_Mono } from "next/font/google";
 import { SwRegister } from "@/components/SwRegister";
+import { StaleActionRecovery } from "@/components/StaleActionRecovery";
 import { viewBootstrapScript } from "@mandela/ui";
 import { getBootstrapSafe } from "@/lib/api";
 import { deriveAmbient, isHex6, PRODUCT_DEFAULTS } from "@/lib/schoolTheme";
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <ThemeVars theme={boot?.theme} />
         {children}
+        <StaleActionRecovery />
         <SwRegister />
         {/* View mode (Cards ⇄ List): apply the stored per-section choice
             before first paint — no flash of cards for list readers. */}

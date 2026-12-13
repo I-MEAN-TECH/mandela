@@ -1,5 +1,6 @@
-import { requireSession, requireBootstrap, getLearner360, getClasses } from "@/lib/api";
+import { requireSession, requireBootstrap, getLearner360, getClasses, getGuardians, getExamEntries } from "@/lib/api";
 import { LearnerStatusToggle } from "../LearnerActions";
+import { BackButton } from "@/components/BackButton";
 import { GuardianRelationshipRow, LinkGuardianForm, ClassMoveForm } from "./Learner360Actions";
 import { Card, CardHead, KpiCard, Money, SerifHeader, StatusPill } from "@mandela/ui";
 import { redirect } from "next/navigation";
@@ -28,6 +29,20 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
     );
   }
   const classes = await getClasses();
+  const examEntriesRaw = await getExamEntries();
+  const examEntries =
+    examEntriesRaw && !("error" in examEntriesRaw) && examEntriesRaw.ok
+      ? examEntriesRaw.rows.filter((r) => r.learner_id === id)
+      : [];
+  const canEdit = me.principal.role === "admin" || me.principal.role === "principal";
+  const linkedIds = new Set(data.guardians.map((g) => g.id));
+  const allGuardians = canEdit ? await getGuardians() : null;
+  const guardianOptions =
+    allGuardians && !("error" in allGuardians)
+      ? allGuardians.guardians
+          .filter((g) => !linkedIds.has(g.id))
+          .map((g) => ({ id: g.id, label: `${g.full_name} · ${g.phone}` }))
+      : [];
 
   const l = data.learner;
   const ledger = data.ledger;
@@ -39,11 +54,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
         crumb="People / Learner 360"
         title={<>{l.name}</>}
         sub={`Adm ${l.admission_no}${l.upi ? ` · UPI ${l.upi}` : ""}${l.class_name ? ` · ${l.class_name}` : ""}${l.boarding ? " · boarder" : ""}`}
-        actions={
-          <Link href="/app/people/learners" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
-            Roster
-          </Link>
-        }
+        actions={<BackButton href="/app/people/learners" />}
       />
 
       <div className="grid gap-s3h xl:grid-cols-[1fr_340px]">
@@ -97,12 +108,86 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
                 ))}
               </div>
             )}
-            {me.principal.role === "admin" || me.principal.role === "principal" ? (
+            {canEdit ? (
               <div className="border-t border-paper-200 px-s5 py-s4">
-                <LinkGuardianForm learnerId={id} guardians={[]} />
+                {guardianOptions.length > 0 ? (
+                  <LinkGuardianForm learnerId={id} guardians={guardianOptions} />
+                ) : (
+                  <p className="text-[12px] text-muted">
+                    Every guardian on file is already linked. Add a new guardian from Guardians &amp; Parents first.
+                  </p>
+                )}
               </div>
             ) : null}
           </Card>
+
+          <Card>
+            <CardHead
+              title="Family"
+              sub="Children who share a guardian with this learner — siblings come from the guardian phone."
+            />
+            {data.siblings.length === 0 ? (
+              <p className="p-s5 text-sm text-muted">No sibling on this roll.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-paper-200 px-s5 pb-s4">
+                {data.siblings.map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <Link href={`/app/people/learners/${s.id}`} className="font-semibold text-ink-950 underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
+                      {s.name}
+                    </Link>
+                    <span className="text-[12px] text-muted">
+                      <span className="font-mono">{s.admission_no}</span> · {s.class_name ?? "No class"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <div className="grid gap-s3h lg:grid-cols-2">
+            <Card>
+              <CardHead title="Attendance" sub="Last 14 school days recorded for this learner." />
+              {data.attendanceDays.length === 0 ? (
+                <p className="p-s5 text-sm text-muted">No attendance recorded yet.</p>
+              ) : (
+                <ul className="flex flex-wrap gap-s2 px-s5 pb-s4">
+                  {data.attendanceDays.map((d) => (
+                    <li key={d.day} className="flex items-center gap-2 rounded-pill border border-paper-200 px-2.5 py-1 text-[12px]">
+                      <span className="text-muted">{d.day.slice(5)}</span>
+                      <StatusPill
+                        tone={d.mark === "present" ? "ok" : d.mark === "absent" ? "danger" : d.mark === "late" ? "warn" : "neutral"}
+                      >
+                        {d.mark}
+                      </StatusPill>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card>
+              <CardHead title="Conduct" sub="Merits and demerits from the Conduct & Welfare record." />
+              {data.incidents.length === 0 ? (
+                <p className="p-s5 text-sm text-muted">No conduct record yet.</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-paper-200 px-s5 pb-s4">
+                  {data.incidents.map((i) => (
+                    <li key={i.id} className="py-2.5 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusPill tone={i.kind === "merit" ? "ok" : "danger"}>{i.kind}</StatusPill>
+                        <span className="text-[12px] text-muted">{i.occurred_on}</span>
+                      </div>
+                      <p className="mt-1 text-[13px] text-ink-900">{i.description}</p>
+                      <p className="text-[11.5px] text-muted">
+                        {i.category} · {i.points} pt
+                        {i.recorded_by_name ? ` · ${i.recorded_by_name}` : ""}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
 
           <Card>
             <CardHead title="Sections" sub="Every hat the learner wears beyond the classroom." />
@@ -116,7 +201,64 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
               </div>
             )}
           </Card>
-        </div>          <Card>
+        </div>
+
+        <div className="flex flex-col gap-s3h">
+          <Card>
+            <CardHead title="Exams" sub="Candidate numbers and exam entries for this learner." />
+            {examEntries.length === 0 ? (
+              <p className="p-s5 text-sm text-muted">
+                No exam entry yet.{" "}
+                <Link href="/app/people/exam-entries" className="underline">Register one</Link>.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-paper-200 px-s5 pb-s4">
+                {examEntries.map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold text-ink-950">{e.exam_name}</span>
+                      <span className="text-[11.5px] text-muted">
+                        {e.curriculum.toUpperCase()} · {e.exam_year}
+                      </span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-mono text-[12px] text-ink-950">{e.candidate_no ?? "no no."}</span>
+                      <StatusPill tone={e.status === "entered" ? "ok" : e.status === "withdrawn" ? "danger" : "neutral"}>{e.status}</StatusPill>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card>
+            <CardHead title="Fees · this term" sub="Every charge on the ledger, with the consent state of each optional item." />
+            {data.ledgerLines.length === 0 ? (
+              <p className="p-s5 text-sm text-muted">No fee item billed this term.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-paper-200 px-s5 pb-s4">
+                {data.ledgerLines.map((line) => (
+                  <li key={line.name} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] text-ink-950">{line.name}</span>
+                      <span className="text-[11.5px] text-muted">
+                        {line.is_optional ? `optional · consent ${line.consent}` : "required"} · {line.source}
+                      </span>
+                    </span>
+                    <Money cents={line.amount_cents} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {ledger ? (
+              <div className="border-t border-paper-200 px-s5 py-s4 text-[13px] text-ink-950">
+                Billed <Money cents={ledger.billed_cents} /> · Paid <Money cents={ledger.paid_cents} /> · Balance{" "}
+                <Money cents={ledger.balance_cents} />
+              </div>
+            ) : null}
+          </Card>
+
+          <Card>
             <CardHead title="Record" sub="Identity as data · hand the parent real paper" />
           <dl className="flex flex-col gap-s2 px-s5 pb-s5 text-sm">
             <Row k="Status" v={<StatusPill tone={l.status === "active" ? "ok" : "neutral"}>{l.status}</StatusPill>} />
@@ -178,6 +320,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
             </a>
           </div>
         </Card>
+        </div>
       </div>
     </div>
   );

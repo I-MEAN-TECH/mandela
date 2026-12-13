@@ -2,17 +2,22 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Award, CalendarClock, Download, HeartHandshake, Scale, Search } from "lucide-react";
+import Link from "next/link";
+import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
+import { AlertTriangle, Award, CalendarClock, Download, HeartHandshake, Scale, Search, Trash2 } from "lucide-react";
 import { Button, Card, CardHead, EmptyState, KpiCard, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import {
   getDiscipline,
   recordIncidentAction,
+  deleteIncidentAction,
+  editIncidentAction,
   getCounselling,
   openCaseAction,
   appendCaseNoteAction,
   closeCaseAction,
+  deleteCounsellingCaseAction,
   type DisciplineOverview,
   type CounsellingData,
 } from "@/lib/api";
@@ -22,7 +27,7 @@ const CATEGORIES = ["punctuality", "uniform", "bullying", "academic-excellence",
 const INPUT_CLS =
   "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-ink-950";
 
-export function ConductClient({ learners }: { learners: { id: string; name: string; class: string | null }[] }) {
+export function ConductClient({ learners, canManage = false }: { learners: { id: string; name: string; class: string | null }[]; canManage?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [disc, setDisc] = useState<DisciplineOverview | null>(null);
@@ -39,6 +44,9 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
 
   const [q, setQ] = useState("");
   const [kindFilter, setKindFilter] = useState<"" | "merit" | "demerit">("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
 
@@ -91,13 +99,16 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
     const term = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (kindFilter && r.kind !== kindFilter) return false;
+      if (categoryFilter && r.category !== categoryFilter) return false;
+      if (fromDate && r.occurred_on < fromDate) return false;
+      if (toDate && r.occurred_on > toDate) return false;
       if (term) {
         const hay = `${r.learner} ${r.class_name ?? ""} ${r.category} ${r.action ?? ""}`.toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
     });
-  }, [disc?.rows, q, kindFilter]);
+  }, [disc?.rows, q, kindFilter, categoryFilter, fromDate, toDate]);
 
   const safePage = Math.min(page, Math.max(0, Math.ceil(filteredRows.length / pageSize) - 1));
   const visibleRows = filteredRows.slice(safePage * pageSize, (safePage + 1) * pageSize);
@@ -226,6 +237,22 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
                     />
                   </div>
                 </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => { setCategoryFilter(e.target.value); setPage(0); }}
+                    className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950"
+                    aria-label="Filter by category"
+                  >
+                    <option value="">All categories</option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(0); }} className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950" aria-label="From date" />
+                  <span className="text-[12px] text-muted">to</span>
+                  <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(0); }} className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950" aria-label="To date" />
+                </div>
 
                 {filteredRows.length === 0 ? (
                   <p className="py-4 text-center text-[13px] text-muted">
@@ -238,18 +265,43 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
                         <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                           <div className="flex flex-wrap items-center gap-2 text-[13px]">
                             <StatusPill tone={r.kind === "merit" ? "ok" : "danger"}>{r.kind}</StatusPill>
-                            <span className="font-semibold text-ink-950">{r.learner}</span>
+                            <Link href={`/app/people/learners/${r.learner_id}`} className="font-semibold text-pine-700 underline-offset-4 hover:underline">
+                              {r.learner}
+                            </Link>
                             <span className="text-muted">{r.class_name ?? "—"}</span>
                             <span className="text-muted">
                               · {r.category} · {r.points}pt · {r.occurred_on}
                             </span>
                             {r.action ? <span className="text-ink-700">· {r.action}</span> : null}
                           </div>
-                          {r.parent_notified ? (
-                            <span className="rounded-full bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok">
-                              Parent notified
-                            </span>
-                          ) : null}
+                          <div className="flex items-center gap-2">
+                            {r.parent_notified ? (
+                              <span className="rounded-full bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok">
+                                Parent notified
+                              </span>
+                            ) : null}
+                            {canManage ? (
+                              <button
+                                type="button"
+                                aria-label="Delete incident"
+                                onClick={() => {
+                                  if (!confirm("Delete this conduct entry?")) return;
+                                  deleteIncidentAction({ id: r.id }).then((res) => {
+                                    if (res && "error" in res && res.error) {
+                                      notifyToast({ tone: "danger", title: "Could not delete", body: res.error });
+                                      return;
+                                    }
+                                    notifyToast({ tone: "ok", title: "Entry deleted" });
+                                    getDiscipline().then((d) => { if (d && "kpis" in d) setDisc(d); });
+                                    router.refresh();
+                                  });
+                                }}
+                                className="rounded-full p-1 text-muted hover:bg-paper-100 hover:text-danger"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -292,15 +344,11 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
           <div className="grid gap-3">
             <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
               Learner
-              <select className={INPUT_CLS} value={learnerId} onChange={(e) => setLearnerId(e.target.value)}>
-                <option value="">— pick learner —</option>
-                {learners.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                    {l.class ? ` · ${l.class}` : ""}
-                  </option>
-                ))}
-              </select>
+              <FilteredLearnerSelect
+                learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class }))}
+                value={learnerId}
+                onChange={setLearnerId}
+              />
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
@@ -366,7 +414,7 @@ export function ConductClient({ learners }: { learners: { id: string; name: stri
         </Card>
       </div>
 
-      <CounsellingBlock data={couns} learners={learners} onChange={load} />
+      <CounsellingBlock data={couns} learners={learners} onChange={load} canManage={canManage} />
     </div>
   );
 }
@@ -375,16 +423,20 @@ function CounsellingBlock({
   data,
   learners,
   onChange,
+  canManage = false,
 }: {
   data: CounsellingData | null;
   learners: { id: string; name: string; class: string | null }[];
   onChange: () => void;
+  canManage?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [learnerId, setLearnerId] = useState("");
   const [summary, setSummary] = useState("");
   const [referral, setReferral] = useState("");
+  const [severity, setSeverity] = useState<"low" | "medium" | "high" | "critical">("low");
+  const [followUpOn, setFollowUpOn] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [noteCase, setNoteCase] = useState<{ id: string; learner: string } | null>(null);
   const [noteText, setNoteText] = useState("");
@@ -403,7 +455,7 @@ function CounsellingBlock({
     if (!learnerId) return setErr("Pick a learner.");
     if (summary.trim().length < 4) return setErr("Summarise the case (4+ characters).");
     start(async () => {
-      const r = await openCaseAction({ learnerId, summary: summary.trim(), referral: referral.trim() || null });
+      const r = await openCaseAction({ learnerId, summary: summary.trim(), referral: referral.trim() || null, severity, followUpOn: followUpOn || null });
       if (!r.ok) {
         setErr(r.error ?? "Could not open the case");
         return;
@@ -411,6 +463,8 @@ function CounsellingBlock({
       notifyToast({ tone: "ok", title: "Case opened", body: "Added to confidential counselling register." });
       setSummary("");
       setReferral("");
+      setSeverity("low");
+      setFollowUpOn("");
       setOpen(false);
       onChange();
     });
@@ -472,14 +526,11 @@ function CounsellingBlock({
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
               Learner
-              <select className={INPUT_CLS} value={learnerId} onChange={(e) => setLearnerId(e.target.value)}>
-                <option value="">— pick —</option>
-                {learners.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+              <FilteredLearnerSelect
+                learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class }))}
+                value={learnerId}
+                onChange={setLearnerId}
+              />
             </label>
             <label className="grid gap-1 text-[12px] font-semibold text-ink-700 sm:col-span-2">
               Case summary
@@ -498,6 +549,19 @@ function CounsellingBlock({
                 value={referral}
                 onChange={(e) => setReferral(e.target.value)}
               />
+            </label>
+            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+              Severity
+              <select className={INPUT_CLS} value={severity} onChange={(e) => setSeverity(e.target.value as "low" | "medium" | "high" | "critical")}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+              Follow-up date (optional)
+              <input type="date" className={INPUT_CLS} value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
             </label>
             {err ? <p className="text-[12.5px] font-semibold text-danger sm:col-span-3">{err}</p> : null}
             <div className="sm:col-span-3">
@@ -519,9 +583,19 @@ function CounsellingBlock({
                   <StatusPill tone={c.status === "open" ? "warn" : c.status === "referred" ? "neutral" : "ok"}>
                     {c.status}
                   </StatusPill>
+                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                    c.severity === "critical" ? "bg-danger/15 text-danger" :
+                    c.severity === "high" ? "bg-warn-bg text-warn" :
+                    c.severity === "medium" ? "bg-paper-200 text-ink-700" :
+                    "bg-surface text-muted border border-border"
+                  }`}>
+                    {c.severity}
+                  </span>
                   <span className="font-semibold text-ink-950">{c.learner}</span>
                   <span className="text-muted">
                     {c.class_name ?? "—"} · opened {c.opened_on}
+                    {c.follow_up_on ? ` · follow-up ${c.follow_up_on}` : ""}
+                    {c.closed_on ? ` · closed ${c.closed_on}` : ""}
                   </span>
                 </div>
                 <p className="text-[13px] text-ink-700">{c.summary}</p>
@@ -544,6 +618,27 @@ function CounsellingBlock({
                   >
                     + Add note
                   </Button>
+                  {canManage ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="min-h-[30px] text-danger"
+                      onClick={() => {
+                        if (!confirm("Delete this counselling case?")) return;
+                        deleteCounsellingCaseAction({ id: c.id }).then((res) => {
+                          if (res && "error" in res && res.error) {
+                            notifyToast({ tone: "danger", title: "Could not delete", body: res.error });
+                            return;
+                          }
+                          notifyToast({ tone: "ok", title: "Case deleted" });
+                          onChange();
+                        });
+                      }}
+                    >
+                      <Trash2 size={12} className="mr-1" /> Delete
+                    </Button>
+                  ) : null}
                   {c.status === "open" ? (
                     <>
                       <Button

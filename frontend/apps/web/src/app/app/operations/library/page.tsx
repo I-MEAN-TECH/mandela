@@ -16,7 +16,7 @@ export default async function LibraryPage() {
   await requireBootstrap();
 
   const [data, learners] = await Promise.all([getLibrary(), getLearners()]);
-  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name }));
+  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name, class: l.class }));
 
   return (
     <div className="flex flex-col gap-s6">

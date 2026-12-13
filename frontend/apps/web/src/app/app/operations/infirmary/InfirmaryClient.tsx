@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
 import { addHealthRecordAction, logClinicVisitAction, type InfirmaryData } from "@/lib/api";
 
 /** Infirmary client — contents only for the duty hat; counts for everyone. */
@@ -11,7 +12,7 @@ export function InfirmaryClient({
   learners,
 }: {
   data: InfirmaryData | null;
-  learners: { id: string; name: string }[];
+  learners: { id: string; name: string; class?: string | null }[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -73,10 +74,9 @@ export function InfirmaryClient({
             <Card>
               <CardHead title="Health records" sub="Parent-declared at enrolment where possible." />
               <div className="grid gap-s2 p-s5 sm:grid-cols-4">
-                <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={hrLearner} onChange={(e) => setHrLearner(e.target.value)}>
-                  <option value="">— learner —</option>
-                  {learners.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
+                <div className="sm:col-span-2">
+                  <FilteredLearnerSelect learners={learners} value={hrLearner} onChange={setHrLearner} placeholder="— learner —" />
+                </div>
                 <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={hrKind} onChange={(e) => setHrKind(e.target.value)}>
                   <option value="allergy">allergy</option>
                   <option value="chronic">chronic</option>
@@ -108,10 +108,9 @@ export function InfirmaryClient({
             <Card>
               <CardHead title="Log a clinic visit" sub="SOAP-lite: complaint → action → outcome. Medication deducts kit stock automatically." />
               <div className="grid gap-s2 p-s5 sm:grid-cols-2">
-                <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={cvLearner} onChange={(e) => setCvLearner(e.target.value)}>
-                  <option value="">— learner —</option>
-                  {learners.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
+                <div>
+                  <FilteredLearnerSelect learners={learners} value={cvLearner} onChange={setCvLearner} placeholder="— learner —" />
+                </div>
                 <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Complaint (headache, fever)" value={cvComplaint} onChange={(e) => setCvComplaint(e.target.value)} />
                 <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Action taken" value={cvAction} onChange={(e) => setCvAction(e.target.value)} />
                 <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Medication given" value={cvMed} onChange={(e) => setCvMed(e.target.value)} />
