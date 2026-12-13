@@ -1,13 +1,14 @@
 import { requireSession, requireBootstrap, getGuardians } from "@/lib/api";
-import { ArrowRight, Users, MessageCircle, Link2, MessageSquareOff } from "lucide-react";
-import { EmptyState, KpiCard, SerifHeader, CountUp } from "@mandela/ui";
-import { Guardians } from "../Guardians";
+import { Link2, MessageCircle, MessageSquareOff, Users } from "lucide-react";
+import { EmptyState, KpiCard, SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import { ButtonLink } from "@/components/ButtonLink";
+import { AppLiveBar } from "../../LiveBar";
+import { Guardians } from "../Guardians";
 
 /**
- * People › Guardians & Parents — its own screen: the contact-book vitals,
- * then the full register with CSV import/export and the WhatsApp opt-in.
+ * People › Guardians & Parents — contact-book vitals, searchable/paginated
+ * register with CSV import/export, WhatsApp opt-in status, and add/edit forms.
  */
 export default async function GuardiansPage() {
   const me = await requireSession();
@@ -21,42 +22,69 @@ export default async function GuardiansPage() {
   const total = data ? Number(data.stats.total) : 0;
   const wa = data ? Number(data.stats.wa) : 0;
   const withChildren = data ? Number(data.stats.with_children) : 0;
+  const noWa = Math.max(total - wa, 0);
 
   return (
-    <div>
+    <div className="pb-6">
       <SerifHeader
         crumb="People / Guardians & Parents"
         title={<>Every family, reachable.</>}
-        sub="Maintain family contact details and recorded WhatsApp consent."
+        sub="Maintain family contact details, learner links, and recorded WhatsApp consent."
         actions={
-          <Link href="/app/people" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
-            People overview
-            <ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/people" variant="secondary" size="sm">
+              People overview
+            </ButtonLink>
+            <ButtonLink href="/app/people/learners" variant="secondary" size="sm">
+              Learners
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
         }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <div className="grid grid-cols-2 gap-s3h xl:grid-cols-4">
-          <KpiCard icon={<Users size={20} strokeWidth={1.75} aria-hidden />} value={data ? <CountUp value={total} /> : "—"} label="Guardians on file" note={data ? undefined : "register unavailable"} />
+      <div className="mt-4 grid gap-3.5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard
-            icon={<MessageCircle size={20} strokeWidth={1.75} aria-hidden />}
-            delta={data ? { text: total ? `${Math.round((wa / total) * 100)}% opted in` : "—", tone: "neutral" } : undefined}
-            value={data ? <CountUp value={wa} /> : "—"}
-            label="WhatsApp opt-in recorded"
-            note={data ? "consent status, not delivery status" : "register unavailable"}
+            hot
+            icon={<Users size={18} strokeWidth={1.9} />}
+            value={data ? total : "—"}
+            label="Guardians on file"
+            note={data ? "Family contact book" : "Register unavailable"}
+            tone="ok"
           />
-          <KpiCard icon={<Link2 size={20} strokeWidth={1.75} aria-hidden />} value={data ? <CountUp value={withChildren} /> : "—"} label="Linked to children" note={data ? "via the family table" : "register unavailable"} />
-          <KpiCard icon={<MessageSquareOff size={20} strokeWidth={1.75} aria-hidden />} value={data ? <CountUp value={Math.max(total - wa, 0)} /> : "—"} label="No WhatsApp opt-in" note={data ? "use an approved contact path" : "register unavailable"} />
+          <KpiCard
+            icon={<MessageCircle size={18} strokeWidth={1.9} />}
+            value={data ? wa : "—"}
+            label="WhatsApp opted in"
+            note={data ? (total ? `${Math.round((wa / total) * 100)}% opted in` : "0% opted in") : "Register unavailable"}
+            tone={wa > 0 ? "ok" : "neutral"}
+          />
+          <KpiCard
+            icon={<Link2 size={18} strokeWidth={1.9} />}
+            value={data ? withChildren : "—"}
+            label="Linked to children"
+            note={data ? `${Math.max(total - withChildren, 0)} unlinked` : "Register unavailable"}
+            tone="neutral"
+          />
+          <KpiCard
+            icon={<MessageSquareOff size={18} strokeWidth={1.9} />}
+            value={data ? noWa : "—"}
+            label="No WhatsApp opt-in"
+            note={data ? "Use SMS or phone call" : "Register unavailable"}
+            tone={noWa > 0 ? "warn" : "neutral"}
+          />
         </div>
 
         {data ? (
           <Guardians initial={data} />
         ) : (
-          <EmptyState title="Guardian register unavailable" body="We could not load contact records. Try again shortly; the counts above are not shown as zero." />
+          <EmptyState
+            title="Guardian register unavailable"
+            body="We could not load contact records. Try again shortly; the counts above are not shown as zero."
+          />
         )}
       </div>
     </div>
   );
 }
-
