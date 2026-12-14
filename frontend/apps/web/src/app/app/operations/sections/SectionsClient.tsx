@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, Money, StatusPill, EmptyState } from "@mandela/ui";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
+import { FilteredStaffSelect } from "@/components/FilteredStaffSelect";
 import {
   upsertSectionAction,
   toggleSectionAction,
@@ -24,7 +26,7 @@ import {
 
 const KINDS = ["lab", "sports", "drama", "music", "club", "mess", "security", "infirmary", "library", "store", "transport", "house"] as const;
 
-export function SectionsClient({ rows, staff, canManage = true }: { rows: SectionRow[]; staff: StaffRow[]; canManage?: boolean }) {
+export function SectionsClient({ rows, staff, learners, canManage = true }: { rows: SectionRow[]; staff: StaffRow[]; learners: LearnerOption[]; canManage?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [showForm, setShowForm] = useState(false);
@@ -34,6 +36,26 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
   const [head, setHead] = useState<string>("");
   const [err, setErr] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
+  const [attentionFilter, setAttentionFilter] = useState<"all" | "patron" | "members" | "kit">("all");
+
+  const filteredRows = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return rows.filter((section) => {
+      if (needle && !`${section.name} ${section.kind} ${section.head_name ?? ""}`.toLowerCase().includes(needle)) return false;
+      if (kindFilter && section.kind !== kindFilter) return false;
+      if (statusFilter === "enabled" && !section.enabled) return false;
+      if (statusFilter === "disabled" && section.enabled) return false;
+      if (attentionFilter === "patron" && section.head_staff_id) return false;
+      if (attentionFilter === "members" && section.members > 0) return false;
+      if (attentionFilter === "kit" && section.kit_items > 0) return false;
+      return true;
+    });
+  }, [rows, search, kindFilter, statusFilter, attentionFilter]);
+
+  const kinds = useMemo(() => Array.from(new Set(rows.map((section) => section.kind))).sort(), [rows]);
 
   const openCreate = () => {
     setEditId(null); setName(""); setKind("sports"); setHead(""); setErr(null);
@@ -88,11 +110,11 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
         />
 
         {showForm ? (
-          <div className="mb-s5 flex max-w-xl flex-col gap-s3 rounded-lg border border-border bg-surface p-s4">
+          <div className="mb-s5 grid max-w-2xl gap-4 rounded-[16px] border border-border bg-paper-50 p-4 sm:grid-cols-2">
             <label className="flex flex-col gap-s1 text-sm">
               <span className="font-medium">Name</span>
               <input
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink-700"
                 placeholder="U16 Football"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -100,23 +122,24 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
             </label>
             <label className="flex flex-col gap-s1 text-sm">
               <span className="font-medium">Kind</span>
-              <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <select className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink-700" value={kind} onChange={(e) => setKind(e.target.value)}>
                 {KINDS.map((k) => (
                   <option key={k} value={k}>{k}</option>
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-s1 text-sm">
+            <label className="flex flex-col gap-s1 text-sm sm:col-span-2">
               <span className="font-medium">Patron (head)</span>
-              <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={head} onChange={(e) => setHead(e.target.value)}>
-                <option value="">— appoint later —</option>
-                {staff.filter((s) => s.active).map((s) => (
-                  <option key={s.id} value={s.id}>{s.full_name}</option>
-                ))}
-              </select>
+              <FilteredStaffSelect
+                staff={staff.filter((s) => s.active).map((s) => ({ id: s.id, name: s.full_name, role: s.role, department: s.department, classes: s.classes }))}
+                value={head}
+                onChange={setHead}
+                placeholder="— appoint a patron —"
+                size="touch"
+              />
             </label>
             {err ? <p className="text-sm text-danger">{err}</p> : null}
-            <div>
+            <div className="sm:col-span-2">
               <Button variant="primary" disabled={pending} onClick={save}>{editId ? "Save changes" : "Create section"}</Button>
               <span className="ml-s3 text-xs text-muted">Appointing a patron writes the audited hat to Duties.</span>
             </div>
@@ -129,8 +152,29 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
             body="Create the school's first section — a lab, a sports team, the drama club. Each gets a patron, a register, sessions and kit."
           />
         ) : (
-          <div className="grid gap-s4">
-            {rows.map((s) => (
+          <>
+            <div className="grid gap-2 border-b border-border p-4 sm:grid-cols-2 xl:grid-cols-4">
+              <label className="grid gap-1 text-xs font-semibold text-muted sm:col-span-2 xl:col-span-1">
+                Search sections
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind, patron…" className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 text-sm text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700" />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold text-muted">
+                Kind
+                <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 text-sm text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"><option value="">All kinds</option>{kinds.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold text-muted">
+                Status
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 text-sm text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"><option value="all">All statuses</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold text-muted">
+                Attention
+                <select value={attentionFilter} onChange={(e) => setAttentionFilter(e.target.value as typeof attentionFilter)} className="min-h-[48px] rounded-[10px] border border-border bg-surface px-3 text-sm text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"><option value="all">All sections</option><option value="patron">Needs patron</option><option value="members">Needs members</option><option value="kit">Needs kit</option></select>
+              </label>
+              <p className="text-xs text-muted sm:col-span-2 xl:col-span-4">Showing {filteredRows.length} of {rows.length} sections.</p>
+            </div>
+            {filteredRows.length === 0 ? <p className="p-5 text-sm text-muted">No sections match these filters. Clear a filter or create a new section.</p> : null}
+          <div className="grid gap-3 p-4">
+            {filteredRows.map((s) => (
               <div key={s.id} className="flex flex-col gap-s2 rounded-lg border border-border bg-surface p-s4">
                 <button type="button" onClick={() => setOpenId(s.id)} className="flex flex-col gap-s2 text-left">
                   <div className="flex items-center justify-between gap-2">
@@ -160,11 +204,12 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
               </div>
             ))}
           </div>
+          </>
         )}
       </Card>
 
       {openId ? (
-        <SectionDrawer sectionId={openId} staff={staff} onClose={() => setOpenId(null)} onChanged={() => router.refresh()} />
+        <SectionDrawer sectionId={openId} staff={staff} learners={learners} onClose={() => setOpenId(null)} onChanged={() => router.refresh()} />
       ) : null}
     </div>
   );
@@ -173,24 +218,29 @@ export function SectionsClient({ rows, staff, canManage = true }: { rows: Sectio
 function SectionDrawer({
   sectionId,
   staff,
+  learners,
   onClose,
   onChanged,
 }: {
   sectionId: string;
   staff: StaffRow[];
+  learners: LearnerOption[];
   onClose: () => void;
   onChanged: () => void;
 }) {
   const [pending, start] = useTransition();
   const [detail, setDetail] = useState<SectionDetail | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [topic, setTopic] = useState("");
-  const [pickName, setPickName] = useState("");
+  const [pickLearner, setPickLearner] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = () => {
+    setDetailError(null);
     start(async () => {
       const d = await getSectionDetail(sectionId);
-      if (d && "section" in (d as SectionDetail)) setDetail(d as SectionDetail);
+      if (d && "section" in d) setDetail(d);
+      else setDetailError(d && "error" in d ? d.error : "Could not load this section.");
     });
   };
 
@@ -212,15 +262,14 @@ function SectionDrawer({
   };
 
   const addMember = () => {
-    if (!detail || !pickName.trim()) return;
-    const match = staff.find((s) => s.full_name.toLowerCase() === pickName.trim().toLowerCase());
-    setMsg(match ? "That name matches a staff member — members are learners. Use the learner's admission name." : null);
+    if (!detail || !pickLearner) return;
     start(async () => {
-      const r = await addSectionMembersAction({ sectionId: detail.section.id, learnerIds: [pickName.trim()] });
-      if (!r.ok) { setMsg(r.error ?? "could not add the member"); return; }
-      setPickName(""); setMsg("Member added.");
+      const r = await addSectionMembersAction({ sectionId: detail.section.id, learnerIds: [pickLearner] });
+      if (!r.ok) { setMsg(r.error ?? "Could not add the member."); return; }
+      setPickLearner(""); setMsg("Member added.");
       const d = await getSectionDetail(detail.section.id);
-      if (d && "section" in (d as SectionDetail)) setDetail(d as SectionDetail);
+      if (d && "section" in d) setDetail(d);
+      else if (d && "error" in d) setMsg(d.error);
     });
   };
 
@@ -236,8 +285,11 @@ function SectionDrawer({
   if (!detail) {
     return (
       <Card>
-        <CardHead title="Loading section…" />
-        <p className="p-s4 text-sm text-muted">Reading the register…</p>
+        <CardHead title={detailError ? "Section unavailable" : "Loading section…"} />
+        <div className="grid gap-3 p-4">
+          <p className="text-sm text-muted">{detailError ?? "Reading the register…"}</p>
+          {detailError ? <Button onClick={load} disabled={pending}>Try again</Button> : null}
+        </div>
       </Card>
     );
   }
@@ -255,7 +307,7 @@ function SectionDrawer({
           <div className="flex flex-col gap-s3">
             <h4 className="text-sm font-semibold text-text">Register — {detail.members.length} members</h4>
             {detail.members.length === 0 ? (
-              <p className="text-sm text-muted">Paste a learner id below (from the Learners screen) to add the first member.</p>
+              <p className="text-sm text-muted">Search by learner name, class, or stream to add the first member.</p>
             ) : (
               <div className="flex flex-col divide-y divide-border">
                 {detail.members.map((m) => (
@@ -264,21 +316,16 @@ function SectionDrawer({
                       <span className="font-medium text-text">{m.learner}</span>
                       <span className="ml-s2 text-xs text-muted">{m.admission_no}{m.class_name ? ` · ${m.class_name}` : ""}</span>
                     </span>
-                    <button type="button" className="text-xs text-muted hover:text-danger" onClick={() => removeMember(m.learner_id)}>
-                      retire
+                    <button type="button" className="min-h-[48px] px-2 text-xs font-semibold text-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2" onClick={() => removeMember(m.learner_id)}>
+                      Remove
                     </button>
                   </div>
                 ))}
               </div>
             )}
-            <div className="flex gap-s2">
-              <input
-                className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm"
-                placeholder="Learner id (uuid from Learners)"
-                value={pickName}
-                onChange={(e) => setPickName(e.target.value)}
-              />
-              <Button disabled={pending || !pickName.trim()} onClick={addMember}>Add</Button>
+            <div className="grid gap-3 rounded-[14px] border border-border bg-paper-50 p-3">
+              <FilteredLearnerSelect learners={learners} value={pickLearner} onChange={setPickLearner} placeholder="— choose a learner —" size="touch" />
+              <Button disabled={pending || !pickLearner} onClick={addMember}>Add learner</Button>
             </div>
           </div>
 
@@ -298,8 +345,8 @@ function SectionDrawer({
             )}
             <div className="flex gap-s2">
               <input
-                className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm"
-                placeholder="Topic (optional)"
+                className="min-h-[48px] flex-1 rounded-[10px] border border-border bg-surface px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink-700"
+                placeholder="Session topic (optional)"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
               />

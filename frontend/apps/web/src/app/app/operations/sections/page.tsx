@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getSections, getStaffDirectory } from "@/lib/api";
+import { requireSession, requireBootstrap, getSections, getStaffDirectory, getLearners } from "@/lib/api";
 import { KpiCard, SerifHeader, Money } from "@mandela/ui";
 import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
@@ -18,9 +18,12 @@ export default async function SectionsPage() {
   if (!["admin", "principal", "dorm_parent", "janitor", "librarian", "patron", "hod"].includes(me.principal.role ?? "")) redirect("/app");
   await requireBootstrap();
 
-  const [sections, staff] = await Promise.all([getSections(), getStaffDirectory()]);
+  const [sections, staff, learners] = await Promise.all([getSections(), getStaffDirectory(), getLearners(5000)]);
   const rows = "rows" in sections ? sections.rows : [];
   const staffRows = "staff" in staff ? staff.staff : [];
+  const learnerOptions = learners.learners
+    .filter((learner) => learner.status === "active")
+    .map((learner) => ({ id: learner.id, name: learner.name, class: learner.class, stream: learner.stream }));
   const canManage = ["admin", "principal"].includes(me.principal.role ?? "");
 
   const enabled = rows.filter((r) => r.enabled).length;
@@ -49,7 +52,7 @@ export default async function SectionsPage() {
         <KpiCard label="Kit value tagged" value={<Money cents={kitValue} />} note="Equipment & consumables" />
       </div>
 
-      <SectionsClient rows={rows} staff={staffRows} canManage={canManage} />
+      <SectionsClient rows={rows} staff={staffRows} learners={learnerOptions} canManage={canManage} />
     </div>
   );
 }
