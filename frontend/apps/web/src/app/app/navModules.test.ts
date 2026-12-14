@@ -42,6 +42,15 @@ async function main() {
   assert(financeRoutes.some((child) => child.href === "/app/money/invoices"), "Finances contains learner accounts");
   assert(!Object.hasOwn(NAV_CHILDREN, "Money") && !Object.hasOwn(NAV_CHILDREN, "Spend"), "Money and Spend no longer split financial navigation");
 
+  const careChildren = NAV_CHILDREN.Care ?? [];
+  const peopleChildren = NAV_CHILDREN.People ?? [];
+  assert(tabToHref("Care") === "/app/care/conduct", "Care opens its own Conduct & Welfare desk");
+  assert(
+    careChildren.some((child) => child.label === "Conduct & Welfare" && child.href === "/app/care/conduct"),
+    "Care owns Conduct & Welfare at its canonical route",
+  );
+  assert(!peopleChildren.some((child) => child.label === "Conduct & Welfare"), "People does not duplicate Conduct & Welfare");
+
   for (const [href, owners] of routes) {
     assert(owners.length === 1, `${href} has one navigation owner; found ${owners.join(", ")}`);
   }

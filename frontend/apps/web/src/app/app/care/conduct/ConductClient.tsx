@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { AlertTriangle, Award, CalendarClock, Download, HeartHandshake, Scale, Search, Trash2 } from "lucide-react";
 import { Button, Card, CardHead, EmptyState, KpiCard, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
@@ -24,14 +24,68 @@ import {
 
 const CATEGORIES = ["punctuality", "uniform", "bullying", "academic-excellence", "respect", "chores", "other"];
 
-const INPUT_CLS =
-  "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-ink-950";
+export const DEFAULT_CARE_TASK = "conduct" as const;
+export type CareTask = typeof DEFAULT_CARE_TASK | "counselling";
 
-export function ConductClient({ learners, canManage = false }: { learners: { id: string; name: string; class: string | null }[]; canManage?: boolean }) {
+export function CareTaskSwitcher({
+  selected,
+  onSelect,
+}: {
+  selected: CareTask;
+  onSelect: (task: CareTask) => void;
+}) {
+  return (
+    <div role="group" aria-label="Care tasks" className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        variant={selected === "conduct" ? "primary" : "secondary"}
+        aria-pressed={selected === "conduct"}
+        className="min-h-[48px] flex-1 sm:flex-none"
+        onClick={() => onSelect("conduct")}
+      >
+        Conduct
+      </Button>
+      <Button
+        type="button"
+        variant={selected === "counselling" ? "primary" : "secondary"}
+        aria-pressed={selected === "counselling"}
+        className="min-h-[48px] flex-1 sm:flex-none"
+        onClick={() => onSelect("counselling")}
+      >
+        Counselling
+      </Button>
+    </div>
+  );
+}
+
+export function getCounsellingView(data: CounsellingData) {
+  if (!data.canOpen) return { kind: "restricted" as const, stats: data.stats };
+  if (data.cases.length === 0) return { kind: "empty" as const, cases: [] as CounsellingData["cases"] };
+  return { kind: "cases" as const, cases: data.cases };
+}
+
+const INPUT_CLS =
+  "min-h-[48px] w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700";
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-[12px] border border-danger/30 bg-danger-bg p-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[13px] font-medium text-danger">{message}</p>
+      <Button type="button" variant="secondary" className="min-h-[48px]" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+export function ConductClient({ learners, canManage = false }: { learners: LearnerOption[]; canManage?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [disc, setDisc] = useState<DisciplineOverview | null>(null);
   const [couns, setCouns] = useState<CounsellingData | null>(null);
+  const [activeTask, setActiveTask] = useState<CareTask>(DEFAULT_CARE_TASK);
+  const [disciplineError, setDisciplineError] = useState(false);
+  const [counsellingError, setCounsellingError] = useState(false);
 
   const [learnerId, setLearnerId] = useState("");
   const [kind, setKind] = useState<"merit" | "demerit">("demerit");
@@ -51,11 +105,25 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
   const [pageSize, setPageSize] = useState(25);
 
   const load = () => {
+    setDisciplineError(false);
+    setCounsellingError(false);
     start(async () => {
-      const d = await getDiscipline();
-      if (d && "kpis" in d) setDisc(d);
-      const c = await getCounselling();
-      if (c && "stats" in c) setCouns(c);
+      const [disciplineResult, counsellingResult] = await Promise.allSettled([
+        getDiscipline(),
+        getCounselling(),
+      ]);
+
+      if (disciplineResult.status === "fulfilled" && "kpis" in disciplineResult.value) {
+        setDisc(disciplineResult.value);
+      } else {
+        setDisciplineError(true);
+      }
+
+      if (counsellingResult.status === "fulfilled" && "stats" in counsellingResult.value) {
+        setCouns(counsellingResult.value);
+      } else {
+        setCounsellingError(true);
+      }
     });
   };
 
@@ -139,7 +207,14 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
 
   return (
     <div className="grid gap-3.5">
-      {disc ? (
+      <CareTaskSwitcher selected={activeTask} onSelect={setActiveTask} />
+      {activeTask === "conduct" ? (
+        <section aria-labelledby="conduct-panel-title" className="grid gap-3.5">
+          <h2 id="conduct-panel-title" className="sr-only">Conduct</h2>
+          {disciplineError ? (
+            <LoadError message="Could not load the conduct register. Try again to refresh it." onRetry={load} />
+          ) : null}
+          {disc ? (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard
             hot
@@ -186,7 +261,7 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                   variant="secondary"
                   disabled={filteredRows.length === 0}
                   onClick={exportCsv}
-                  className="min-h-[32px] whitespace-nowrap"
+                  className="min-h-[48px] whitespace-nowrap"
                 >
                   <Download size={13} className="mr-1.5" />
                   Export CSV
@@ -195,11 +270,15 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
             />
 
             {!disc ? (
-              <p className="py-4 text-[13px] text-muted">Loading the register…</p>
+              disciplineError ? (
+                <p className="py-4 text-[13px] text-muted">The conduct register is unavailable until it loads.</p>
+              ) : (
+                <p role="status" className="py-4 text-[13px] text-muted">Loading the conduct register.</p>
+              )
             ) : (
               <>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div role="group" aria-label="Filter by entry type" className="flex flex-wrap items-center gap-1.5">
                     {[
                       { key: "" as const, label: `All (${disc.rows.length})` },
                       { key: "merit" as const, label: "Merits" },
@@ -208,13 +287,14 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                       <button
                         key={chip.key || "all"}
                         type="button"
+                        aria-pressed={kindFilter === chip.key}
                         onClick={() => {
                           setKindFilter(chip.key);
                           setPage(0);
                         }}
-                        className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        className={`min-h-[48px] rounded-[10px] px-3 text-[12px] font-semibold ${
                           kindFilter === chip.key
-                            ? "bg-pine-700 text-white"
+                            ? "bg-ink-950 text-bg"
                             : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                         }`}
                       >
@@ -222,42 +302,62 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                       </button>
                     ))}
                   </div>
-                  <div className="relative w-full sm:w-56">
-                    <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                    <input
-                      type="search"
-                      value={q}
-                      onChange={(e) => {
-                        setQ(e.target.value);
-                        setPage(0);
-                      }}
-                      placeholder="Search learner, class…"
-                      aria-label="Search conduct register"
-                      className="h-9 w-full rounded-[10px] border border-border bg-surface pl-8 pr-3 text-[12.5px] text-ink-950 outline-none focus:border-ink-950"
-                    />
-                  </div>
+                  <label className="grid w-full gap-1 text-[12px] font-semibold text-ink-700 sm:w-56">
+                    Search conduct register
+                    <span className="relative">
+                      <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={q}
+                        onChange={(e) => {
+                          setQ(e.target.value);
+                          setPage(0);
+                        }}
+                        placeholder="Learner or class"
+                        className="min-h-[48px] w-full rounded-[10px] border border-border bg-surface pl-8 pr-3 text-[12.5px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"
+                      />
+                    </span>
+                  </label>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <select
-                    value={categoryFilter}
-                    onChange={(e) => { setCategoryFilter(e.target.value); setPage(0); }}
-                    className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950"
-                    aria-label="Filter by category"
-                  >
-                    <option value="">All categories</option>
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                  <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(0); }} className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950" aria-label="From date" />
-                  <span className="text-[12px] text-muted">to</span>
-                  <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(0); }} className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950" aria-label="To date" />
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                    Category
+                    <select
+                      value={categoryFilter}
+                      onChange={(e) => { setCategoryFilter(e.target.value); setPage(0); }}
+                      className="min-h-[48px] rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"
+                    >
+                      <option value="">All categories</option>
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>{c.replaceAll("-", " ")}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                    From date
+                    <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(0); }} className="min-h-[48px] rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700" />
+                  </label>
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                    To date
+                    <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(0); }} className="min-h-[48px] rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700" />
+                  </label>
                 </div>
 
                 {filteredRows.length === 0 ? (
-                  <p className="py-4 text-center text-[13px] text-muted">
-                    {disc.rows.length === 0 ? "Nothing recorded yet this term." : "No conduct entries match that filter."}
-                  </p>
+                  <EmptyState
+                    title={disc.rows.length === 0 ? "No conduct entries yet" : "No matching entries"}
+                    body={disc.rows.length === 0 ? "Record a merit or demerit to start this register." : "Change the filters above to see other conduct entries."}
+                    action={disc.rows.length === 0 ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="min-h-[48px]"
+                        onClick={() => document.getElementById("incident-entry")?.scrollIntoView({ block: "start" })}
+                      >
+                        Record first entry
+                      </Button>
+                    ) : undefined}
+                  />
                 ) : (
                   <>
                     <div className="flex flex-col divide-y divide-paper-200">
@@ -265,7 +365,7 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                         <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                           <div className="flex flex-wrap items-center gap-2 text-[13px]">
                             <StatusPill tone={r.kind === "merit" ? "ok" : "danger"}>{r.kind}</StatusPill>
-                            <Link href={`/app/people/learners/${r.learner_id}`} className="font-semibold text-pine-700 underline-offset-4 hover:underline">
+                            <Link href={`/app/people/learners/${r.learner_id}`} className="font-semibold text-ink-950 underline-offset-4 hover:underline">
                               {r.learner}
                             </Link>
                             <span className="text-muted">{r.class_name ?? "—"}</span>
@@ -296,7 +396,7 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                                     router.refresh();
                                   });
                                 }}
-                                className="rounded-full p-1 text-muted hover:bg-paper-100 hover:text-danger"
+                                className="min-h-[48px] min-w-[48px] rounded-full p-1 text-muted hover:bg-paper-100 hover:text-danger"
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -339,18 +439,20 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
           ) : null}
         </div>
 
-        <Card className="self-start">
-          <CardHead title="Record an incident" sub="Merits and demerits share one ladder" />
-          <div className="grid gap-3">
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
-              Learner
-              <FilteredLearnerSelect
-                learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class }))}
-                value={learnerId}
-                onChange={setLearnerId}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-2">
+        <div id="incident-entry" className="self-start">
+          <Card>
+            <CardHead title="Record an incident" sub="Merits and demerits share one ladder" />
+            <div className="grid gap-3">
+              <div className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                <span>Learner</span>
+                <FilteredLearnerSelect
+                  learners={learners}
+                  value={learnerId}
+                  onChange={setLearnerId}
+                  size="touch"
+                />
+              </div>
+              <div className="grid gap-3">
               <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
                 Type
                 <select
@@ -374,18 +476,16 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                 />
               </label>
             </div>
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
-              Category
-              <select className={INPUT_CLS} value={category} onChange={(e) => setCategory(e.target.value)}>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
-              What happened *
+              <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                Category
+                <select className={INPUT_CLS} value={category} onChange={(e) => setCategory(e.target.value)}>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c.replaceAll("-", " ")}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                What happened *
               <input
                 className={INPUT_CLS}
                 placeholder="Late four mornings this week"
@@ -393,8 +493,8 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
-              Action / award (optional)
+              <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
+                Action / award (optional)
               <input
                 className={INPUT_CLS}
                 placeholder="Detention Friday · Certificate"
@@ -402,31 +502,48 @@ export function ConductClient({ learners, canManage = false }: { learners: { id:
                 onChange={(e) => setAction(e.target.value)}
               />
             </label>
-            <label className="flex items-center gap-2 text-[13px] text-ink-700">
-              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4" />
-              <span>Notify parent</span>
-            </label>
-            {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
-            <Button variant="primary" className="min-h-[38px]" disabled={pending} onClick={record}>
+              <label className="flex min-h-[48px] items-center gap-3 text-[13px] text-ink-700">
+                <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-5" />
+                <span>Notify parent</span>
+              </label>
+              {err ? <p role="alert" className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+              <Button variant="primary" className="min-h-[48px]" disabled={pending} onClick={record}>
               {pending ? "Recording…" : "Record entry"}
             </Button>
           </div>
-        </Card>
+          </Card>
+        </div>
       </div>
-
-      <CounsellingBlock data={couns} learners={learners} onChange={load} canManage={canManage} />
+        </section>
+      ) : (
+        <section aria-labelledby="counselling-panel-title" className="grid gap-3.5">
+          <h2 id="counselling-panel-title" className="sr-only">Counselling</h2>
+          <CounsellingBlock
+            data={couns}
+            error={counsellingError}
+            onRetry={load}
+            learners={learners}
+            onChange={load}
+            canManage={canManage}
+          />
+        </section>
+      )}
     </div>
   );
 }
 
 function CounsellingBlock({
   data,
+  error,
+  onRetry,
   learners,
   onChange,
   canManage = false,
 }: {
   data: CounsellingData | null;
-  learners: { id: string; name: string; class: string | null }[];
+  error: boolean;
+  onRetry: () => void;
+  learners: LearnerOption[];
   onChange: () => void;
   canManage?: boolean;
 }) {
@@ -440,15 +557,29 @@ function CounsellingBlock({
   const [err, setErr] = useState<string | null>(null);
   const [noteCase, setNoteCase] = useState<{ id: string; learner: string } | null>(null);
   const [noteText, setNoteText] = useState("");
+  const noteDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = noteDialog.current;
+    if (!dialog) return;
+    if (noteCase && !dialog.open) dialog.showModal();
+    else if (!noteCase && dialog.open) dialog.close();
+  }, [noteCase]);
 
   if (!data) {
     return (
       <Card>
-        <CardHead title="Guidance & Counselling" sub="Confidential case register" />
-        <p className="py-3 text-[13px] text-muted">Checking your access…</p>
+        <CardHead title="Counselling register" sub="Restricted case information stays protected." />
+        {error ? (
+          <LoadError message="Could not load the counselling register. Try again to refresh it." onRetry={onRetry} />
+        ) : (
+          <p role="status" className="py-3 text-[13px] text-muted">Loading counselling access.</p>
+        )}
       </Card>
     );
   }
+
+  const view = getCounsellingView(data);
 
   const submit = () => {
     setErr(null);
@@ -491,7 +622,7 @@ function CounsellingBlock({
 
   return (
     <div className="grid gap-3.5">
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard
           icon={<HeartHandshake size={18} strokeWidth={1.9} />}
           label="Open cases"
@@ -504,48 +635,50 @@ function CounsellingBlock({
 
       <Card>
         <CardHead
-          title="Guidance & Counselling"
+          title="Counselling register"
           sub={
-            data.canOpen
-              ? "Confidential case register — contents never leave the counselling circle"
-              : "DPA-strict: case contents are visible only to the counsellor and principal"
+            view.kind === "restricted"
+              ? "Counts only. Case notes remain protected by current access rules."
+              : "Confidential case details are available only to permitted staff."
           }
           action={
             data.canOpen ? (
-              <Button variant="primary" size="sm" className="min-h-[32px]" onClick={() => setOpen((v) => !v)}>
+              <Button variant="primary" size="sm" className="min-h-[48px]" onClick={() => setOpen((v) => !v)}>
                 {open ? "Close form" : "Open case"}
               </Button>
             ) : undefined
           }
         />
-        {!data.canOpen ? (
+        {error ? <LoadError message="The counselling register could not refresh." onRetry={onRetry} /> : null}
+        {view.kind === "restricted" ? (
           <p className="py-2 text-[13px] text-muted">
             Counts above are visible for welfare oversight; case notes are protected by row-level security.
           </p>
         ) : open ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
-              Learner
+          <div className="grid gap-3">
+            <div className="grid gap-1 text-[12px] font-semibold text-ink-700">
+              <span>Learner</span>
               <FilteredLearnerSelect
-                learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class }))}
+                learners={learners}
                 value={learnerId}
                 onChange={setLearnerId}
+                size="touch"
               />
-            </label>
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700 sm:col-span-2">
+            </div>
+            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
               Case summary
               <input
                 className={INPUT_CLS}
-                placeholder="Grief support after family bereavement"
+                placeholder="Case summary"
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
               />
             </label>
-            <label className="grid gap-1 text-[12px] font-semibold text-ink-700 sm:col-span-2">
+            <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
               Referral (optional)
               <input
                 className={INPUT_CLS}
-                placeholder="County counsellor, Wednesdays"
+                placeholder="Referral details"
                 value={referral}
                 onChange={(e) => setReferral(e.target.value)}
               />
@@ -563,21 +696,26 @@ function CounsellingBlock({
               Follow-up date (optional)
               <input type="date" className={INPUT_CLS} value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
             </label>
-            {err ? <p className="text-[12.5px] font-semibold text-danger sm:col-span-3">{err}</p> : null}
-            <div className="sm:col-span-3">
-              <Button variant="primary" size="sm" className="min-h-[36px]" disabled={pending} onClick={submit}>
+            {err ? <p role="alert" className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+            <div>
+              <Button variant="primary" size="sm" className="min-h-[48px]" disabled={pending} onClick={submit}>
                 {pending ? "Opening…" : "Open case"}
               </Button>
             </div>
           </div>
-        ) : data.cases.length === 0 ? (
+        ) : view.kind === "empty" ? (
           <EmptyState
-            title="No cases on file"
-            body="The register is empty. Cases opened here are visible only to the counsellor and principal."
+            title="No counselling cases yet"
+            body="Cases opened here stay within the current counselling access rules."
+            action={data.canOpen ? (
+              <Button type="button" variant="secondary" className="min-h-[48px]" onClick={() => setOpen(true)}>
+                Open a case
+              </Button>
+            ) : undefined}
           />
         ) : (
           <div className="flex flex-col divide-y divide-paper-200">
-            {data.cases.map((c) => (
+            {view.cases.map((c) => (
               <div key={c.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2 text-[13px]">
                   <StatusPill tone={c.status === "open" ? "warn" : c.status === "referred" ? "neutral" : "ok"}>
@@ -610,7 +748,7 @@ function CounsellingBlock({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="min-h-[30px]"
+                    className="min-h-[48px]"
                     onClick={() => {
                       setNoteCase({ id: c.id, learner: c.learner });
                       setNoteText("");
@@ -623,7 +761,7 @@ function CounsellingBlock({
                       type="button"
                       size="sm"
                       variant="ghost"
-                      className="min-h-[30px] text-danger"
+                      className="min-h-[48px] text-danger"
                       onClick={() => {
                         if (!confirm("Delete this counselling case?")) return;
                         deleteCounsellingCaseAction({ id: c.id }).then((res) => {
@@ -645,7 +783,7 @@ function CounsellingBlock({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="min-h-[30px]"
+                        className="min-h-[48px]"
                         onClick={() => close(c.id, "referred")}
                       >
                         Refer out
@@ -654,7 +792,7 @@ function CounsellingBlock({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="min-h-[30px]"
+                        className="min-h-[48px]"
                         onClick={() => close(c.id, "closed")}
                       >
                         Close case
@@ -669,33 +807,43 @@ function CounsellingBlock({
       </Card>
 
       {noteCase ? (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal>
-          <div className="w-full max-w-md rounded-[16px] border border-border bg-surface p-5 shadow-2">
-            <p className="microlabel">Confidential case note</p>
-            <p className="font-display text-lg font-bold text-ink-950">{noteCase.learner}</p>
+        <dialog
+          ref={noteDialog}
+          aria-labelledby="case-note-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            setNoteCase(null);
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-[16px] border border-border bg-surface p-5 text-ink-950 backdrop:bg-ink-950/40"
+        >
+          <h2 id="case-note-title" className="text-lg font-bold text-ink-950">Confidential case note</h2>
+          <p className="mt-1 text-[13px] text-muted">{noteCase.learner}</p>
+          <label className="mt-3 grid gap-1 text-[12px] font-semibold text-ink-700">
+            Follow-up note
             <textarea
+              autoFocus
               rows={3}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Write confidential follow-up note…"
-              className="mt-3 w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus:border-ink-950"
+              placeholder="Write a confidential follow-up note"
+              className="min-h-[96px] w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ink-700"
             />
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="ghost" size="sm" className="min-h-[34px]" onClick={() => setNoteCase(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                className="min-h-[34px]"
-                disabled={pending || noteText.trim().length < 2}
-                onClick={submitNote}
-              >
-                {pending ? "Saving…" : "Save note"}
-              </Button>
-            </div>
+          </label>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" size="sm" className="min-h-[48px]" onClick={() => setNoteCase(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              className="min-h-[48px]"
+              disabled={pending || noteText.trim().length < 2}
+              onClick={submitNote}
+            >
+              {pending ? "Saving…" : "Save note"}
+            </Button>
           </div>
-        </div>
+        </dialog>
       ) : null}
     </div>
   );

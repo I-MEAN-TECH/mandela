@@ -111,7 +111,7 @@ export function labelForRoleTab(tab: string, role: string): string {
 export const TAB_HREFS: Record<string, string> = {
   Pay: "/app/pay", Homework: "/app/homework", Messages: "/app/messages", Profile: "/app/profile",
   Today: "/app", Overview: "/app", Home: "/app", Mark: "/app/mark", Class: "/app/class",
-  Spend: "/app/people/payroll", Care: "/app/people/conduct", Collect: "/app/money/collect",
+  Spend: "/app/people/payroll", Care: "/app/care/conduct", Collect: "/app/money/collect",
   Reconcile: "/app/reconcile", Levies: "/app/levies", Fees: "/app/money/fees",
   Invoices: "/app/money/invoices", Payroll: "/app/people/payroll", Petty: "/app/money/petty",
   Purchases: "/app/money/purchases", Reports: "/app/reports", Approve: "/app/approve",
@@ -153,7 +153,6 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
     { label: "Learners", href: "/app/people/learners" },
     { label: "Guardians & Parents", href: "/app/people/guardians" },
     { label: "HR & Leave", href: "/app/people/hr" },
-    { label: "Conduct & Welfare", href: "/app/people/conduct" },
     { label: "Alumni", href: "/app/people/alumni" },
   ],
   Academics: [
@@ -176,7 +175,7 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
   Care: [
     { label: "Hostel & Mess", href: "/app/operations/hostel" },
     { label: "Infirmary & Security", href: "/app/operations/infirmary" },
-    { label: "Conduct & Welfare", href: "/app/people/conduct" },
+    { label: "Conduct & Welfare", href: "/app/care/conduct" },
     { label: "Houses & Co-curricular", href: "/app/operations/houses" },
     { label: "Media Consent", href: "/app/operations/consent" },
   ],
