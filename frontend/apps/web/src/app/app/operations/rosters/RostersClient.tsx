@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead } from "@mandela/ui";
+import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import { upsertDutyRosterAction, removeDutyRosterAction, emitRosterTasksAction, type DutyRosterRow } from "@/lib/api";
 
 const DAYS = [
@@ -12,7 +13,7 @@ const DAYS = [
 ];
 const SLOTS = ["morning", "break", "lunch", "evening", "night"] as const;
 
-export function RostersClient({ rows, staff }: { rows: DutyRosterRow[]; staff: { id: string; name: string }[] }) {
+export function RostersClient({ rows, staff }: { rows: DutyRosterRow[]; staff: StaffOption[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -115,10 +116,14 @@ export function RostersClient({ rows, staff }: { rows: DutyRosterRow[]; staff: {
         />
         <div className="flex flex-col gap-2.5">
           <label className="microlabel" htmlFor="roster-staff">Staff</label>
-          <select id="roster-staff" value={staffId} onChange={(e) => setStaffId(e.target.value)}
-            className="h-9 rounded-sm border border-paper-300 bg-surface px-2.5 text-[13px] outline-none focus:border-primary">
-            {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <FilteredStaffSelect
+            staff={staff}
+            value={staffId}
+            onChange={setStaffId}
+            placeholder="— pick duty owner —"
+            size="touch"
+            className="min-h-[48px] w-full rounded-sm border border-paper-300 bg-surface px-2.5 text-[13px] outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-ink-700"
+          />
           <label className="microlabel" htmlFor="roster-day">Day</label>
           <select id="roster-day" value={weekday} onChange={(e) => setWeekday(parseInt(e.target.value, 10))}
             className="h-9 rounded-sm border border-paper-300 bg-surface px-2.5 text-[13px] outline-none focus:border-primary">

@@ -17,8 +17,10 @@ export default async function HostelPage() {
   if (["driver"].includes(me.principal.role ?? "")) redirect("/app");
   await requireBootstrap();
 
-  const [data, learners] = await Promise.all([getHostel(), getLearners()]);
-  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name }));
+  const [data, learners] = await Promise.all([getHostel(), getLearners(5000)]);
+  const roster = learners.learners
+    .filter((l) => l.status === "active")
+    .map((l) => ({ id: l.id, name: l.name, class: l.class, stream: l.stream }));
   const dorms = "dorms" in data ? data.dorms : [];
 
   return (

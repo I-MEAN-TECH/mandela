@@ -39,7 +39,16 @@ export default async function RostersPage() {
       </div>
 
       <div className="mt-6">
-        <RostersClient rows={rows} staff={staff.map((s) => ({ id: s.id, name: s.full_name }))} />
+        <RostersClient
+          rows={rows}
+          staff={staff.map((s) => ({
+            id: s.id,
+            name: s.full_name,
+            role: s.role,
+            department: s.department,
+            classes: s.classes,
+          }))}
+        />
       </div>
     </>
   );

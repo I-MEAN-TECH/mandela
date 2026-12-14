@@ -1,30 +1,65 @@
 import Link from "next/link";
-import { ArrowRight, BookMarked, FileCheck2, ShieldAlert, Wrench } from "lucide-react";
+import { ArrowRight, Archive, BookMarked, CalendarDays, FileCheck2, Flag, ShieldAlert, Truck, Wrench } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireSession, requireBootstrap, getAdminPulse } from "@/lib/api";
 import { Card, CardHead, KpiCard, SchoolhouseStackedChart, SerifHeader } from "@mandela/ui";
 
-const MODULES = [
+const MODULES: {
+  href: string;
+  title: string;
+  desc: string;
+  roles: string[] | null;
+  icon: LucideIcon;
+  action: string;
+}[] = [
   {
-    href: "/app/operations/library",
-    title: "Library",
-    desc: "Issue, return, and overdue chase list.",
+    href: "/app/operations/sections",
+    title: "Sections & patrons",
+    desc: "Run library sections, shelves, and borrower activity.",
     roles: null,
     icon: BookMarked,
+    action: "Open sections desk",
   },
   {
-    href: "/app/operations/consent",
-    title: "Media consent",
-    desc: "Guardian and learner consent decisions.",
-    roles: ["admin", "principal", "counter", "teacher"],
-    icon: ShieldAlert,
+    href: "/app/operations/events",
+    title: "Events & calendar",
+    desc: "Keep school events, dates, and shared commitments visible.",
+    roles: null,
+    icon: CalendarDays,
+    action: "Open calendar",
   },
   {
-    href: "/app/operations/vault",
-    title: "Document vault",
-    desc: "Official letters, templates, and certificates.",
-    roles: ["admin", "principal", "bursar", "counter"],
-    icon: FileCheck2,
+    href: "/app/operations/rosters",
+    title: "Duty rosters",
+    desc: "Assign coverage and turn today’s duties into staff tasks.",
+    roles: null,
+    icon: Flag,
+    action: "Open rosters",
+  },
+  {
+    href: "/app/operations/facilities",
+    title: "Facilities & repairs",
+    desc: "Track rooms, faults, owners, and work that needs closing.",
+    roles: null,
+    icon: Wrench,
+    action: "Open repairs",
+  },
+  {
+    href: "/app/operations/transport",
+    title: "Transport",
+    desc: "Keep routes, manifests, and daily movement records together.",
+    roles: null,
+    icon: Truck,
+    action: "Open transport",
+  },
+  {
+    href: "/app/operations/archive",
+    title: "Asset archive",
+    desc: "Find the official records and assets the office relies on.",
+    roles: null,
+    icon: Archive,
+    action: "Open archive",
   },
 ];
 
@@ -44,7 +79,7 @@ export default async function OperationsPage() {
       <SerifHeader
         crumb="Operations"
         title="The school beyond the classroom."
-        sub="Open the school tool you need. Access follows your role."
+        sub="A practical desk for the people, places, dates, and resources that keep school moving."
       />
 
       {p ? (
@@ -95,7 +130,7 @@ export default async function OperationsPage() {
       ) : null}
 
       <Card className="min-w-0">
-        <CardHead title="School tools" sub="Quick access to daily operations" />
+        <CardHead title="Operations desks" sub="Start with the task you own today" />
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((d) => {
             const Icon = d.icon;
@@ -113,7 +148,7 @@ export default async function OperationsPage() {
                   <p className="mt-1 text-[12px] leading-snug text-muted">{d.desc}</p>
                 </div>
                 <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-ink-950">
-                  Open <ArrowRight size={13} aria-hidden />
+                  {d.action} <ArrowRight size={13} aria-hidden />
                 </span>
               </Link>
             );

@@ -165,6 +165,7 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
     { label: "Library", href: "/app/operations/library" },
   ],
   Operations: [
+    { label: "Operations overview", href: "/app/operations" },
     { label: "Sections & Patrons", href: "/app/operations/sections" },
     { label: "Events & Calendar", href: "/app/operations/events" },
     { label: "Duty Rosters", href: "/app/operations/rosters" },
@@ -236,6 +237,7 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   "Attendance Oversight": <CalendarCheck size={13} strokeWidth={2} aria-hidden />,
   "Exams, Entries & Report Cards": <GraduationCap size={13} strokeWidth={2} aria-hidden />,
   Library: <Library size={13} strokeWidth={2} aria-hidden />,
+  "Operations overview": <PanelsTopLeft size={13} strokeWidth={2} aria-hidden />,
   "Sections & Patrons": <Flag size={13} strokeWidth={2} aria-hidden />,
   "Events & Calendar": <CalendarDays size={13} strokeWidth={2} aria-hidden />,
   "Duty Rosters": <CalendarClock size={13} strokeWidth={2} aria-hidden />,

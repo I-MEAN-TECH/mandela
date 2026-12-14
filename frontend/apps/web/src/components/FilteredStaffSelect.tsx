@@ -27,17 +27,21 @@ export function FilteredStaffSelect({
   value,
   onChange,
   placeholder = "— pick staff —",
-  className = "h-9 w-full rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950",
+  className,
+  size = "compact",
 }: {
   staff: StaffOption[];
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   className?: string;
+  size?: "compact" | "touch";
 }) {
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
+  const controlHeight = size === "touch" ? "min-h-[48px]" : "h-9";
+  const focusStyle = size === "touch" ? "focus-visible:ring-2 focus-visible:ring-ink-700" : "";
 
   const roles = useMemo(
     () => Array.from(new Set(staff.map((s) => s.role).filter(Boolean))) as string[],
@@ -69,13 +73,13 @@ export function FilteredStaffSelect({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search staff…"
-          className="h-9 min-w-[140px] flex-1 rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950"
+          className={`${controlHeight} min-w-[140px] flex-1 rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
         />
         {roles.length > 0 ? (
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950"
+            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
             aria-label="Filter by role"
           >
             <option value="">All roles</option>
@@ -88,7 +92,7 @@ export function FilteredStaffSelect({
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
-            className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950"
+            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
             aria-label="Filter by department"
           >
             <option value="">All departments</option>
@@ -98,7 +102,7 @@ export function FilteredStaffSelect({
           </select>
         ) : null}
       </div>
-      <select className={className} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className={className ?? `${controlHeight} w-full rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{placeholder}</option>
         {filtered.map((s) => (
           <option key={s.id} value={s.id}>

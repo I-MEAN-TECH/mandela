@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, StatusPill, EmptyState } from "@mandela/ui";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import {
   upsertDormAction, allocateDormAction, requestExeatAction, decideExeatAction, rollcallDormAction,
   type HostelData,
@@ -16,7 +17,7 @@ export function HostelClient({
 }: {
   dorms: HostelData["dorms"];
   exeat: HostelData["exeat"];
-  learners: { id: string; name: string }[];
+  learners: LearnerOption[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -130,10 +131,13 @@ export function HostelClient({
             <option value="">— dorm —</option>
             {dorms.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={allocLearner} onChange={(e) => setAllocLearner(e.target.value)}>
-            <option value="">— learner —</option>
-            {learners.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          <FilteredLearnerSelect
+            learners={learners}
+            value={allocLearner}
+            onChange={setAllocLearner}
+            placeholder="— boarder to allocate —"
+            size="touch"
+          />
           <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Bed A-12" value={bed} onChange={(e) => setBed(e.target.value)} />
           <Button variant="primary" disabled={pending || !allocDorm || !allocLearner} onClick={allocate}>Allocate</Button>
         </div>
@@ -154,10 +158,15 @@ export function HostelClient({
           sub="Guardian consent (OTP with real auth) → deputy approval → gate log. Requests from any staff; approvals are leadership."
           action={
             <div className="flex gap-s2">
-              <select className="rounded-md border border-border bg-surface px-3 py-2 text-sm" value={exLearner} onChange={(e) => setExLearner(e.target.value)}>
-                <option value="">— learner —</option>
-                {learners.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+              <div className="min-w-[240px]">
+                <FilteredLearnerSelect
+                  learners={learners}
+                  value={exLearner}
+                  onChange={setExLearner}
+                  placeholder="— learner for exeat —"
+                  size="touch"
+                />
+              </div>
               <input className="rounded-md border border-border bg-surface px-3 py-2 text-sm" placeholder="Reason (hospital visit)" value={exReason} onChange={(e) => setExReason(e.target.value)} />
               <Button variant="primary" disabled={pending || !exLearner} onClick={requestExeat}>Request</Button>
             </div>

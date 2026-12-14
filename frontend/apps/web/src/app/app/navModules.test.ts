@@ -42,6 +42,10 @@ async function main() {
   assert(financeRoutes.some((child) => child.href === "/app/money/invoices"), "Finances contains learner accounts");
   assert(!Object.hasOwn(NAV_CHILDREN, "Money") && !Object.hasOwn(NAV_CHILDREN, "Spend"), "Money and Spend no longer split financial navigation");
 
+  const operationsChildren = NAV_CHILDREN.Operations ?? [];
+  assert(operationsChildren.some((child) => child.label === "Operations overview" && child.href === "/app/operations"), "Operations opens its overview first");
+  assert(operationsChildren.length === 7, "Operations exposes its overview and six operational desks");
+
   const careChildren = NAV_CHILDREN.Care ?? [];
   const peopleChildren = NAV_CHILDREN.People ?? [];
   assert(tabToHref("Care") === "/app/care/conduct", "Care opens its own Conduct & Welfare desk");
