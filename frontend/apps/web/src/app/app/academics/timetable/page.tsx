@@ -19,7 +19,7 @@ export default async function TimetablePage() {
   const tt = await getTimetable();
   if ("error" in tt) {
     return (
-      <div className="flex flex-col gap-s6">
+      <div className="flex flex-col gap-3.5">
         <AppLiveBar />
         <SerifHeader crumb="Academics / Timetable" title="Timetable" />
         <p className="text-[13px] text-danger">Could not load the grid — is the API up?</p>
@@ -36,15 +36,15 @@ export default async function TimetablePage() {
   const breaks = active.length - lessons.length;
 
   return (
-    <div className="flex flex-col gap-s6">
-      <AppLiveBar />
+    <div className="flex flex-col gap-3.5">
       <SerifHeader
         crumb="Academics / Timetable"
         title="Timetable"
-        sub="The period grid per class. Pick a class, fill its week — lessons or day structure (tea break, lunch, games, home time). Double-booking a teacher is refused loudly, with the clashing class named."
+        sub="The period grid per class. Pick a class to fill its week — lessons or day structure (tea break, lunch, games, home time). Or switch to By teacher to see where anyone is. A double-booked teacher is refused, with the clashing class named."
+        actions={<AppLiveBar />}
       />
 
-      <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Slots filled" value={filled} note={`of ${capacity} possible (Mon–Fri × 9)`} meter={{ value: capacity ? Math.round((filled / capacity) * 100) : 0, ok: true }} />
         <KpiCard label="Classes" value={tt.classes.length} note="each with its own week" />
         <KpiCard label="Teachers timetabled" value={taught} note={`${tt.teachers.length} active on the register`} />

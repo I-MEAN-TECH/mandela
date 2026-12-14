@@ -19,7 +19,7 @@ export default async function CurriculumSetupPage() {
     return (
       <>
         <SerifHeader title="Curriculum Setup" />
-        <p className="mt-s6 text-[13px] text-muted">{data.error}</p>
+        <p className="mt-4 text-[13px] text-muted">{data.error}</p>
       </>
     );
   }
@@ -37,7 +37,7 @@ export default async function CurriculumSetupPage() {
         sub="The school runs the packs you switch on — forms, words, and report cards follow."
         actions={<AppLiveBar />}
       />
-      <div className="mt-s6 grid gap-s3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           ink
           label="Packs enabled"
@@ -66,7 +66,7 @@ export default async function CurriculumSetupPage() {
         />
       </div>
 
-      <div className="mt-s6 grid gap-s6">
+      <div className="mt-3.5 grid gap-3.5">
         <PackToggles packs={data.packs} />
         <ClassLadder data={data} />
         {data.classes.length > 0 ? (

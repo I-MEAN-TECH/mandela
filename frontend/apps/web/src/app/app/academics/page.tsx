@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, CalendarDays, CheckCheck, GraduationCap } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, CheckCheck, ClipboardPen, GraduationCap, LibraryBig } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireSession, requireBootstrap, getAdminPulse, getClassesResult } from "@/lib/api";
 import { Card, CardHead, KpiCard, SchoolhouseStackedChart, SerifHeader } from "@mandela/ui";
@@ -20,6 +20,14 @@ const MODULES = [
     icon: CalendarDays,
   },
   {
+    href: "/app/academics/marking",
+    title: "Classroom Marking",
+    desc: "Take the roll, backfill a day, and audit who marked it.",
+    roles: null,
+    excludedRoles: ["counter", "driver"],
+    icon: ClipboardPen,
+  },
+  {
     href: "/app/academics/attendance",
     title: "Attendance Oversight",
     desc: "Today %, 7-day trend, and chronic absentees.",
@@ -33,6 +41,14 @@ const MODULES = [
     roles: null,
     excludedRoles: ["counter", "driver"],
     icon: GraduationCap,
+  },
+  {
+    href: "/app/operations/library",
+    title: "Library",
+    desc: "Issue, return, overdue lists, and the catalogue.",
+    roles: null,
+    excludedRoles: ["counter", "driver"],
+    icon: LibraryBig,
   },
 ];
 
@@ -114,7 +130,7 @@ export default async function AcademicsPage() {
 
       <Card className="min-w-0">
         <CardHead title="Academic tools" sub="Open the screen you need" />
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {visible.map((m) => {
             const Icon = m.icon;
             return (

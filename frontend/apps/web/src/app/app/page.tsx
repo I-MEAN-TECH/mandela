@@ -1,6 +1,5 @@
-import { requireSession, requireBootstrap, getStartState, getPrincipalHat, getStaffHome, getGuardianHome, getAnnouncements, getCollections, getPayments, getAdminPulse, getPulseActions, getOnboardingState, getClasses, getRoster, markAttendanceAction, getTeacherPulse, getBursarPulse, getPrincipalPulse, getCounterPulse, getDriverPulse, getDormParentPulse, getJanitorPulse, getLibrarianPulse, getPatronPulse, getHodPulse, type StaffHomeData, type GuardianHomeData, type AdminPulseData, type OnboardingState, type TeacherPulseData, type BursarPulseData, type PrincipalPulseData, type CounterPulseData, type DriverPulseData, type DormParentPulseData, type JanitorPulseData, type LibrarianPulseData, type PatronPulseData, type HodPulseData } from "@/lib/api";
+import { requireSession, requireBootstrap, getStartState, getPrincipalHat, getStaffHome, getGuardianHome, getAnnouncements, getCollections, getPayments, getAdminPulse, getPulseActions, getOnboardingState, getClasses, getRoster, getTeacherPulse, getBursarPulse, getPrincipalPulse, getCounterPulse, getDriverPulse, getDormParentPulse, getJanitorPulse, getLibrarianPulse, getPatronPulse, getHodPulse, type StaffHomeData, type GuardianHomeData, type AdminPulseData, type OnboardingState, type TeacherPulseData, type BursarPulseData, type PrincipalPulseData, type CounterPulseData, type DriverPulseData, type DormParentPulseData, type JanitorPulseData, type LibrarianPulseData, type PatronPulseData, type HodPulseData } from "@/lib/api";
 import { BursarToday, PrincipalToday, CounterToday, DriverToday, TeacherToday, DormParentToday, JanitorToday, LibrarianToday, PatronToday, HodToday } from "./RolePulses";
-import { MarkButtons } from "./mark/MarkButtons";
 import { ArrowRight } from "lucide-react";
 import { Card, CardHead, KpiCard, Meter, Delta, Money, StatusPill, EmptyState, SerifHeader, Reveal, CountUpMoney, CountUp } from "@mandela/ui";
 import { AppLiveBar } from "./LiveBar";
@@ -79,8 +78,20 @@ export default async function AppHome() {
           />
           <div className="mt-4 grid gap-3.5">
             <Card>
-              <CardHead title="Today's roster" sub="Present · Late · Absent · Excused" />
-              {roster.length === 0 ? <EmptyState title="No learners" body="This class has no active learners yet." /> : <MarkButtons roster={roster} action={markAttendanceAction} />}
+              <CardHead
+                title="Today's roll"
+                sub="Classroom marking lives in Academics now — one desk for the roll and the register."
+              />
+              <div className="flex flex-wrap items-center gap-3 py-1">
+                <p className="text-[13px] text-muted">
+                  {roster.length === 0
+                    ? "This class has no active learners yet."
+                    : `${cls?.name ?? "Your class"}: ${roster.length} learner${roster.length === 1 ? "" : "s"} to mark.`}
+                </p>
+                <ButtonLink href="/app/academics/marking" variant="primary" size="sm">
+                  Take the roll
+                </ButtonLink>
+              </div>
             </Card>
             <Reveal delay={60}>
               <TeacherToday p={tp as TeacherPulseData} />
@@ -372,14 +383,14 @@ function StaffHome({
             <div className="grid gap-2.5">
               {(role === "teacher"
                 ? [
-                    { href: "/app/mark", label: "Mark attendance" },
+                    { href: "/app/academics/marking", label: "Mark attendance" },
                     { href: "/app/homework", label: "Assign homework" },
                     { href: "/app/class", label: "My class" },
                   ]
                 : canSeeMoney
                   ? [
                       { href: "/app/money", label: "Record a payment" },
-                      { href: "/app/mark", label: "Mark attendance" },
+                      { href: "/app/academics/marking", label: "Mark attendance" },
                       { href: "/app/broadcast", label: "Send announcement" },
                     ]
                   : [

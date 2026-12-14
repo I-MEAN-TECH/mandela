@@ -397,11 +397,21 @@ async function mutate(path: string, payload: unknown): Promise<{ ok: boolean; er
   return { ok: true, data: body };
 }
 
-export async function markAttendanceAction(marks: { learnerId: string; mark: string }[]) {
-  const r = await mutate("/web/attendance", { marks });
+/** Like mutate, but keeps the endpoint's response body (counts, ids). */
+async function mutateWithData<T>(path: string, payload: unknown): Promise<{ ok: boolean; error?: string; data?: T }> {
+  const r = await mutate(path, payload);
+  return { ok: r.ok, error: r.error, data: r.data as T | undefined };
+}
+
+export async function markAttendanceAction(marks: { learnerId: string; mark: string }[], day?: string) {
+  const r = await mutate("/web/attendance", { marks, ...(day ? { day } : {}) });
   // Marks change the teacher's gate ("Today IS the mark screen") and the
   // pulse numbers — revalidate so the dashboard flips live after saving.
-  if (r.ok) revalidatePath("/app");
+  if (r.ok) {
+    revalidatePath("/app");
+    revalidatePath("/app/academics/marking");
+    revalidatePath("/app/academics/attendance");
+  }
   return r;
 }
 
@@ -599,7 +609,7 @@ export async function getStaffHome() {
 export interface KemisReadinessData {
   learners: { total: number; with_upi: number; with_birth_cert: number; with_guardian: number; with_dob: number };
   staff: { total: number; with_national_id: number; with_tsc: number };
-  missing_learners: { id: string; name: string; admission_no: string; class: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; has_guardian?: boolean; missing: string[] }[];
+  missing_learners: { id: string; name: string; admission_no: string; class: string | null; stream: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; has_guardian?: boolean; missing: string[] }[];
   missing_staff: { id: string; name: string; role: string; missing: string[] }[];
 }
 
@@ -782,6 +792,7 @@ export interface AreaNode {
 }
 export interface CurriculumContext {
   curriculum_id: number; code: string; name: string;
+  level_code: string | null; level_label: string | null;
   vocab: CurriculumVocab;
   scheme_code: string; scheme_name: string;
   scale: { k: string; name?: string; min?: number }[];
@@ -812,6 +823,21 @@ export async function setCurriculumPackAction(input: { code: string; enabled?: b
 }
 export async function attachClassLevelAction(input: { classId: number; levelId: number }) {
   return mutate("/web/admin/curriculum/attach", input);
+}
+export async function createCurriculumAction(input: { code: string; name: string; copyFrom?: string | null }) {
+  return mutate("/web/admin/curriculum/create", input);
+}
+export async function updateCurriculumAction(input: {
+  code: string;
+  name?: string;
+  enabled?: boolean;
+  makeDefault?: boolean;
+  vocab?: Partial<CurriculumVocab>;
+}) {
+  return mutate("/web/admin/curriculum/update", input);
+}
+export async function deleteCurriculumAction(input: { code: string }) {
+  return mutate("/web/admin/curriculum/delete", input);
 }
 
 /** Admissions (3) — the front desk funnel. */
@@ -1176,16 +1202,16 @@ export async function getGuardianHome() {
 
 export interface LearnerRow {
   id: string; admission_no: string; name: string; class: string | null; status: string; gender: string | null;
-  dob?: string | null;
+  dob?: string | null; stream?: string | null;
 }
-export async function getLearners() {
-  return read<{ learners: LearnerRow[] }>("/web/learners", { learners: [] });
+export async function getLearners(limit = 200) {
+  return read<{ learners: LearnerRow[] }>(`/web/learners?limit=${limit}`, { learners: [] });
 }
 export async function getLearnersResult() {
   return read<{ learners: LearnerRow[] } | { error: string }>("/web/learners", { error: "unavailable" });
 }
 
-export interface ClassRow { id: number; code: string; name: string; grade_name?: string | null; learners: string }
+export interface ClassRow { id: number; code: string; name: string; grade_name?: string | null; stream?: string | null; learners: string }
 export async function getClasses() {
   return read<{ classes: ClassRow[] }>("/web/classes", { classes: [] });
 }
@@ -1193,9 +1219,10 @@ export async function getClassesResult() {
   return read<{ classes: ClassRow[] } | { error: string }>("/web/classes", { error: "unavailable" });
 }
 
-export interface RosterRow { id: string; name: string; admission_no: string; mark: string | null }
-export async function getRoster(classId: number) {
-  return read<{ roster: RosterRow[] }>(`/web/roster/${classId}`, { roster: [] });
+export interface RosterRow { id: string; name: string; admission_no: string; mark: string | null; marked_by?: string | null }
+export async function getRoster(classId: number, day?: string) {
+  const q = day ? `?day=${encodeURIComponent(day)}` : "";
+  return read<{ roster: RosterRow[] }>(`/web/roster/${classId}${q}`, { roster: [] });
 }
 
 export interface HomeworkRow { id: string; subject: string; title: string; body: string; due_on: string | null; class: string }
@@ -1462,6 +1489,45 @@ export async function dismissRailsAction(input: { id: string }) {
 }
 
 // ---- Attendance Oversight (17) + Exams & Report Cards (18) ------------------
+// ---- Classroom Marking (Academics submodule) --------------------------------
+export interface AttendanceDayStatsData {
+  day: string; expected: number; marked: number; present: number; absent: number;
+  late: number; excused: number; pct: number;
+  classes: {
+    class_id: number; class_name: string; stream: string | null; expected: number;
+    marked: number; present: number; absent: number; late: number; excused: number;
+  }[];
+}
+export async function getAttendanceDay(date?: string) {
+  return read<AttendanceDayStatsData | { error: string }>(
+    `/web/admin/attendance/day${date ? `?date=${encodeURIComponent(date)}` : ""}`,
+    { error: "unavailable" },
+  );
+}
+
+export interface AttendanceRegisterFilters {
+  from?: string; to?: string; classId?: number; learnerId?: string; staffId?: string; mark?: string;
+}
+export interface AttendanceRegisterRowData {
+  day: string; learner_id: string; admission_no: string; learner: string;
+  class_name: string | null; stream: string | null; mark: string;
+  marked_by: string | null; synced_at: string;
+}
+export interface AttendanceRegisterData {
+  rows: AttendanceRegisterRowData[];
+  totals: { marks: number; learners: number; days: number; present: number; absent: number; late: number; excused: number };
+}
+export async function getAttendanceRegister(filters: AttendanceRegisterFilters = {}) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) {
+    if (v !== undefined && v !== "" && v !== null) q.set(k, String(v));
+  }
+  return read<AttendanceRegisterData | { error: string }>(`/web/admin/attendance/register?${q.toString()}`, {
+    rows: [],
+    totals: { marks: 0, learners: 0, days: 0, present: 0, absent: 0, late: 0, excused: 0 },
+  });
+}
+
 export interface AttendanceOversightData {
   todayPct: number; todayMarked: number; todayTotal: number;
   trend7: { day: string; pct: number }[];
@@ -1472,16 +1538,30 @@ export async function getAttendanceOversight() {
   return read<AttendanceOversightData | { error: string }>("/web/admin/attendance-oversight", { error: "unavailable" });
 }
 export interface ExamCoverageData {
-  classes: { class_id: number; class_name: string; curriculum: string; learners: number; assessed: number; coveragePct: number }[];
+  term?: string;
+  classes: { class_id: number; class_name: string; stream: string | null; curriculum: string; learners: number; assessed: number; coveragePct: number; cards: number }[];
   overallPct: number;
+  counts: { draft: number; approved: number; issued: number };
   pendingApprovals: { card_id: string; learner: string; class_name: string | null; term: string; state: string }[];
-  recentCards: { card_id: string; learner: string; class_name: string | null; term: string; state: string; created_at: string }[];
+  recentCards: { card_id: string; learner: string; class_name: string | null; stream: string | null; term: string; state: string; created_at: string }[];
 }
 export async function getExamCoverage() {
   return read<ExamCoverageData | { error: string }>("/web/admin/exam-coverage", { error: "unavailable" });
 }
 export async function generateReportCardAction(input: { learnerId: string }) {
   return mutate("/web/admin/report-cards/generate", input);
+}
+export async function generateClassReportCardsAction(input: { classId?: number; learnerIds?: string[] }) {
+  const r = await mutate("/web/admin/report-cards/generate-bulk", input);
+  const data = (r.data ?? {}) as { generated?: number; skipped?: number };
+  if (r.ok) revalidatePath("/app/academics/exams");
+  return { ...r, generated: data.generated ?? 0, skipped: data.skipped ?? 0 };
+}
+export async function approveClassReportCardsAction(input: { classId?: number; cardIds?: string[] }) {
+  const r = await mutate("/web/admin/report-cards/approve-bulk", input);
+  const data = (r.data ?? {}) as { approved?: number };
+  if (r.ok) revalidatePath("/app/academics/exams");
+  return { ...r, approved: data.approved ?? 0 };
 }
 export async function approveReportCardAction(input: { cardId: string }) {
   return mutate("/web/admin/report-cards/approve", input);
@@ -1820,17 +1900,63 @@ export async function runTripAction(input: { busId: string; routeId: string; dir
 }
 
 // --------------------------- ㉑ Library + ㉒ Store -----------------------------
+export interface LibraryCopyRow {
+  barcode: string; condition: string; due_on: string | null;
+  learner_id: string | null; borrower: string | null; class_name: string | null;
+}
+export interface LibraryItemRow {
+  id: string; title: string; author: string | null; isbn: string | null;
+  category: string | null; shelf: string; copies_total: number;
+  copies: number; on_shelf: number; out: number; waiting: number;
+  source: string; source_ref: string | null; price_cents: number;
+  received_on: string; location: string | null; condition: string;
+  copies_detail: LibraryCopyRow[];
+}
+export interface LibraryLoanRow {
+  copy_barcode: string; title: string; author: string | null;
+  learner: string; learner_id: string; admission_no: string | null;
+  class_name: string | null; stream: string | null;
+  due_on: string; overdue: boolean; days_overdue: number;
+}
+export interface LibraryHoldRow {
+  id: string; item_id: string; title: string; author: string | null; shelf: string;
+  learner: string; learner_id: string; class_name: string | null;
+  created_at: string; days_waiting: number; available: boolean;
+}
 export interface LibraryData {
-  titles: number; copies: number; on_shelf: number;
-  overdue: { copy_barcode: string; title: string; learner: string; due_on: string }[];
+  titles: number; copies: number; on_shelf: number; out: number;
+  overdue_count: number; due_today: number; added_30d: number;
   most_borrowed: { title: string; loans: number }[];
-  loans: { copy_barcode: string; title: string; learner: string; learner_id: string; admission_no: string | null; class_name: string | null; due_on: string; overdue: boolean }[];
+  items: LibraryItemRow[];
+  loans: LibraryLoanRow[];
+  holds: LibraryHoldRow[];
+  max_books_per_learner: number;
 }
 export async function getLibrary() {
   return read<LibraryData | { error: string }>("/web/admin/library", { error: "unavailable" });
 }
-export async function addLibraryTitleAction(input: { title: string; author?: string | null; isbn?: string | null; copies: number }) {
+export async function addLibraryTitleAction(input: {
+  title: string; author?: string | null; isbn?: string | null;
+  category?: string | null; shelf?: string | null; copies: number;
+  source?: string | null; sourceRef?: string | null; priceCents?: number | null;
+  receivedOn?: string | null; condition?: string | null; location?: string | null;
+}) {
   return mutate("/web/admin/library/title", input);
+}
+export async function shelfLibraryTitleAction(input: { itemId: string; shelf: string; category?: string | null }) {
+  return mutate("/web/admin/library/shelve", input);
+}
+export async function holdLibraryTitleAction(input: { itemId: string; learnerId: string; note?: string | null }) {
+  return mutate("/web/admin/library/hold", input);
+}
+export async function cancelLibraryHoldAction(input: { id: string }) {
+  return mutate("/web/admin/library/hold/cancel", input);
+}
+export async function renewLibraryCopyAction(input: { barcode: string; days: number }) {
+  return mutate("/web/admin/library/renew", input);
+}
+export async function markLibraryCopyAction(input: { barcode: string; condition: string }) {
+  return mutate("/web/admin/library/copy/condition", input);
 }
 export async function issueCopyAction(input: { barcode: string; learnerId: string; days: number }) {
   return mutate("/web/admin/library/issue", input);
@@ -1967,11 +2093,22 @@ export interface SlotRow {
   teacher_id: string | null; teacher_name: string | null; room: string | null; active: boolean;
   slot_kind: string;
 }
+export interface TimetablePattern {
+  id: number;
+  name: string;
+  active: boolean;
+  items: {
+    id: number; kind: string; label: string; after_period: number;
+    starts_at: string | null; ends_at: string | null;
+  }[];
+}
+
 export interface TimetableData {
   slots: SlotRow[];
   classes: { id: number; code: string; name: string; level_id: number | null }[];
-  teachers: { id: string; name: string }[];
+  teachers: { id: string; name: string; role: string | null; department: string | null }[];
   areasByClass?: Record<string, { code: string; name: string }[]>;
+  patterns?: TimetablePattern[];
 }
 export async function getTimetable() {
   return read<TimetableData | { error: string }>("/web/admin/timetable", { error: "unavailable" });
@@ -1987,6 +2124,20 @@ export async function upsertSlotAction(input: {
 }
 export async function clearSlotAction(input: { id: string }) {
   return mutate("/web/admin/timetable/clear", input);
+}
+export async function saveTimetablePatternAction(input: {
+  id?: number;
+  name: string;
+  apply?: boolean;
+  items: { kind: string; label: string; afterPeriod: number; startsAt?: string | null; endsAt?: string | null }[];
+}) {
+  return mutateWithData<{ id: number; applied: number; skipped: number }>("/web/admin/timetable/pattern", input);
+}
+export async function deleteTimetablePatternAction(input: { id: number }) {
+  return mutate("/web/admin/timetable/pattern/delete", input);
+}
+export async function copyTimetableWeekAction(input: { fromClassId: number; toClassIds: number[]; replace?: boolean }) {
+  return mutateWithData<{ copied: number; skipped: number }>("/web/admin/timetable/copy", input);
 }
 
 // --------------------- 15 PETTY CASH + 33 PURCHASES -------------------------
@@ -2117,10 +2268,10 @@ export async function getAdmissionsAnalytics() {
 }
 
 export interface ExamEntryRow {
-  id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null;
+  id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null; stream: string | null;
   curriculum: string; exam_name: string; exam_year: number; candidate_no: string | null; status: string;
 }
-export interface ExamEntriesData { ok: boolean; rows: ExamEntryRow[]; learners: { id: string; label: string; class_name: string | null }[] }
+export interface ExamEntriesData { ok: boolean; rows: ExamEntryRow[]; learners: { id: string; label: string; class_name: string | null; stream: string | null }[] }
 export async function getExamEntries() {
   return read<ExamEntriesData | { error: string }>("/web/admin/exam-entries", { error: "unavailable" });
 }

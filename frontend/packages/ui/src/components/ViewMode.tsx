@@ -58,7 +58,7 @@ function applyView(scope: string, mode: ViewMode) {
  * <body> in its root layout. Runs after the streamed <main> exists and
  * before the user sees the page.
  */
-export const viewBootstrapScript = `(function(){try{var K="mandela_view";function sc(p){var s=p.split("?")[0].split("/").filter(Boolean);return"/"+s.slice(0,2).join("/")}var a=null;try{a=JSON.parse(localStorage.getItem(K)||"null")}catch(e){}var m=document.querySelector("main");if(!m)return;var g=sc(location.pathname);var v=a&& (a[g]==="list"||a[g]==="cards")?a[g]:(g==="/app"?"cards":"list");m.setAttribute("data-view",v);m.setAttribute("data-viewscope",g)}catch(e){}})()`;
+export const viewBootstrapScript = `(function(){try{var p=location.pathname;if(p!=="/app"&&p.indexOf("/app/")!==0)return;var K="mandela_view";function sc(p){var s=p.split("?")[0].split("/").filter(Boolean);return"/"+s.slice(0,2).join("/")}var a=null;try{a=JSON.parse(localStorage.getItem(K)||"null")}catch(e){}var m=document.querySelector("main");if(!m)return;var g=sc(location.pathname);var v=a&& (a[g]==="list"||a[g]==="cards")?a[g]:(g==="/app"?"cards":"list");m.setAttribute("data-view",v);m.setAttribute("data-viewscope",g)}catch(e){}})()`;
 
 /** Tiny inline glyphs — the ui package has no icon dependency. */
 function CardsGlyph() {

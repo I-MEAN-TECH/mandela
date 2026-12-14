@@ -4,7 +4,7 @@ import React from "react";
 
 async function main() {
   const { TEACHER_TOOLS } = await import("./RolePulses");
-  const expected = ["/app/mark", "/app/homework", "/app/class", "/app/messages"];
+  const expected = ["/app/academics/marking", "/app/homework", "/app/class", "/app/messages"];
   const actual = TEACHER_TOOLS.map((tool) => tool.href);
 
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {

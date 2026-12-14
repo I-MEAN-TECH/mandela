@@ -1,34 +1,70 @@
-import { requireSession, requireBootstrap, getExamCoverage, getLearners } from "@/lib/api";
-import { KpiCard, SerifHeader } from "@mandela/ui";
+import { requireSession, requireBootstrap, getExamCoverage, getLearners, getClasses, getKemisReadiness, getExamEntries } from "@/lib/api";
+import { SerifHeader } from "@mandela/ui";
 import { redirect } from "next/navigation";
-import { ClipboardCheck, BookOpen, Clock } from "lucide-react";
-import { TwinLinks } from "@/components/TwinLinks";
 import { AppLiveBar } from "../../LiveBar";
-import { ApprovalQueue, CardDesk, CoverageMeters, GenerateCard } from "./ExamsClient";
+import { ButtonLink } from "@/components/ButtonLink";
+import { ExamsDesk, type PickerLearner, type Tab } from "./ExamsClient";
+import type { EntriesBundle } from "./EntriesPanel";
+import type { ExamEntriesData, KemisReadinessData } from "@/lib/api";
 
 /**
- * Exams & Report Cards — coverage, approval queue, card generation.
- * Teachers capture; leadership approves; this screen shows the whole picture.
- * Counter and driver roles are redirected; all other staff may view coverage.
+ * Exams, Entries & Report Cards — one desk for the three jobs: watch capture
+ * coverage, generate and approve report cards, and keep exam entries
+ * (KEMIS identity + candidate numbers) ready. Teachers see their timetable
+ * classes; leadership sees the school. Cards stay draft until approved.
  */
-export default async function ExamsPage() {
+export default async function ExamsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   if (["counter", "driver"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const [cov, learners] = await Promise.all([getExamCoverage(), getLearners()]);
+  const role = me.principal.role ?? "";
+  const canApprove = ["admin", "principal"].includes(role);
+  const canManageEntries = canApprove;
+
+  const [cov, classes, learners, kemis, entries] = await Promise.all([
+    getExamCoverage(),
+    getClasses(),
+    getLearners(5000),
+    canManageEntries ? getKemisReadiness() : Promise.resolve(null),
+    canManageEntries ? getExamEntries() : Promise.resolve(null),
+  ]);
   if ("error" in cov) redirect("/app/academics");
 
-  const isTeacher = me.principal.role === "teacher";
+  const isTeacher = role === "teacher";
   const scopedNames = new Set(cov.classes.map((c) => c.class_name));
-  const learnerList = learners.learners
+  const streamByClass = new Map(classes.classes.map((c) => [c.name, c.stream ?? null]));
+  const picker: PickerLearner[] = learners.learners
     .filter((l) => l.status === "active")
     .filter((l) => !isTeacher || (l.class !== null && scopedNames.has(l.class)))
-    .map((l) => ({ id: l.id, name: l.name, admissionNo: l.admission_no, cls: l.class }));
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      admissionNo: l.admission_no,
+      cls: l.class,
+      stream: l.stream ?? (l.class ? streamByClass.get(l.class) ?? null : null),
+    }));
+
+  const bundle: EntriesBundle | null = canManageEntries
+    ? {
+        kemis: kemis && !("error" in kemis) ? (kemis as KemisReadinessData) : null,
+        entries: entries && !("error" in entries) ? (entries as ExamEntriesData) : null,
+      }
+    : null;
+
+  const sp = await searchParams;
+  const defaultTab: Tab =
+    sp.tab === "cards" || sp.tab === "entries" || sp.tab === "coverage"
+      ? (sp.tab === "entries" && !canManageEntries ? "coverage" : sp.tab)
+      : "coverage";
 
   return (
-    <div>
+    <div className="grid min-w-0 gap-3.5">
       <SerifHeader
         crumb={`${boot.school.name} / Academics`}
         title={<>Exams &amp; report cards.</>}
@@ -37,52 +73,25 @@ export default async function ExamsPage() {
             ? "Your classes — capture the marks, draft the cards, and hand parents the document they came for. Leadership approves before a card leaves."
             : "Capture happens in class; here you watch coverage, approve the cards, and hand parents the document they came for — in each curriculum's own words."
         }
-        actions={<AppLiveBar />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink href="/app/class" variant="secondary" size="sm">
+              Capture marks
+            </ButtonLink>
+            <AppLiveBar />
+          </div>
+        }
       />
 
-      <div className="mt-s7 grid gap-s3h">
-        <TwinLinks
-          label="Exams"
-          twins={[
-            { href: "/app/academics/exams", label: "Coverage & cards" },
-            { href: "/app/people/exam-entries", label: "KEMIS entries" },
-          ]}
-        />
-        <div className="grid gap-s3h sm:grid-cols-2 xl:grid-cols-3">
-          <KpiCard
-            ink
-            label="Capture coverage"
-            value={`${cov.overallPct}%`}
-            note="Learners with records this term"
-            icon={<ClipboardCheck size={20} strokeWidth={1.8} />}
-          />
-          <KpiCard
-            label="Classes"
-            value={cov.classes.length}
-            note="Per-class meters below"
-            icon={<BookOpen size={20} strokeWidth={1.8} />}
-          />
-          <KpiCard
-            label="Pending approvals"
-            value={cov.pendingApprovals.length}
-            note="Draft cards waiting"
-            tone={cov.pendingApprovals.length > 0 ? "warn" : "neutral"}
-            icon={<Clock size={20} strokeWidth={1.8} />}
-          />
-        </div>
-
-        <div className="grid gap-s3h xl:grid-cols-[1fr_380px]">
-          <div className="flex min-w-0 flex-col gap-s3h">
-            <CoverageMeters classes={cov.classes} overall={cov.overallPct} />
-            <ApprovalQueue
-              pending={cov.pendingApprovals}
-              canApprove={["admin", "principal"].includes(me.principal.role ?? "")}
-            />
-            <CardDesk cards={cov.recentCards ?? []} />
-          </div>
-          <GenerateCard learners={learnerList} />
-        </div>
-      </div>
+      <ExamsDesk
+        coverage={cov}
+        classes={classes.classes}
+        learners={picker}
+        entries={bundle}
+        canApprove={canApprove}
+        canManageEntries={canManageEntries}
+        defaultTab={defaultTab}
+      />
     </div>
   );
 }

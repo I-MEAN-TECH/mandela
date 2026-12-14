@@ -17,7 +17,7 @@ const kes = (cents: string | number) => `Ksh ${Number(cents).toLocaleString("en-
 
 /** The teacher dashboard is a classroom workbench, not a leadership shortcut. */
 export const TEACHER_TOOLS = [
-  { href: "/app/mark", label: "Mark attendance", hint: "Today's roll" },
+  { href: "/app/academics/marking", label: "Mark attendance", hint: "Today's roll" },
   { href: "/app/homework", label: "Set homework", hint: "Due this week" },
   { href: "/app/class", label: "My class", hint: "Roster + marks" },
   { href: "/app/messages", label: "Messages", hint: "Parents & staff" },
@@ -99,7 +99,7 @@ export function TeacherToday({ p }: { p: TeacherPulseData }) {
           </ol>
         )}
         <div className="mt-s3 flex flex-wrap gap-s3 border-t border-border pt-s3">
-          <Link href="/app/mark" className="text-[12.5px] font-semibold underline underline-offset-4">Mark attendance</Link>
+          <Link href="/app/academics/marking" className="text-[12.5px] font-semibold underline underline-offset-4">Mark attendance</Link>
           <Link href="/app/homework" className="text-[12.5px] font-semibold underline underline-offset-4">Set homework</Link>
         </div>
       </Card>

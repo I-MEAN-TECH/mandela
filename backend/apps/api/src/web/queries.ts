@@ -684,18 +684,20 @@ export async function publicPulse(dbName: string): Promise<PublicPulse> {
 // ---------------------------------------------------------------------------
 
 export async function listLearners(dbName: string, principal: Extract<Principal, { kind: "staff" }>, opts: { classId?: number; limit?: number } = {}) {
+  // Pickers (timetable, report cards, registers) need the whole roll, so the
+  // caller may ask for a larger page; the API caps it to keep payloads sane.
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{
       id: string; admission_no: string; name: string; class: string | null; status: string; gender: string | null;
-      dob: string | null;
+      dob: string | null; stream: string | null;
     }>(
       `SELECT l.id, l.admission_no,
               l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name AS name,
-              cl.name AS class, l.status::text, l.gender, l.date_of_birth::text AS dob
+              cl.name AS class, cl.stream AS stream, l.status::text, l.gender, l.date_of_birth::text AS dob
        FROM learner l LEFT JOIN class cl ON cl.id = l.class_id
        WHERE ($1::int IS NULL OR l.class_id = $1::int)
        ORDER BY l.admission_no LIMIT $2`,
-      [opts.classId ?? null, opts.limit ?? 200],
+      [opts.classId ?? null, Math.min(Math.max(opts.limit ?? 200, 1), 5000)],
     );
     return r.rows;
   });
@@ -704,7 +706,7 @@ export async function listLearners(dbName: string, principal: Extract<Principal,
 export async function listClasses(dbName: string, principal: Extract<Principal, { kind: "staff" }>) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const r = await c.query<{ id: number; code: string; name: string; grade_name: string | null; learners: string }>(
-      `SELECT cl.id, cl.code, cl.name, l.label AS grade_name,
+      `SELECT cl.id, cl.code, cl.name, cl.stream, l.label AS grade_name,
               (SELECT COUNT(*)::text FROM learner lr WHERE lr.class_id = cl.id AND lr.status = 'active') AS learners
        FROM class cl
        LEFT JOIN curriculum_level l ON l.id = cl.level_id
@@ -718,15 +720,21 @@ export async function listClasses(dbName: string, principal: Extract<Principal, 
 // Classroom: attendance marking (teacher write path)
 // ---------------------------------------------------------------------------
 
-export async function rosterForToday(dbName: string, principal: Extract<Principal, { kind: "staff" }>, classId: number) {
+export async function rosterForToday(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  classId: number,
+  day?: string,
+) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const r = await c.query<{ id: string; name: string; admission_no: string; mark: string | null }>(
-      `SELECT l.id, l.first_name || ' ' || l.last_name AS name, l.admission_no, a.mark::text
+    const r = await c.query<{ id: string; name: string; admission_no: string; mark: string | null; marked_by: string | null }>(
+      `SELECT l.id, l.first_name || ' ' || l.last_name AS name, l.admission_no, a.mark::text, s.full_name AS marked_by
        FROM learner l
-       LEFT JOIN attendance a ON a.learner_id = l.id AND a.day = CURRENT_DATE
+       LEFT JOIN attendance a ON a.learner_id = l.id AND a.day = COALESCE($2::date, CURRENT_DATE)
+       LEFT JOIN staff s ON s.id = a.marked_by
        WHERE l.class_id = $1 AND l.status = 'active'
        ORDER BY l.first_name`,
-      [classId],
+      [classId, day ?? null],
     );
     return r.rows;
   });
@@ -736,6 +744,7 @@ export async function markAttendance(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
   marks: { learnerId: string; mark: string }[],
+  day?: string,
 ): Promise<number> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     let n = 0;
@@ -745,15 +754,23 @@ export async function markAttendance(
         // learner the same day UPDATES the mark instead of inserting a
         // second row (the old (learner_id, day, id) arbiter double-counted).
         `INSERT INTO attendance (learner_id, day, mark, marked_by)
-         VALUES ($1, CURRENT_DATE, $2, $3)
+         VALUES ($1, COALESCE($4::date, CURRENT_DATE), $2, $3)
          ON CONFLICT (learner_id, day) DO UPDATE
          SET mark = EXCLUDED.mark,
              marked_by = EXCLUDED.marked_by,
              synced_at = now(),
              client_id = NULL`,
-        [m.learnerId, m.mark, principal.userId],
+        [m.learnerId, m.mark, principal.userId, day ?? null],
       );
       n++;
+    }
+    if (n > 0) {
+      // The trail names who touched a mark and when — oversight stays read-only.
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+         VALUES ($1, 'staff', 'attendance.mark', 'attendance', $2, $3)`,
+        [principal.userId, String(marks[0]!.learnerId), JSON.stringify({ day: day ?? null, marks: n })],
+      );
     }
     return n;
   });
@@ -3385,7 +3402,7 @@ export async function auditTrail(
 export interface KemisReadiness {
   learners: { total: number; with_upi: number; with_birth_cert: number; with_guardian: number; with_dob: number };
   staff: { total: number; with_national_id: number; with_tsc: number };
-  missing_learners: { id: string; name: string; admission_no: string; class: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; missing: string[] }[];
+  missing_learners: { id: string; name: string; admission_no: string; class: string | null; stream: string | null; upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null; missing: string[] }[];
   missing_staff: { id: string; name: string; role: string; missing: string[] }[];
 }
 
@@ -3414,12 +3431,12 @@ export async function kemisReadiness(dbName: string, principal: Extract<Principa
     // Full list (no LIMIT): schools are hundreds of learners, and the CSV
     // export is built from exactly these rows.
     const missingL = await c.query<{
-      id: string; name: string; admission_no: string; class: string | null;
+      id: string; name: string; admission_no: string; class: string | null; stream: string | null;
       upi: string | null; birth_cert_no: string | null; gender: string | null; date_of_birth: string | null;
       has_guardian: boolean;
     }>(
       `SELECT l.id, l.first_name || ' ' || l.last_name AS name, l.admission_no,
-              cl.name AS class, l.upi, l.birth_cert_no, l.gender,
+              cl.name AS class, cl.stream, l.upi, l.birth_cert_no, l.gender,
               l.date_of_birth::text,
               EXISTS (
                 SELECT 1 FROM learner_guardian lg JOIN guardian g ON g.id = lg.guardian_id
@@ -4092,6 +4109,8 @@ export interface CurriculumContext {
   curriculum_id: number;
   code: string;
   name: string;
+  level_code: string | null;
+  level_label: string | null;
   vocab: CurriculumVocab;
   scheme_code: string;
   scheme_name: string;
@@ -4103,10 +4122,10 @@ export interface CurriculumContext {
 export async function curriculumContext(dbName: string, classId: number): Promise<CurriculumContext | null> {
   const db = getSchoolPool(dbName);
   const r = await db.query<{
-    curriculum_id: number; code: string; name: string; vocab: CurriculumVocab;
+    curriculum_id: number; code: string; name: string; level_code: string | null; level_label: string | null; vocab: CurriculumVocab;
     scheme_code: string; scheme_name: string; scale: CurriculumContext["scale"];
   }>(
-    `SELECT cu.id AS curriculum_id, cu.code, cu.name, cu.vocab,
+    `SELECT cu.id AS curriculum_id, cu.code, cu.name, l.code AS level_code, l.label AS level_label, cu.vocab,
             s.code AS scheme_code, s.name AS scheme_name, s.scale
      FROM class c
      JOIN curriculum_level l ON l.id = c.level_id
@@ -4119,11 +4138,16 @@ export async function curriculumContext(dbName: string, classId: number): Promis
   );
   if (!r.rowCount) return null;
   const row = r.rows[0]!;
+  // ONE class = ONE level. The resolver must show that level's areas only;
+  // the old query returned every level of the pack, which buried the screen
+  // in hundreds of rows from unrelated grades.
   const areas = await db.query<{ id: number; code: string; name: string; pathway: string | null; parent_id: number | null }>(
-    `SELECT id, code, name, pathway, parent_id FROM learning_area WHERE level_id IN (
-       SELECT id FROM curriculum_level WHERE curriculum_id = $1)
-     ORDER BY id`,
-    [row.curriculum_id],
+    `SELECT a.id, a.code, a.name, a.pathway, a.parent_id
+     FROM learning_area a
+     JOIN curriculum_level l ON l.id = a.level_id
+     WHERE l.code = $1 AND l.curriculum_id = $2
+     ORDER BY a.id`,
+    [row.level_code, row.curriculum_id],
   );
   const tree: AreaNode[] = [];
   const byId = new Map<number, AreaNode>();
@@ -4144,6 +4168,8 @@ export async function curriculumContext(dbName: string, classId: number): Promis
     curriculum_id: row.curriculum_id,
     code: row.code,
     name: row.name,
+    level_code: row.level_code,
+    level_label: row.level_label,
     vocab: {
       learner_label: row.vocab?.learner_label ?? "Learner",
       level_label: row.vocab?.level_label ?? "Grade",
@@ -4266,6 +4292,198 @@ export async function setCurriculumPack(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'curriculum.pack.set', 'curriculum', $2, $3)`,
       [principal.userId, String(cur.rows[0]!.id), JSON.stringify(input)],
+    );
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Create a curriculum pack. Optionally copy an existing pack so a new one
+ * starts with a working ladder, learning areas and grading scale instead of
+ * an empty shell. Admin/principal only; audited.
+ */
+export async function createCurriculum(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { code: string; name: string; copyFrom?: string | null },
+): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Only admin or principal can create a curriculum" };
+  }
+  const code = input.code.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9-]{1,29}$/.test(code)) {
+    return { ok: false, error: "Code must start with a letter and use only a-z, 0-9 and dashes (2-30 characters)" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const exists = await c.query(`SELECT 1 FROM curriculum WHERE code = $1`, [code]);
+    if (exists.rowCount) return { ok: false as const, error: `A curriculum with code “${code}” already exists` };
+    let src: { id: number; vocab: CurriculumVocab } | null = null;
+    if (input.copyFrom) {
+      const s = await c.query<{ id: number; vocab: CurriculumVocab }>(
+        `SELECT id, vocab FROM curriculum WHERE code = $1`,
+        [input.copyFrom],
+      );
+      if (!s.rowCount) return { ok: false as const, error: "The pack to copy was not found" };
+      src = s.rows[0]!;
+    }
+    const ins = await c.query<{ id: number }>(
+      `INSERT INTO curriculum (code, name, enabled, is_default, vocab)
+       VALUES ($1, $2, true, false, $3::jsonb) RETURNING id`,
+      [code, input.name.trim(), JSON.stringify(src?.vocab ?? {})],
+    );
+    const newId = ins.rows[0]!.id;
+    if (src) {
+      // Levels first, keeping the source sequence and labels.
+      const levels = await c.query<{ id: number; seq: number; code: string; label: string }>(
+        `SELECT id, seq, code, label FROM curriculum_level WHERE curriculum_id = $1 ORDER BY seq`,
+        [src.id],
+      );
+      const levelMap = new Map<number, number>();
+      for (const lv of levels.rows) {
+        const row = await c.query<{ id: number }>(
+          `INSERT INTO curriculum_level (curriculum_id, seq, code, label) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [newId, lv.seq, lv.code, lv.label],
+        );
+        levelMap.set(lv.id, row.rows[0]!.id);
+      }
+      // Areas: roots before strands so parent ids can map across packs.
+      const areas = await c.query<{
+        id: number; level_id: number; code: string; name: string; pathway: string | null; parent_id: number | null;
+      }>(
+        `SELECT id, level_id, code, name, pathway, parent_id FROM learning_area
+         WHERE curriculum_id = $1 ORDER BY parent_id NULLS FIRST, id`,
+        [src.id],
+      );
+      const areaMap = new Map<number, number>();
+      for (const a of areas.rows) {
+        const newLevel = levelMap.get(a.level_id);
+        if (!newLevel) continue;
+        const newParent = a.parent_id ? areaMap.get(a.parent_id) ?? null : null;
+        const row = await c.query<{ id: number }>(
+          `INSERT INTO learning_area (curriculum_id, level_id, code, name, pathway, parent_id)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [newId, newLevel, a.code, a.name, a.pathway, newParent],
+        );
+        areaMap.set(a.id, row.rows[0]!.id);
+      }
+      // Grading scales: scheme codes are global, so prefix with the new pack code.
+      const schemes = await c.query<{ code: string; name: string; scale: unknown }>(
+        `SELECT code, name, scale FROM assessment_scheme WHERE curriculum_id = $1 ORDER BY id`,
+        [src.id],
+      );
+      for (const s of schemes.rows) {
+        await c.query(
+          `INSERT INTO assessment_scheme (curriculum_id, code, name, scale)
+           VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (code) DO NOTHING`,
+          [newId, `${code}-${s.code}`.slice(0, 60), s.name, JSON.stringify(s.scale)],
+        );
+      }
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'curriculum.pack.create', 'curriculum', $2, $3)`,
+      [principal.userId, String(newId), JSON.stringify({ code, name: input.name, copyFrom: input.copyFrom ?? null })],
+    );
+    return { ok: true as const, code };
+  });
+}
+
+/** Rename a pack, edit its vocabulary, or make it the default. Audited. */
+export async function updateCurriculum(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: {
+    code: string; name?: string; enabled?: boolean; makeDefault?: boolean;
+    vocab?: Partial<CurriculumVocab>;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Only admin or principal can edit a curriculum" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const cur = await c.query<{ id: number; name: string; vocab: CurriculumVocab }>(
+      `SELECT id, name, vocab FROM curriculum WHERE code = $1`,
+      [input.code],
+    );
+    if (!cur.rowCount) return { ok: false as const, error: "Curriculum not found" };
+    const row = cur.rows[0]!;
+    if (input.name !== undefined && input.name.trim().length < 2) {
+      return { ok: false as const, error: "Name must be at least 2 characters" };
+    }
+    if (input.makeDefault) {
+      await c.query(`UPDATE curriculum SET is_default = false WHERE is_default = true`);
+      await c.query(`UPDATE curriculum SET is_default = true, enabled = true WHERE id = $1`, [row.id]);
+    } else if (typeof input.enabled === "boolean") {
+      const has = await c.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM class cl JOIN curriculum_level l ON l.id = cl.level_id
+         WHERE l.curriculum_id = $1`,
+        [row.id],
+      );
+      if (!input.enabled && Number(has.rows[0]!.n) > 0) {
+        return { ok: false as const, error: `${row.name} still has classes attached - move them first` };
+      }
+      await c.query(`UPDATE curriculum SET enabled = $1 WHERE id = $2`, [input.enabled, row.id]);
+    }
+    if (input.name !== undefined) {
+      await c.query(`UPDATE curriculum SET name = $1 WHERE id = $2`, [input.name.trim(), row.id]);
+    }
+    if (input.vocab) {
+      await c.query(`UPDATE curriculum SET vocab = COALESCE(vocab, '{}'::jsonb) || $1::jsonb WHERE id = $2`, [
+        JSON.stringify(input.vocab),
+        row.id,
+      ]);
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'curriculum.pack.update', 'curriculum', $2, $3, $4)`,
+      [principal.userId, String(row.id), JSON.stringify(row), JSON.stringify(input)],
+    );
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Delete a pack. Refused while classes still sit on its ladder, and refused
+ * for the last remaining pack. Its levels, areas and scales cascade away.
+ */
+export async function deleteCurriculum(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { code: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Only admin or principal can delete a curriculum" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const cur = await c.query<{ id: number; name: string; is_default: boolean }>(
+      `SELECT id, name, is_default FROM curriculum WHERE code = $1`,
+      [input.code],
+    );
+    if (!cur.rowCount) return { ok: false as const, error: "Curriculum not found" };
+    const row = cur.rows[0]!;
+    const total = await c.query<{ n: string }>(`SELECT count(*)::text AS n FROM curriculum`);
+    if (Number(total.rows[0]!.n) <= 1) {
+      return { ok: false as const, error: "The school needs at least one curriculum" };
+    }
+    const attached = await c.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM class cl JOIN curriculum_level l ON l.id = cl.level_id
+       WHERE l.curriculum_id = $1`,
+      [row.id],
+    );
+    if (Number(attached.rows[0]!.n) > 0) {
+      return { ok: false as const, error: `Move the ${attached.rows[0]!.n} class(es) on ${row.name} to another pack first` };
+    }
+    if (row.is_default) {
+      await c.query(
+        `UPDATE curriculum SET is_default = true WHERE id = (SELECT id FROM curriculum WHERE id <> $1 ORDER BY id LIMIT 1)`,
+        [row.id],
+      );
+    }
+    await c.query(`DELETE FROM curriculum WHERE id = $1`, [row.id]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before)
+       VALUES ($1, 'staff', 'curriculum.pack.delete', 'curriculum', $2, $3)`,
+      [principal.userId, String(row.id), JSON.stringify(row)],
     );
     return { ok: true as const };
   });
@@ -5398,6 +5616,148 @@ export async function dismissRailsSuggestion(
 }
 
 // ---------------------------------------------------------------------------
+// Classroom marking (Academics): the roll for any class and day, plus the
+// register behind it. Oversight stays read-only; this is the write desk.
+// ---------------------------------------------------------------------------
+
+export interface AttendanceDayStats {
+  day: string;
+  expected: number;
+  marked: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  pct: number;
+  classes: {
+    class_id: number; class_name: string; stream: string | null; expected: number;
+    marked: number; present: number; absent: number; late: number; excused: number;
+  }[];
+}
+
+/** Present / absent / unmarked for one school day, per class and in total. */
+export async function attendanceDayStats(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  day?: string,
+): Promise<AttendanceDayStats> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const rows = await c.query<{
+      class_id: number; class_name: string; stream: string | null; expected: string;
+      marked: string; present: string; absent: string; late: string; excused: string;
+    }>(
+      `WITH exp AS (
+         SELECT cl.id AS class_id, cl.name AS class_name, cl.stream,
+                COUNT(l.id) FILTER (WHERE l.status = 'active') AS expected
+         FROM class cl
+         LEFT JOIN learner l ON l.class_id = cl.id
+         GROUP BY cl.id, cl.name, cl.stream
+       )
+       SELECT e.class_id, e.class_name, e.stream, e.expected::text,
+              COUNT(a.id)::text AS marked,
+              COUNT(a.id) FILTER (WHERE a.mark = 'present')::text AS present,
+              COUNT(a.id) FILTER (WHERE a.mark = 'absent')::text AS absent,
+              COUNT(a.id) FILTER (WHERE a.mark = 'late')::text AS late,
+              COUNT(a.id) FILTER (WHERE a.mark = 'excused')::text AS excused
+       FROM exp e
+       LEFT JOIN learner l ON l.class_id = e.class_id AND l.status = 'active'
+       LEFT JOIN attendance a ON a.learner_id = l.id AND a.day = COALESCE($1::date, CURRENT_DATE)
+       GROUP BY e.class_id, e.class_name, e.stream, e.expected
+       ORDER BY e.class_name`,
+      [day ?? null],
+    );
+    const classes = rows.rows.map((r) => ({
+      class_id: r.class_id, class_name: r.class_name, stream: r.stream,
+      expected: Number(r.expected), marked: Number(r.marked),
+      present: Number(r.present), absent: Number(r.absent),
+      late: Number(r.late), excused: Number(r.excused),
+    }));
+    const sum = (k: "expected" | "marked" | "present" | "absent" | "late" | "excused") =>
+      classes.reduce((n, row) => n + row[k], 0);
+    const marked = sum("marked");
+    return {
+      day: day ?? new Date().toISOString().slice(0, 10),
+      expected: sum("expected"), marked,
+      present: sum("present"), absent: sum("absent"),
+      late: sum("late"), excused: sum("excused"),
+      pct: marked === 0 ? 0 : Math.round((sum("present") / marked) * 100),
+      classes,
+    };
+  });
+}
+
+export interface AttendanceRegisterRow {
+  day: string; learner_id: string; admission_no: string; learner: string;
+  class_name: string | null; stream: string | null; mark: string;
+  marked_by: string | null; synced_at: string;
+}
+
+export interface AttendanceRegister {
+  rows: AttendanceRegisterRow[];
+  totals: { marks: number; learners: number; days: number; present: number; absent: number; late: number; excused: number };
+}
+
+/** Audit-friendly list of marks. Filters: range, class, learner, marker, status. */
+export async function attendanceRegister(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  opts: { from: string; to: string; classId?: number; learnerId?: string; staffId?: string; mark?: string },
+): Promise<AttendanceRegister> {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const params = [
+      opts.from, opts.to, opts.classId ?? null, opts.learnerId ?? null,
+      opts.staffId ?? null, opts.mark ?? null,
+    ];
+    const rows = await c.query<AttendanceRegisterRow>(
+      `SELECT a.day::text AS day, a.learner_id::text AS learner_id, l.admission_no,
+              l.first_name || ' ' || l.last_name AS learner,
+              cl.name AS class_name, cl.stream, a.mark::text AS mark,
+              s.full_name AS marked_by, a.synced_at::text AS synced_at
+       FROM attendance a
+       JOIN learner l ON l.id = a.learner_id
+       LEFT JOIN class cl ON cl.id = l.class_id
+       LEFT JOIN staff s ON s.id = a.marked_by
+       WHERE a.day BETWEEN $1::date AND $2::date
+         AND ($3::int IS NULL OR l.class_id = $3)
+         AND ($4::uuid IS NULL OR a.learner_id = $4)
+         AND ($5::uuid IS NULL OR a.marked_by = $5)
+         AND ($6::text IS NULL OR a.mark::text = $6)
+       ORDER BY a.day DESC, cl.name NULLS LAST, l.first_name
+       LIMIT 500`,
+      params,
+    );
+    const totals = await c.query<{
+      marks: string; learners: string; days: string;
+      present: string; absent: string; late: string; excused: string;
+    }>(
+      `SELECT COUNT(*)::text AS marks, COUNT(DISTINCT a.learner_id)::text AS learners,
+              COUNT(DISTINCT a.day)::text AS days,
+              COUNT(*) FILTER (WHERE a.mark = 'present')::text AS present,
+              COUNT(*) FILTER (WHERE a.mark = 'absent')::text AS absent,
+              COUNT(*) FILTER (WHERE a.mark = 'late')::text AS late,
+              COUNT(*) FILTER (WHERE a.mark = 'excused')::text AS excused
+       FROM attendance a
+       JOIN learner l ON l.id = a.learner_id
+       WHERE a.day BETWEEN $1::date AND $2::date
+         AND ($3::int IS NULL OR l.class_id = $3)
+         AND ($4::uuid IS NULL OR a.learner_id = $4)
+         AND ($5::uuid IS NULL OR a.marked_by = $5)
+         AND ($6::text IS NULL OR a.mark::text = $6)`,
+      params,
+    );
+    const t = totals.rows[0]!;
+    return {
+      rows: rows.rows,
+      totals: {
+        marks: Number(t.marks), learners: Number(t.learners), days: Number(t.days),
+        present: Number(t.present), absent: Number(t.absent),
+        late: Number(t.late), excused: Number(t.excused),
+      },
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Attendance Oversight (17) - admin sees the school-wide view; correction
 // stays with the teacher. Today %, chronic absentees, per-class compare.
 // ---------------------------------------------------------------------------
@@ -5473,10 +5833,12 @@ export async function attendanceOversight(
 // ---------------------------------------------------------------------------
 
 export interface ExamCoverage {
-  classes: { class_id: number; class_name: string; curriculum: string; learners: number; assessed: number; coveragePct: number }[];
+  term: string;
+  classes: { class_id: number; class_name: string; stream: string | null; curriculum: string; learners: number; assessed: number; coveragePct: number; cards: number }[];
   overallPct: number;
+  counts: { draft: number; approved: number; issued: number };
   pendingApprovals: { card_id: string; learner: string; class_name: string | null; term: string; state: string }[];
-  recentCards: { card_id: string; learner: string; class_name: string | null; term: string; state: string; created_at: string }[];
+  recentCards: { card_id: string; learner: string; class_name: string | null; stream: string | null; term: string; state: string; created_at: string }[];
 }
 
 export async function examCoverage(
@@ -5497,13 +5859,15 @@ export async function examCoverage(
     const taughtIds = taught.rows.map((r) => r.class_id);
     const scoped = principal.role === "teacher" && taughtIds.length > 0;
     const rows = await c.query<{
-      class_id: number; class_name: string; curriculum: string; learners: string; assessed: string;
+      class_id: number; class_name: string; stream: string | null; curriculum: string; learners: string; assessed: string; cards: string;
     }>(
-      `SELECT cl.id AS class_id, cl.name AS class_name, COALESCE(cur.code, 'none') AS curriculum,
+      `SELECT cl.id AS class_id, cl.name AS class_name, cl.stream, COALESCE(cur.code, 'none') AS curriculum,
               (SELECT COUNT(*)::text FROM learner l WHERE l.class_id = cl.id AND l.status = 'active') AS learners,
               (SELECT COUNT(DISTINCT a.learner_id)::text FROM assessment a
                JOIN learner l2 ON l2.id = a.learner_id
-               WHERE l2.class_id = cl.id AND a.term_id = $1) AS assessed
+               WHERE l2.class_id = cl.id AND a.term_id = $1) AS assessed,
+              (SELECT COUNT(*)::text FROM report_card rc
+               WHERE rc.class_id = cl.id AND rc.term_id = $1) AS cards
        FROM class cl
        LEFT JOIN curriculum_level lvl ON lvl.id = cl.level_id
        LEFT JOIN curriculum cur ON cur.id = lvl.curriculum_id
@@ -5527,9 +5891,9 @@ export async function examCoverage(
     // The manageable desk: recent cards in every state, so staff can find a
     // learner's card and filter by class — not just watch the draft queue.
     const recent = await c.query<{
-      card_id: string; learner: string; class_name: string | null; term: string; state: string; created_at: string;
+      card_id: string; learner: string; class_name: string | null; stream: string | null; term: string; state: string; created_at: string;
     }>(
-      `SELECT rc.id::text AS card_id, l.first_name || ' ' || l.last_name AS learner, cl.name AS class_name,
+      `SELECT rc.id::text AS card_id, l.first_name || ' ' || l.last_name AS learner, cl.name AS class_name, cl.stream,
               t.label AS term, rc.state::text AS state, rc.created_at::text AS created_at
        FROM report_card rc
        JOIN learner l ON l.id = rc.learner_id
@@ -5540,15 +5904,27 @@ export async function examCoverage(
       scoped ? [taughtIds] : [],
     );
     const classes = rows.rows.map((r) => ({
-      class_id: r.class_id, class_name: r.class_name, curriculum: r.curriculum,
-      learners: Number(r.learners), assessed: Number(r.assessed),
+      class_id: r.class_id, class_name: r.class_name, stream: r.stream, curriculum: r.curriculum,
+      learners: Number(r.learners), assessed: Number(r.assessed), cards: Number(r.cards),
       coveragePct: Number(r.learners) === 0 ? 0 : Math.round((Number(r.assessed) / Number(r.learners)) * 100),
     }));
     const totalL = classes.reduce((s, x) => s + x.learners, 0);
     const totalA = classes.reduce((s, x) => s + x.assessed, 0);
+    // Card state counts for this term — the head's one-line answer to
+    // "how many cards are ready, and how many still wait on me?".
+    const stateRows = await c.query<{ state: string; n: string }>(
+      `SELECT rc.state::text AS state, COUNT(*)::text AS n
+       FROM report_card rc
+       WHERE rc.term_id = $1${scoped ? " AND rc.class_id = ANY($2)" : ""}
+       GROUP BY rc.state`,
+      scoped ? [termId, taughtIds] : [termId],
+    );
+    const countOf = (s: string) => Number(stateRows.rows.find((r) => r.state === s)?.n ?? 0);
     return {
+      term: term.rows[0]!.label,
       classes,
       overallPct: totalL === 0 ? 0 : Math.round((totalA / totalL) * 100),
+      counts: { draft: countOf("draft"), approved: countOf("approved"), issued: countOf("issued") },
       pendingApprovals: pending.rows,
       recentCards: recent.rows,
     };
@@ -5604,6 +5980,132 @@ export async function generateReportCard(
       [principal.userId, card.rows[0]!.id, JSON.stringify({ learnerId: input.learnerId, rows: scores.rowCount })],
     );
     return { ok: true as const, cardId: card.rows[0]!.id };
+  });
+}
+
+/**
+ * Generate cards for a whole class (or a list of learners) in one pass.
+ * A school does not generate 40 cards one at a time, so the exams desk asks
+ * for the class and gets every learner with captured marks back. Learners
+ * with no assessment rows this term are SKIPPED and counted, never given an
+ * empty card that a parent would read as a zero.
+ */
+export async function generateReportCards(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { classId?: number; learnerIds?: string[] },
+): Promise<{ ok: true; generated: number; skipped: number; cards: { id: string; learner: string }[] }> {
+  if (principal.role !== "admin" && principal.role !== "principal" && principal.role !== "teacher") {
+    throw new Error("teachers and leadership generate report cards");
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const term = await c.query<{ id: number; label: string }>(`SELECT id, label FROM term ORDER BY starts_on DESC LIMIT 1`);
+    if (!term.rowCount) throw new Error("no term exists");
+    const termId = term.rows[0]!.id;
+
+    const picked = input.classId
+      ? await c.query<{ id: string; class_id: number | null; learner: string }>(
+          `SELECT l.id::text, l.class_id, l.first_name || ' ' || l.last_name AS learner
+           FROM learner l WHERE l.class_id = $1 AND l.status = 'active'
+           ORDER BY l.last_name, l.first_name`,
+          [input.classId],
+        )
+      : await c.query<{ id: string; class_id: number | null; learner: string }>(
+          `SELECT l.id::text, l.class_id, l.first_name || ' ' || l.last_name AS learner
+           FROM learner l WHERE l.id = ANY($1::uuid[]) AND l.status = 'active'
+           ORDER BY l.last_name, l.first_name`,
+          [input.learnerIds ?? []],
+        );
+
+    const ctxCache = new Map<number, Awaited<ReturnType<typeof curriculumContext>> | null>();
+    const cards: { id: string; learner: string }[] = [];
+    let skipped = 0;
+
+    for (const l of picked.rows) {
+      const scores = await c.query<{ subject: string; strand: string | null; score: string | null; grade: string | null; exam_type: string }>(
+        `SELECT subject, strand, score::text, grade::text, exam_type::text
+         FROM assessment WHERE learner_id = $1 AND term_id = $2 ORDER BY subject, created_at`,
+        [l.id, termId],
+      );
+      if (scores.rowCount === 0) {
+        skipped += 1;
+        continue;
+      }
+      let ctx: Awaited<ReturnType<typeof curriculumContext>> | null = null;
+      if (l.class_id) {
+        if (!ctxCache.has(l.class_id)) ctxCache.set(l.class_id, await curriculumContext(dbName, l.class_id));
+        ctx = ctxCache.get(l.class_id) ?? null;
+      }
+      const att = await c.query<{ present: string; total: string }>(
+        `SELECT COUNT(*) FILTER (WHERE mark = 'present')::text AS present, COUNT(*)::text AS total
+         FROM attendance WHERE learner_id = $1 AND day > CURRENT_DATE - INTERVAL '90 days'`,
+        [l.id],
+      );
+      const payload = {
+        vocab: ctx?.vocab ?? null,
+        scale: ctx?.scale ?? null,
+        curriculum: ctx ? { code: ctx.code, name: ctx.name } : null,
+        rows: scores.rows,
+        attendance: { present: Number(att.rows[0]!.present), total: Number(att.rows[0]!.total) },
+      };
+      const card = await c.query<{ id: string }>(
+        `INSERT INTO report_card (learner_id, term_id, class_id, payload, state, generated_by)
+         VALUES ($1, $2, $3, $4, 'draft', $5)
+         ON CONFLICT (learner_id, term_id) DO UPDATE
+           SET payload = $4, generated_by = $5, created_at = now()
+         RETURNING id::text`,
+        [l.id, termId, l.class_id, JSON.stringify(payload), principal.userId],
+      );
+      cards.push({ id: card.rows[0]!.id, learner: l.learner });
+    }
+
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'reportcard.generate_bulk', 'report_card', $2, $3)`,
+      [
+        principal.userId,
+        input.classId ? `class:${input.classId}` : `learners:${cards.length}`,
+        JSON.stringify({ termId, classId: input.classId ?? null, generated: cards.length, skipped }),
+      ],
+    );
+    return { ok: true as const, generated: cards.length, skipped, cards };
+  });
+}
+
+/** Approve every draft card in a class (or a list of card ids) in one pass. */
+export async function approveReportCards(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { classId?: number; cardIds?: string[] },
+): Promise<{ ok: true; approved: number }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    throw new Error("only principal or admin approve report cards");
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = input.classId
+      ? await c.query(
+          `UPDATE report_card SET state = 'approved', approved_by = $1, approved_at = now()
+           WHERE state = 'draft' AND class_id = $2`,
+          [principal.userId, input.classId],
+        )
+      : await c.query(
+          `UPDATE report_card SET state = 'approved', approved_by = $1, approved_at = now()
+           WHERE state = 'draft' AND id = ANY($2::uuid[])`,
+          [principal.userId, input.cardIds ?? []],
+        );
+    const approved = r.rowCount ?? 0;
+    if (approved > 0) {
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+         VALUES ($1, 'staff', 'reportcard.approve_bulk', 'report_card', $2, $3)`,
+        [
+          principal.userId,
+          input.classId ? `class:${input.classId}` : `cards:${approved}`,
+          JSON.stringify({ classId: input.classId ?? null, cardIds: input.cardIds ?? null, approved }),
+        ],
+      );
+    }
+    return { ok: true as const, approved };
   });
 }
 
@@ -7278,14 +7780,91 @@ export async function runTrip(
 }
 
 // ------------------------------ ㉑ Library + ㉒ Store ------------------------
+/** One book a learner may hold at a time. The counter refuses the next one. */
+export const LIBRARY_LOAN_LIMIT = 3;
+
+/** Shelf letter → the subject the shelf carries. Fixed codes, product-wide. */
+export const LIBRARY_SHELVES = [
+  { code: "A", name: "Mathematics" },
+  { code: "B", name: "Sciences" },
+  { code: "C", name: "Languages" },
+  { code: "D", name: "Humanities" },
+  { code: "E", name: "Fiction & literature" },
+  { code: "F", name: "Reference & revision" },
+] as const;
+
+export interface LibraryCopyRow {
+  barcode: string;
+  condition: string;
+  due_on: string | null;
+  learner_id: string | null;
+  borrower: string | null;
+  class_name: string | null;
+}
+
+export interface LibraryItemRow {
+  id: string;
+  title: string;
+  author: string | null;
+  isbn: string | null;
+  category: string | null;
+  shelf: string;
+  copies_total: number;
+  copies: number;
+  on_shelf: number;
+  out: number;
+  waiting: number;
+  source: string;
+  source_ref: string | null;
+  price_cents: number;
+  received_on: string;
+  location: string | null;
+  condition: string;
+  copies_detail: LibraryCopyRow[];
+}
+
+export interface LibraryLoanRow {
+  copy_barcode: string;
+  title: string;
+  author: string | null;
+  learner: string;
+  learner_id: string;
+  admission_no: string | null;
+  class_name: string | null;
+  stream: string | null;
+  due_on: string;
+  overdue: boolean;
+  days_overdue: number;
+}
+
+export interface LibraryHoldRow {
+  id: string;
+  item_id: string;
+  title: string;
+  author: string | null;
+  shelf: string;
+  learner: string;
+  learner_id: string;
+  class_name: string | null;
+  created_at: string;
+  days_waiting: number;
+  available: boolean;
+}
+
 export interface LibraryData {
   titles: number;
   copies: number;
   on_shelf: number;
-  overdue: { copy_barcode: string; title: string; learner: string; due_on: string }[];
+  out: number;
+  overdue_count: number;
+  due_today: number;
+  added_30d: number;
   most_borrowed: { title: string; loans: number }[];
-  /** Active loans — the counter's filterable list (class / reg no / name). */
-  loans: { copy_barcode: string; title: string; learner: string; learner_id: string; admission_no: string | null; class_name: string | null; due_on: string; overdue: boolean }[];
+  items: LibraryItemRow[];
+  /** Active loans — the counter's filterable list (class / stream / name). */
+  loans: LibraryLoanRow[];
+  holds: LibraryHoldRow[];
+  max_books_per_learner: number;
 }
 
 export async function libraryOverview(
@@ -7293,42 +7872,97 @@ export async function libraryOverview(
   principal: Extract<Principal, { kind: "staff" }>,
 ): Promise<LibraryData> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const counts = await c.query<{ titles: string; copies: string; shelf: string }>(
+    const counts = await c.query<{
+      titles: string; copies: string; shelf: string; out: string;
+      overdue: string; due_today: string; added: string;
+    }>(
       `SELECT (SELECT COUNT(*) FROM library_item)::text AS titles,
               (SELECT COUNT(*) FROM library_copy)::text AS copies,
-              (SELECT COUNT(*) FROM library_copy WHERE with_learner IS NULL)::text AS shelf`);
-    const overdue = await c.query<LibraryData["overdue"][number]>(
-      `SELECT lc.barcode AS copy_barcode, li.title, l.first_name || ' ' || l.last_name AS learner,
-              lc.due_on::text
+              (SELECT COUNT(*) FROM library_copy WHERE with_learner IS NULL)::text AS shelf,
+              (SELECT COUNT(*) FROM library_copy WHERE with_learner IS NOT NULL)::text AS out,
+              (SELECT COUNT(*) FROM library_copy WHERE with_learner IS NOT NULL AND due_on < CURRENT_DATE)::text AS overdue,
+              (SELECT COUNT(*) FROM library_copy WHERE with_learner IS NOT NULL AND due_on = CURRENT_DATE)::text AS due_today,
+              (SELECT COUNT(*) FROM library_item WHERE created_at > now() - interval '30 days')::text AS added`);
+
+    const items = await c.query<Omit<LibraryItemRow, "copies_detail"> & { waiting: number }>(
+      `SELECT li.id::text, li.title, li.author, li.isbn, li.category, li.shelf,
+              li.copies_total, li.source, li.source_ref, li.price_cents::int,
+              li.received_on::text, li.location, li.condition,
+              COUNT(lc.id)::int AS copies,
+              COUNT(lc.id) FILTER (WHERE lc.with_learner IS NULL)::int AS on_shelf,
+              COUNT(lc.id) FILTER (WHERE lc.with_learner IS NOT NULL)::int AS out,
+              (SELECT COUNT(*) FROM library_hold h WHERE h.item_id = li.id AND h.state = 'waiting')::int AS waiting
+       FROM library_item li
+       LEFT JOIN library_copy lc ON lc.item_id = li.id
+       GROUP BY li.id
+       ORDER BY li.shelf, li.title`);
+
+    const copies = await c.query<LibraryCopyRow & { item_id: string }>(
+      `SELECT lc.item_id::text, lc.barcode, lc.condition, lc.due_on::text,
+              l.id::text AS learner_id,
+              CASE WHEN l.id IS NULL THEN NULL ELSE l.first_name || ' ' || l.last_name END AS borrower,
+              cl.name AS class_name
        FROM library_copy lc
-       JOIN library_item li ON li.id = lc.item_id
-       JOIN learner l ON l.id = lc.with_learner
-       WHERE lc.due_on < CURRENT_DATE
-       ORDER BY lc.due_on LIMIT 20`);
+       LEFT JOIN learner l ON l.id = lc.with_learner
+       LEFT JOIN class cl ON cl.id = l.class_id
+       ORDER BY lc.barcode
+       LIMIT 4000`);
+    const byItem = new Map<string, LibraryCopyRow[]>();
+    for (const row of copies.rows) {
+      const { item_id, ...copy } = row;
+      const list = byItem.get(item_id) ?? [];
+      list.push(copy);
+      byItem.set(item_id, list);
+    }
+
     const mb = await c.query<LibraryData["most_borrowed"][number]>(
       `SELECT li.title, COUNT(ll.id)::int AS loans
        FROM library_loan ll
        JOIN library_copy lc ON lc.id = ll.copy_id
        JOIN library_item li ON li.id = lc.item_id
        GROUP BY li.title ORDER BY loans DESC LIMIT 5`);
-    const loans = await c.query<LibraryData["loans"][number]>(
-      `SELECT lc.barcode AS copy_barcode, li.title,
+
+    const loans = await c.query<LibraryLoanRow>(
+      `SELECT lc.barcode AS copy_barcode, li.title, li.author,
               l.first_name || ' ' || l.last_name AS learner,
-              l.id::text AS learner_id, l.admission_no, cl.name AS class_name,
+              l.id::text AS learner_id, l.admission_no,
+              cl.name AS class_name, cl.stream,
               lc.due_on::text AS due_on,
-              (lc.due_on < CURRENT_DATE) AS overdue
+              (lc.due_on < CURRENT_DATE) AS overdue,
+              GREATEST(0, CURRENT_DATE - lc.due_on)::int AS days_overdue
        FROM library_copy lc
        JOIN learner l ON l.id = lc.with_learner
        JOIN library_item li ON li.id = lc.item_id
        LEFT JOIN class cl ON cl.id = l.class_id
-       ORDER BY lc.due_on, l.first_name LIMIT 300`);
+       ORDER BY lc.due_on, l.first_name LIMIT 500`);
+
+    const holds = await c.query<LibraryHoldRow>(
+      `SELECT h.id::text, h.item_id::text, li.title, li.author, li.shelf,
+              l.first_name || ' ' || l.last_name AS learner,
+              l.id::text AS learner_id, cl.name AS class_name,
+              h.created_at::text,
+              (CURRENT_DATE - h.created_at::date)::int AS days_waiting,
+              EXISTS (SELECT 1 FROM library_copy c2 WHERE c2.item_id = h.item_id AND c2.with_learner IS NULL) AS available
+       FROM library_hold h
+       JOIN library_item li ON li.id = h.item_id
+       JOIN learner l ON l.id = h.learner_id
+       LEFT JOIN class cl ON cl.id = l.class_id
+       WHERE h.state = 'waiting'
+       ORDER BY h.created_at LIMIT 300`);
+
     return {
       titles: Number(counts.rows[0]!.titles),
       copies: Number(counts.rows[0]!.copies),
       on_shelf: Number(counts.rows[0]!.shelf),
-      overdue: overdue.rows,
+      out: Number(counts.rows[0]!.out),
+      overdue_count: Number(counts.rows[0]!.overdue),
+      due_today: Number(counts.rows[0]!.due_today),
+      added_30d: Number(counts.rows[0]!.added),
       most_borrowed: mb.rows,
+      items: items.rows.map((i) => ({ ...i, copies_detail: byItem.get(i.id) ?? [] })),
       loans: loans.rows.map((r) => ({ ...r, overdue: Boolean(r.overdue) })),
+      holds: holds.rows.map((h) => ({ ...h, available: Boolean(h.available) })),
+      max_books_per_learner: LIBRARY_LOAN_LIMIT,
     };
   });
 }
@@ -7339,11 +7973,28 @@ export async function issueCopy(
   input: { barcode: string; learnerId: string; days: number },
 ): Promise<{ ok: true; dueOn: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const copy = await c.query<{ id: string; with_learner: string | null }>(
-      `SELECT id::text, with_learner::text FROM library_copy WHERE barcode = $1 FOR UPDATE`,
+    const copy = await c.query<{ id: string; with_learner: string | null; condition: string }>(
+      `SELECT id::text, with_learner::text, condition FROM library_copy WHERE barcode = $1 FOR UPDATE`,
       [input.barcode]);
     if (!copy.rowCount) throw new Error("no such copy barcode");
     if (copy.rows[0]!.with_learner) throw new Error("copy already issued");
+    if (!["good", "worn"].includes(copy.rows[0]!.condition)) {
+      throw new Error("this copy is marked " + copy.rows[0]!.condition + " and cannot be issued");
+    }
+    const overdue = await c.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM library_copy WHERE with_learner = $1 AND due_on < CURRENT_DATE`,
+      [input.learnerId],
+    );
+    if (Number(overdue.rows[0]!.n) > 0) {
+      throw new Error("this learner has an overdue book. Return it before borrowing another.");
+    }
+    const open = await c.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM library_loan WHERE learner_id = $1 AND returned_at IS NULL`,
+      [input.learnerId],
+    );
+    if (Number(open.rows[0]!.n) >= LIBRARY_LOAN_LIMIT) {
+      throw new Error(`This learner already has ${LIBRARY_LOAN_LIMIT} books out. Return one first.`);
+    }
     const due = new Date(Date.now() + input.days * 86400000).toISOString().slice(0, 10);
     await c.query(
       `UPDATE library_copy SET with_learner = $2, due_on = $3 WHERE id = $1`,
@@ -7352,6 +8003,12 @@ export async function issueCopy(
     await c.query(
       `INSERT INTO library_loan (copy_id, learner_id, issued_by) VALUES ($1,$2,$3)`,
       [copy.rows[0]!.id, input.learnerId, principal.userId],
+    );
+    await c.query(
+      `UPDATE library_hold SET state = 'fulfilled', closed_at = now()
+       WHERE item_id = (SELECT item_id FROM library_copy WHERE id = $1)
+         AND learner_id = $2 AND state = 'waiting'`,
+      [copy.rows[0]!.id, input.learnerId],
     );
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
@@ -7391,27 +8048,172 @@ export async function returnCopy(
   });
 }
 
+/** Renew an open loan — extends the due date by `days` days. */
+export async function renewLibraryCopy(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { barcode: string; days: number },
+): Promise<{ ok: true; dueOn: string }> {
+  if (!["admin", "principal", "librarian", "counter", "teacher"].includes(principal.role ?? "")) throw new Error("staff only");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const copy = await c.query<{ id: string; with_learner: string | null; due_on: string | null }>(
+      `SELECT id::text, with_learner::text, due_on::text FROM library_copy WHERE barcode = $1 FOR UPDATE`,
+      [input.barcode]);
+    if (!copy.rowCount) throw new Error("no such copy barcode");
+    if (!copy.rows[0]!.with_learner) throw new Error("copy is on the shelf");
+    const base = copy.rows[0]!.due_on ? new Date(copy.rows[0]!.due_on!) : new Date();
+    const due = new Date(base.getTime() + input.days * 86400000).toISOString().slice(0, 10);
+    await c.query(`UPDATE library_copy SET due_on = $2 WHERE id = $1`, [copy.rows[0]!.id, due]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'library.renew', 'library_copy', $2, $3)`,
+      [principal.userId, copy.rows[0]!.id, JSON.stringify({ barcode: input.barcode, days: input.days, due })],
+    );
+    return { ok: true as const, dueOn: due };
+  });
+}
+
+/** Mark a copy's condition (good / worn / broken / lost). */
+export async function markLibraryCopy(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { barcode: string; condition: string },
+): Promise<{ ok: true }> {
+  if (!["admin", "principal", "librarian", "teacher"].includes(principal.role ?? "")) throw new Error("staff only");
+  if (!["good", "worn", "broken", "lost"].includes(input.condition)) throw new Error("bad condition");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const copy = await c.query<{ id: string }>(
+      `SELECT id::text FROM library_copy WHERE barcode = $1 FOR UPDATE`, [input.barcode]);
+    if (!copy.rowCount) throw new Error("no such copy barcode");
+    await c.query(`UPDATE library_copy SET condition = $2 WHERE id = $1`, [copy.rows[0]!.id, input.condition]);
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'library.copy.condition', 'library_copy', $2, $3)`,
+      [principal.userId, copy.rows[0]!.id, JSON.stringify({ barcode: input.barcode, condition: input.condition })],
+    );
+    return { ok: true as const };
+  });
+}
+
 export async function addLibraryTitle(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  input: { title: string; author?: string | null; isbn?: string | null; copies: number },
-): Promise<{ ok: true }> {
-  if (!["admin", "principal", "teacher"].includes(principal.role ?? "")) throw new Error("staff only");
+  input: {
+    title: string; author?: string | null; isbn?: string | null;
+    category?: string | null; shelf?: string | null; copies: number;
+    source?: string | null; sourceRef?: string | null; priceCents?: number | null;
+    receivedOn?: string | null; condition?: string | null; location?: string | null;
+  },
+): Promise<{ ok: true; shelf: string; barcodes: string[] }> {
+  if (!["admin", "principal", "librarian", "teacher"].includes(principal.role ?? "")) throw new Error("staff only");
+  const shelf = (input.shelf ?? "A").toUpperCase().slice(0, 1);
+  if (!LIBRARY_SHELVES.some((s) => s.code === shelf)) throw new Error("shelf must be A–F");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const condition = input.condition && ["good", "worn", "broken", "lost"].includes(input.condition)
+      ? input.condition : "good";
+    const source = input.source && ["bought", "donated", "government", "bequest"].includes(input.source)
+      ? input.source : "bought";
     const it = await c.query<{ id: string }>(
-      `INSERT INTO library_item (title, author, isbn, copies_total)
-       VALUES ($1,$2,$3,$4) RETURNING id::text`,
-      [input.title, input.author ?? null, input.isbn ?? null, input.copies]);
+      `INSERT INTO library_item (title, author, isbn, category, shelf, copies_total,
+        source, source_ref, price_cents, received_on, location, condition)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text`,
+      [input.title, input.author ?? null, input.isbn ?? null, input.category ?? null, shelf,
+       input.copies, source, input.sourceRef ?? null, input.priceCents ?? 0,
+       input.receivedOn ?? new Date().toISOString().slice(0, 10), input.location ?? null, condition]);
+    const stamp = Date.now().toString(36).toUpperCase();
+    const barcodes: string[] = [];
     for (let i = 0; i < input.copies; i++) {
+      const barcode = `LIB-${shelf}-${stamp}-${i + 1}`;
+      barcodes.push(barcode);
       await c.query(
-        `INSERT INTO library_copy (item_id, barcode) VALUES ($1, $2)`,
-        [it.rows[0]!.id, `LIB-${Date.now().toString(36).toUpperCase()}-${i + 1}`],
+        `INSERT INTO library_copy (item_id, barcode, condition) VALUES ($1, $2, $3)`,
+        [it.rows[0]!.id, barcode, condition],
       );
     }
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, 'staff', 'library.title.add', 'library_item', $2, $3)`,
-      [principal.userId, it.rows[0]!.id, JSON.stringify({ title: input.title, copies: input.copies })],
+      [principal.userId, it.rows[0]!.id, JSON.stringify({ title: input.title, shelf, copies: input.copies })],
+    );
+    return { ok: true as const, shelf, barcodes };
+  });
+}
+
+/** Re-shelve or re-category a title — the book moved, nothing was rewritten. */
+export async function shelveLibraryTitle(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { itemId: string; shelf: string; category?: string | null },
+): Promise<{ ok: true }> {
+  if (!["admin", "principal", "librarian", "teacher"].includes(principal.role ?? "")) throw new Error("staff only");
+  const shelf = input.shelf.toUpperCase().slice(0, 1);
+  if (!LIBRARY_SHELVES.some((s) => s.code === shelf)) throw new Error("shelf must be A–F");
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query(
+      `UPDATE library_item SET shelf = $2, category = COALESCE($3, category) WHERE id = $1`,
+      [input.itemId, shelf, input.category ?? null],
+    );
+    if (!r.rowCount) throw new Error("no such title");
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'library.title.shelve', 'library_item', $2, $3)`,
+      [principal.userId, input.itemId, JSON.stringify({ shelf, category: input.category ?? null })],
+    );
+    return { ok: true as const };
+  });
+}
+
+/** Reserve a title for a learner who wants it next. */
+export async function holdLibraryTitle(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { itemId: string; learnerId: string; note?: string | null },
+): Promise<{ ok: true }> {
+  if (!["admin", "principal", "librarian", "teacher", "counter"].includes(principal.role ?? "")) {
+    throw new Error("staff only");
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const item = await c.query(`SELECT 1 FROM library_item WHERE id = $1`, [input.itemId]);
+    if (!item.rowCount) throw new Error("no such title");
+    const dup = await c.query(
+      `SELECT 1 FROM library_hold WHERE item_id = $1 AND learner_id = $2 AND state = 'waiting'`,
+      [input.itemId, input.learnerId],
+    );
+    if (dup.rowCount) throw new Error("this learner is already waiting for that title");
+    await c.query(
+      `INSERT INTO library_hold (item_id, learner_id, created_by, note)
+       VALUES ($1,$2,$3,$4)`,
+      [input.itemId, input.learnerId, principal.userId, input.note ?? null],
+    );
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'library.hold', 'library_item', $2, $3)`,
+      [principal.userId, input.itemId, JSON.stringify({ learnerId: input.learnerId })],
+    );
+    return { ok: true as const };
+  });
+}
+
+/** Cancel a waiting reservation. */
+export async function cancelLibraryHold(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: string },
+): Promise<{ ok: true }> {
+  if (!["admin", "principal", "librarian", "teacher", "counter"].includes(principal.role ?? "")) {
+    throw new Error("staff only");
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query(
+      `UPDATE library_hold SET state = 'cancelled', closed_at = now()
+       WHERE id = $1 AND state = 'waiting'`,
+      [input.id],
+    );
+    if (!r.rowCount) throw new Error("no waiting reservation with that id");
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'library.hold.cancel', 'library_hold', $2, $3)`,
+      [principal.userId, input.id, JSON.stringify({})],
     );
     return { ok: true as const };
   });
@@ -8300,10 +9102,27 @@ export interface SlotRow {
 
 const NON_LESSON_KINDS = new Set(["tea", "lunch", "games", "home"]);
 
+/** One shared school-day rhythm: named breaks applied to every class week. */
+export interface TimetablePattern {
+  id: number;
+  name: string;
+  active: boolean;
+  items: {
+    id: number; kind: string; label: string; after_period: number;
+    starts_at: string | null; ends_at: string | null;
+  }[];
+}
+
 export async function timetable(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-): Promise<{ slots: SlotRow[]; classes: { id: number; code: string; name: string; level_id: number | null }[]; teachers: { id: string; name: string }[]; areasByClass: Record<string, { code: string; name: string }[]> }> {
+): Promise<{
+  slots: SlotRow[];
+  classes: { id: number; code: string; name: string; level_id: number | null }[];
+  teachers: { id: string; name: string; role: string | null; department: string | null }[];
+  areasByClass: Record<string, { code: string; name: string }[]>;
+  patterns: TimetablePattern[];
+}> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const slots = await c.query<SlotRow>(
       `SELECT ts.id::text, ts.class_id, cl.name AS class_name, cl.code AS class_code,
@@ -8316,8 +9135,8 @@ export async function timetable(
        ORDER BY cl.code, ts.day_of_week, ts.period`);
     const classes = await c.query<{ id: number; code: string; name: string; level_id: number | null }>(
       `SELECT id, code, name, level_id FROM class ORDER BY code`);
-    const teachers = await c.query<{ id: string; name: string }>(
-      `SELECT id::text AS id, full_name AS name FROM staff WHERE active ORDER BY full_name`);
+    const teachers = await c.query<{ id: string; name: string; role: string | null; department: string | null }>(
+      `SELECT id::text AS id, full_name AS name, role::text AS role, department FROM staff WHERE active ORDER BY full_name`);
     // Selectable subjects per class: the class's curriculum level learning
     // areas (all CBC levels seeded; falls through to 8-4-4/british packs).
     const areas = await c.query<{ class_id: number; code: string; name: string }>(
@@ -8329,7 +9148,28 @@ export async function timetable(
     for (const a of areas.rows) {
       (areasByClass[a.class_id] ??= []).push({ code: a.code, name: a.name });
     }
-    return { slots: slots.rows, classes: classes.rows, teachers: teachers.rows, areasByClass };
+    const patternRows = await c.query<{
+      id: number; name: string; active: boolean; item_id: number | null; kind: string | null;
+      label: string | null; after_period: number | null; starts_at: string | null; ends_at: string | null;
+    }>(
+      `SELECT p.id, p.name, p.active, i.id AS item_id, i.kind, i.label, i.after_period,
+              i.starts_at, i.ends_at
+       FROM timetable_pattern p
+       LEFT JOIN timetable_pattern_item i ON i.pattern_id = p.id
+       ORDER BY p.id, i.seq, i.id`,
+    );
+    const patternMap = new Map<number, TimetablePattern>();
+    for (const r of patternRows.rows) {
+      const p = patternMap.get(r.id) ?? { id: r.id, name: r.name, active: r.active, items: [] };
+      if (r.item_id !== null) {
+        p.items.push({
+          id: r.item_id, kind: r.kind ?? "other", label: r.label ?? "Break",
+          after_period: r.after_period ?? 1, starts_at: r.starts_at, ends_at: r.ends_at,
+        });
+      }
+      patternMap.set(r.id, p);
+    }
+    return { slots: slots.rows, classes: classes.rows, teachers: teachers.rows, areasByClass, patterns: [...patternMap.values()] };
   });
 }
 
@@ -8426,6 +9266,178 @@ export async function clearSlot(
        VALUES ($1, 'staff', 'timetable.clear', 'timetable_slot', $2, $3)`,
       [principal.userId, input.id, JSON.stringify(input)]);
     return { ok: true };
+  });
+}
+
+/**
+ * Save a day pattern (create or edit). `apply` writes its break rows into
+ * every class's week Mon-Fri, at the chosen period, without overwriting a
+ * teaching period. Audited.
+ */
+export async function saveTimetablePattern(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: {
+    id?: number;
+    name: string;
+    items: { kind: string; label: string; afterPeriod: number; startsAt?: string | null; endsAt?: string | null }[];
+    apply?: boolean;
+  },
+): Promise<{ ok: true; id: number; applied: number; skipped: number } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Leaders manage the day pattern" };
+  }
+  if (input.items.length === 0) return { ok: false, error: "Add at least one break or activity" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    let id = input.id ?? 0;
+    if (id) {
+      const upd = await c.query(
+        `UPDATE timetable_pattern SET name = $1, updated_at = now() WHERE id = $2`,
+        [input.name, id],
+      );
+      if (!upd.rowCount) return { ok: false as const, error: "Pattern not found" };
+      await c.query(`DELETE FROM timetable_pattern_item WHERE pattern_id = $1`, [id]);
+    } else {
+      const ins = await c.query<{ id: number }>(
+        `INSERT INTO timetable_pattern (name, created_by) VALUES ($1, $2) RETURNING id`,
+        [input.name, principal.userId],
+      );
+      id = ins.rows[0]!.id;
+    }
+    let seq = 0;
+    for (const it of input.items) {
+      const kind = NON_LESSON_KINDS.has(it.kind) ? it.kind : "other";
+      await c.query(
+        `INSERT INTO timetable_pattern_item (pattern_id, kind, label, after_period, starts_at, ends_at, seq)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, kind, it.label, it.afterPeriod, it.startsAt ?? null, it.endsAt ?? null, seq++],
+      );
+    }
+    let applied = 0;
+    let skipped = 0;
+    if (input.apply) {
+      for (const it of input.items) {
+        const kind = NON_LESSON_KINDS.has(it.kind) ? it.kind : "other";
+        for (let day = 1; day <= 5; day++) {
+          const r = await c.query(
+            `INSERT INTO timetable_slot
+               (class_id, day_of_week, period, starts_at, ends_at, area_code, area_name, teacher_id, room, slot_kind, created_by)
+             SELECT cl.id, $1, $2, $3, $4, $5, $6, NULL, NULL, $7, $8
+             FROM class cl
+             ON CONFLICT (class_id, day_of_week, period) DO UPDATE
+               SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+                   area_code = EXCLUDED.area_code, area_name = EXCLUDED.area_name,
+                   teacher_id = NULL, room = NULL, slot_kind = EXCLUDED.slot_kind, active = true
+               WHERE timetable_slot.slot_kind <> 'lesson'`,
+            [day, it.afterPeriod, it.startsAt ?? null, it.endsAt ?? null,
+             kind.toUpperCase(), it.label, kind, principal.userId],
+          );
+          applied += r.rowCount ?? 0;
+        }
+      }
+      const lessons = await c.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM timetable_slot WHERE slot_kind = 'lesson' AND active`,
+      );
+      skipped = Number(lessons.rows[0]?.n ?? 0);
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'timetable.pattern.save', 'timetable_pattern', $2, $3)`,
+      [principal.userId, String(id), JSON.stringify({ ...input, id })],
+    );
+    return { ok: true as const, id, applied, skipped };
+  });
+}
+
+/** Remove a saved pattern. Its applied break rows stay on the class weeks. */
+export async function deleteTimetablePattern(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { id: number },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Leaders manage the day pattern" };
+  }
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query(`DELETE FROM timetable_pattern WHERE id = $1`, [input.id]);
+    if (!r.rowCount) return { ok: false as const, error: "Pattern not found" };
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id)
+       VALUES ($1, 'staff', 'timetable.pattern.delete', 'timetable_pattern', $2)`,
+      [principal.userId, String(input.id)],
+    );
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Copy one class's week onto other classes. "Create one timetable, then pick
+ * the classes that use it." Teacher double-bookings are skipped, not forced.
+ */
+export async function copyTimetableWeek(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { fromClassId: number; toClassIds: number[]; replace?: boolean },
+): Promise<{ ok: true; copied: number; skipped: number } | { ok: false; error: string }> {
+  if (principal.role !== "admin" && principal.role !== "principal") {
+    return { ok: false, error: "Leaders copy the week" };
+  }
+  const targets = [...new Set(input.toClassIds)].filter((id) => id !== input.fromClassId);
+  if (targets.length === 0) return { ok: false, error: "Pick at least one other class" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const wanted = [input.fromClassId, ...targets];
+    const exists = await c.query(`SELECT id FROM class WHERE id = ANY($1)`, [wanted]);
+    if ((exists.rowCount ?? 0) !== wanted.length) {
+      return { ok: false as const, error: "One of those classes no longer exists — refresh and try again" };
+    }
+    const src = await c.query<{
+      day_of_week: number; period: number; starts_at: string | null; ends_at: string | null;
+      area_code: string | null; area_name: string | null; teacher_id: string | null;
+      room: string | null; slot_kind: string;
+    }>(
+      `SELECT day_of_week, period, starts_at, ends_at, area_code, area_name, teacher_id, room, slot_kind
+       FROM timetable_slot WHERE class_id = $1 AND active ORDER BY day_of_week, period`,
+      [input.fromClassId],
+    );
+    if (!src.rowCount) return { ok: false as const, error: "The source class has an empty week" };
+    let copied = 0;
+    let skipped = 0;
+    for (const target of targets) {
+      for (const s of src.rows) {
+        if (s.slot_kind === "lesson" && s.teacher_id) {
+          const clash = await c.query(
+            `SELECT 1 FROM timetable_slot
+             WHERE teacher_id = $1 AND day_of_week = $2 AND period = $3 AND active AND class_id <> $4`,
+            [s.teacher_id, s.day_of_week, s.period, target],
+          );
+          if (clash.rowCount) { skipped += 1; continue; }
+        }
+        if (input.replace) {
+          await c.query(`DELETE FROM timetable_slot WHERE class_id = $1 AND day_of_week = $2 AND period = $3`,
+            [target, s.day_of_week, s.period]);
+        }
+        const r = await c.query(
+          `INSERT INTO timetable_slot
+             (class_id, day_of_week, period, starts_at, ends_at, area_code, area_name, teacher_id, room, slot_kind, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           ON CONFLICT (class_id, day_of_week, period) DO UPDATE
+             SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+                 area_code = EXCLUDED.area_code, area_name = EXCLUDED.area_name,
+                 teacher_id = EXCLUDED.teacher_id, room = EXCLUDED.room,
+                 slot_kind = EXCLUDED.slot_kind, active = true`,
+          [target, s.day_of_week, s.period, s.starts_at, s.ends_at, s.area_code, s.area_name,
+           s.teacher_id, s.room, s.slot_kind, principal.userId],
+        );
+        if (r.rowCount) copied += 1;
+        else skipped += 1;
+      }
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'timetable.copy', 'class', $2, $3)`,
+      [principal.userId, String(input.fromClassId), JSON.stringify(input)],
+    );
+    return { ok: true as const, copied, skipped };
   });
 }
 
@@ -9016,20 +10028,20 @@ export async function listExamEntries(
 ) {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const rows = await c.query<{
-      id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null;
+      id: string; learner_id: string; learner: string; admission_no: string; class_name: string | null; stream: string | null;
       curriculum: string; exam_name: string; exam_year: number; candidate_no: string | null; status: string;
     }>(
       `SELECT e.id::text, e.learner_id::text,
               l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name AS learner,
-              l.admission_no, cl.name AS class_name, e.curriculum,
+              l.admission_no, cl.name AS class_name, cl.stream, e.curriculum,
               e.exam_name, e.exam_year, e.candidate_no, e.status
        FROM exam_entry e JOIN learner l ON l.id = e.learner_id
        LEFT JOIN class cl ON cl.id = l.class_id
        ORDER BY e.exam_year DESC, e.exam_name, l.last_name LIMIT 500`,
     );
-    const learners = await c.query<{ id: string; label: string; class_name: string | null }>(
+    const learners = await c.query<{ id: string; label: string; class_name: string | null; stream: string | null }>(
       `SELECT l.id::text, l.first_name || ' ' || COALESCE(l.middle_name || ' ', '') || l.last_name || ' - ' || l.admission_no AS label,
-              cl.name AS class_name
+              cl.name AS class_name, cl.stream
        FROM learner l LEFT JOIN class cl ON cl.id = l.class_id
        WHERE l.status = 'active' ORDER BY l.last_name, l.first_name LIMIT 500`,
     );

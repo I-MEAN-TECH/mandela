@@ -4,40 +4,38 @@ import { redirect } from "next/navigation";
 import { AppLiveBar } from "../../LiveBar";
 import { LibraryClient } from "./LibraryClient";
 
-/**
- * Library ㉑ (docs/BUILD-PHASES.md Phase 2) — counter issue/return two taps,
- * overdue list, catalog with per-copy barcodes, most-borrowed. Fines are
- * levies through Money ⑩ — never cash at the desk.
- */
 export default async function LibraryPage() {
   const me = await requireSession();
-  if (!me) redirect("/login");
   if (me.principal.kind !== "staff") redirect("/app");
   await requireBootstrap();
 
-  const [data, learners] = await Promise.all([getLibrary(), getLearners()]);
-  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name, class: l.class }));
+  const [data, learners] = await Promise.all([getLibrary(), getLearners(5000)]);
+  if ("error" in data) {
+    return (
+      <div className="flex flex-col gap-s6">
+        <SerifHeader crumb="Operations / Library" title="The library." sub="The library desk did not respond." />
+      </div>
+    );
+  }
+  const roster = learners.learners
+    .filter((l) => l.status === "active")
+    .map((l) => ({ id: l.id, name: l.name, class: l.class, stream: l.stream ?? null, admissionNo: l.admission_no }));
 
   return (
     <div className="flex flex-col gap-s6">
       <AppLiveBar />
       <SerifHeader
         crumb="Operations / Library"
-        title="Issue in two taps, chase the overdue, never touch cash."
-        sub="Catalog with per-copy barcodes, borrower limits, reservations and stock-taking. Fines ride the levy rails — the desk stays money-free."
+        title="The library."
+        sub="Walk the shelves, find a book by title, author or shelf, and issue in two taps. Fines ride the levy rails — the desk stays money-free."
       />
       <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Titles" value={"titles" in data ? data.titles : 0} />
-        <KpiCard label="Copies" value={"copies" in data ? data.copies : 0} />
-        <KpiCard label="On shelf" value={"on_shelf" in data ? data.on_shelf : 0} />
-        <KpiCard label="Overdue" value={"overdue" in data ? data.overdue.length : 0} tone={"overdue" in data && data.overdue.length > 0 ? "warn" : "ok"} />
+        <KpiCard label="Titles" value={data.titles} />
+        <KpiCard label="On shelf" value={data.on_shelf} note={`of ${data.copies} copies`} />
+        <KpiCard label="Out now" value={data.out} tone={data.out > 0 ? "warn" : "ok"} />
+        <KpiCard label="Overdue" value={data.overdue_count} tone={data.overdue_count > 0 ? "warn" : "ok"} />
       </div>
-      <LibraryClient
-        overdue={"overdue" in data ? data.overdue : []}
-        most={"most_borrowed" in data ? data.most_borrowed : []}
-        loans={"loans" in data ? data.loans : []}
-        learners={roster}
-      />
+      <LibraryClient data={data} learners={roster} canManage />
     </div>
   );
 }

@@ -209,7 +209,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
             {examEntries.length === 0 ? (
               <p className="p-s5 text-sm text-muted">
                 No exam entry yet.{" "}
-                <Link href="/app/people/exam-entries" className="underline">Register one</Link>.
+                <Link href="/app/academics/exams?tab=entries" className="underline">Register one</Link>.
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-paper-200 px-s5 pb-s4">

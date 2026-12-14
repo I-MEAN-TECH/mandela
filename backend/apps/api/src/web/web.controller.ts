@@ -778,6 +778,58 @@ export class WebController {
     return web.setCurriculumPack(tenant.dbName, principal, input);
   }
 
+  @Post("admin/curriculum/create")
+  @HttpCode(200)
+  async createCurriculum(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        code: z.string().trim().min(2).max(30).regex(/^[a-zA-Z][a-zA-Z0-9-]*$/),
+        name: z.string().trim().min(2).max(80),
+        copyFrom: z.string().trim().max(30).nullable().optional(),
+      })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.createCurriculum(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/curriculum/update")
+  @HttpCode(200)
+  async updateCurriculum(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        code: z.string().trim().min(2).max(30),
+        name: z.string().trim().min(2).max(80).optional(),
+        enabled: z.boolean().optional(),
+        makeDefault: z.boolean().optional(),
+        vocab: z
+          .object({
+            learner_label: z.string().trim().min(1).max(40).optional(),
+            level_label: z.string().trim().min(1).max(40).optional(),
+            area_label: z.string().trim().min(1).max(40).optional(),
+            unit_label: z.string().trim().max(40).nullable().optional(),
+            subunit_label: z.string().trim().max(40).nullable().optional(),
+          })
+          .optional(),
+      })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.updateCurriculum(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/curriculum/delete")
+  @HttpCode(200)
+  async deleteCurriculum(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ code: z.string().trim().min(2).max(30) }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.deleteCurriculum(tenant.dbName, principal, input);
+  }
+
   @Post("admin/curriculum/attach")
   @HttpCode(200)
   async attachClassLevel(@Req() req: Request, @Body() body: unknown) {
@@ -1186,7 +1238,11 @@ export class WebController {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    return { learners: await web.listLearners(tenant.dbName, principal) };
+    // Pickers ask for the whole roll (?limit=5000). Default stays 200 so a
+    // plain roster read does not ship a huge payload.
+    const rawLimit = Number((req.query as Record<string, unknown> | undefined)?.limit ?? 200);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 5000) : 200;
+    return { learners: await web.listLearners(tenant.dbName, principal, { limit }) };
   }
 
   @Get("classes")
@@ -1200,11 +1256,12 @@ export class WebController {
   // -- classroom ----------------------------------------------------------------
 
   @Get("roster/:classId")
-  async roster(@Req() req: Request, @Param("classId") classId: string) {
+  async roster(@Req() req: Request, @Param("classId") classId: string, @Query("day") day?: string) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    return { roster: await web.rosterForToday(tenant.dbName, principal, Number(classId)) };
+    const d = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
+    return { roster: await web.rosterForToday(tenant.dbName, principal, Number(classId), d) };
   }
 
   @Post("attendance")
@@ -1213,13 +1270,17 @@ export class WebController {
     const input = z
       .object({
         marks: z.array(z.object({ learnerId: z.string().uuid(), mark: z.enum(["present", "absent", "late", "excused"]) })).min(1),
+        day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
-    const marked = await web.markAttendance(tenant.dbName, principal, input.marks);
-    return { ok: true, marked };
+    if (input.day && input.day > new Date().toISOString().slice(0, 10)) {
+      return { ok: false, error: "Attendance cannot be marked for a future day" };
+    }
+    const marked = await web.markAttendance(tenant.dbName, principal, input.marks, input.day);
+    return { ok: true, marked, day: input.day ?? null };
   }
 
   @Get("homework")
@@ -1763,6 +1824,44 @@ export class WebController {
   }
 
   // -- Attendance Oversight (17) + Exams & Report Cards (18) ------------------
+  @Get("admin/attendance/day")
+  async attendanceDay(@Req() req: Request, @Query("date") date?: string) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    const d = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+    return web.attendanceDayStats(tenant.dbName, principal, d);
+  }
+
+  @Get("admin/attendance/register")
+  async attendanceRegister(
+    @Req() req: Request,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+    @Query("classId") classId?: string,
+    @Query("learnerId") learnerId?: string,
+    @Query("staffId") staffId?: string,
+    @Query("mark") mark?: string,
+  ) {
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    const today = new Date().toISOString().slice(0, 10);
+    const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    const toDay = day(to) ?? today;
+    const fromDay = day(from) ?? new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10);
+    if (fromDay > toDay) return { error: "The start date is after the end date" };
+    const marks = ["present", "absent", "late", "excused"];
+    return web.attendanceRegister(tenant.dbName, principal, {
+      from: fromDay,
+      to: toDay,
+      classId: classId && /^\d+$/.test(classId) ? Number(classId) : undefined,
+      learnerId: learnerId && /^[0-9a-f-]{36}$/i.test(learnerId) ? learnerId : undefined,
+      staffId: staffId && /^[0-9a-f-]{36}$/i.test(staffId) ? staffId : undefined,
+      mark: mark && marks.includes(mark) ? mark : undefined,
+    });
+  }
+
   @Get("admin/attendance-oversight")
   async attendanceOversight(@Req() req: Request) {
     const tenant = await tenantFromReq(req);
@@ -1794,6 +1893,46 @@ export class WebController {
       return { ok: false, error: "teachers and leadership generate report cards" };
     }
     return web.generateReportCard(tenant.dbName, principal, input);
+  }
+
+  /** Whole-class generation — a school generates a class, not one card at a time. */
+  @Post("admin/report-cards/generate-bulk")
+  @HttpCode(200)
+  async reportCardsGenerateBulk(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        classId: z.coerce.number().int().positive().optional(),
+        learnerIds: z.array(z.string().uuid()).min(1).max(500).optional(),
+      })
+      .refine((v) => v.classId !== undefined || (v.learnerIds?.length ?? 0) > 0, "choose a class or learners")
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal", "teacher"].includes(principal.role ?? "")) {
+      return { ok: false, error: "teachers and leadership generate report cards" };
+    }
+    return web.generateReportCards(tenant.dbName, principal, input);
+  }
+
+  /** Bulk approval — one decision for every draft card in a class. */
+  @Post("admin/report-cards/approve-bulk")
+  @HttpCode(200)
+  async reportCardsApproveBulk(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        classId: z.coerce.number().int().positive().optional(),
+        cardIds: z.array(z.string().uuid()).min(1).max(500).optional(),
+      })
+      .refine((v) => v.classId !== undefined || (v.cardIds?.length ?? 0) > 0, "choose a class or cards")
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    if (!["admin", "principal"].includes(principal.role ?? "")) {
+      return { ok: false, error: "Only principal or admin approve" };
+    }
+    return web.approveReportCards(tenant.dbName, principal, input);
   }
 
   @Post("admin/report-cards/approve")
@@ -2390,11 +2529,56 @@ export class WebController {
   @Post("admin/library/title")
   @HttpCode(200)
   async libraryTitle(@Req() req: Request, @Body() body: unknown) {
-    const input = z.object({ title: z.string().min(2).max(160), author: z.string().max(120).nullable().optional(), isbn: z.string().max(20).nullable().optional(), copies: z.number().int().min(1).max(50) }).parse(body);
+    const input = z.object({
+      title: z.string().min(2).max(160),
+      author: z.string().max(120).nullable().optional(),
+      isbn: z.string().max(20).nullable().optional(),
+      category: z.string().max(80).nullable().optional(),
+      shelf: z.enum(["A", "B", "C", "D", "E", "F"]).nullable().optional(),
+      copies: z.number().int().min(1).max(50),
+    }).parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.addLibraryTitle(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/library/shelve")
+  @HttpCode(200)
+  async libraryShelve(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({
+      itemId: z.string().uuid(),
+      shelf: z.enum(["A", "B", "C", "D", "E", "F"]),
+      category: z.string().max(80).nullable().optional(),
+    }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.shelveLibraryTitle(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/library/hold")
+  @HttpCode(200)
+  async libraryHold(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({
+      itemId: z.string().uuid(),
+      learnerId: z.string().uuid(),
+      note: z.string().max(200).nullable().optional(),
+    }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.holdLibraryTitle(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/library/hold/cancel")
+  @HttpCode(200)
+  async libraryHoldCancel(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.string().uuid() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.cancelLibraryHold(tenant.dbName, principal, input);
   }
 
   @Post("admin/library/issue")
@@ -2415,6 +2599,26 @@ export class WebController {
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
     return web.returnCopy(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/library/renew")
+  @HttpCode(200)
+  async libraryRenew(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ barcode: z.string().min(3).max(40), days: z.number().int().min(1).max(60) }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.renewLibraryCopy(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/library/copy/condition")
+  @HttpCode(200)
+  async libraryCopyCondition(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ barcode: z.string().min(3).max(40), condition: z.enum(["good", "worn", "broken", "lost"]) }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { error: "staff session required" };
+    return web.markLibraryCopy(tenant.dbName, principal, input);
   }
 
   @Get("admin/store")
@@ -2725,6 +2929,60 @@ export class WebController {
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.markStaffNotificationsRead(tenant.dbName, principal);
+  }
+
+  @Post("admin/timetable/pattern")
+  @HttpCode(200)
+  async saveTimetablePattern(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        id: z.coerce.number().int().positive().optional(),
+        name: z.string().trim().min(2).max(60),
+        apply: z.boolean().optional(),
+        items: z
+          .array(
+            z.object({
+              kind: z.enum(["tea", "lunch", "games", "home", "other"]),
+              label: z.string().trim().min(1).max(40),
+              afterPeriod: z.coerce.number().int().min(1).max(9),
+              startsAt: z.string().trim().max(10).nullable().optional(),
+              endsAt: z.string().trim().max(10).nullable().optional(),
+            }),
+          )
+          .min(1)
+          .max(8),
+      })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.saveTimetablePattern(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/timetable/pattern/delete")
+  @HttpCode(200)
+  async deleteTimetablePattern(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({ id: z.coerce.number().int().positive() }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.deleteTimetablePattern(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/timetable/copy")
+  @HttpCode(200)
+  async copyTimetableWeek(@Req() req: Request, @Body() body: unknown) {
+    const input = z
+      .object({
+        fromClassId: z.coerce.number().int().positive(),
+        toClassIds: z.array(z.coerce.number().int().positive()).min(1).max(50),
+        replace: z.boolean().optional(),
+      })
+      .parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.copyTimetableWeek(tenant.dbName, principal, input);
   }
 
   @Get("admin/timetable")

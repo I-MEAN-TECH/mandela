@@ -28,7 +28,6 @@ const MODULES = [
   { href: "/app/people/learners", label: "Learners", desc: "Search by admission number, class, or status." },
   { href: "/app/people/admissions", label: "Admissions", desc: "Family inquiries and enrollment progress." },
   { href: "/app/people/guardians", label: "Guardians", desc: "Family contacts and communication consent." },
-  { href: "/app/people/exam-entries", label: "Exam Entries", desc: "KEMIS and identity readiness." },
   { href: "/app/people/hr", label: "HR & Leave", desc: "Leave requests and recorded days." },
   { href: "/app/people/conduct", label: "Conduct", desc: "Welfare records with role-based access." },
   { href: "/app/people/alumni", label: "Alumni", desc: "Graduated learners and mentor directory." },
