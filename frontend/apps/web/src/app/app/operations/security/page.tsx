@@ -13,7 +13,7 @@ export default async function SecurityPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
-  if (!["admin", "principal", "security", "counter"].includes(me.principal.role ?? "")) redirect("/app");
+  if (!["admin", "principal", "counter"].includes(me.principal.role ?? "")) redirect("/app");
 
   const v = await getVisitors();
   if (!("ok" in v) || !v.ok) {

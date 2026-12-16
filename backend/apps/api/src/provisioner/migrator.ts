@@ -82,6 +82,18 @@ export const SCHOOL_MIGRATIONS: MigrationFile[] = [
   { name: "059_approval_task_scope.sql", fullPath: SQL_PATHS.schoolApprovalTaskScope },
   { name: "060_finances_navigation.sql", fullPath: SQL_PATHS.schoolFinanceNavigation },
   { name: "061_finance_audit_read.sql", fullPath: SQL_PATHS.schoolFinanceAuditRead },
+  { name: "062_family_link_existing.sql", fullPath: SQL_PATHS.schoolFamilyLinkExisting },
+  { name: "063_staff_profile.sql", fullPath: SQL_PATHS.schoolStaffProfile },
+  { name: "064_guardian_profile.sql", fullPath: SQL_PATHS.schoolGuardianProfile },
+  { name: "065_hr_extensions.sql", fullPath: SQL_PATHS.schoolHrExtensions },
+  { name: "066_staff_department.sql", fullPath: SQL_PATHS.schoolStaffDepartment },
+  { name: "067_conduct_welfare.sql", fullPath: SQL_PATHS.schoolConductWelfare },
+  { name: "068_alumni_extensions.sql", fullPath: SQL_PATHS.schoolAlumniExtensions },
+  { name: "069_curriculum_write_policies.sql", fullPath: SQL_PATHS.schoolCurriculumWritePolicies },
+  { name: "070_timetable_patterns.sql", fullPath: SQL_PATHS.schoolTimetablePatterns },
+  { name: "071_attendance_partitions.sql", fullPath: SQL_PATHS.schoolAttendancePartitions },
+  { name: "072_library_desk.sql", fullPath: SQL_PATHS.schoolLibraryDesk },
+  { name: "073_access_control.sql", fullPath: SQL_PATHS.schoolAccessControl },
 ].map(load);
 
 export const CONTROL_MIGRATIONS: MigrationFile[] = [

@@ -32,10 +32,10 @@ export default async function GuardianProfilePage({ params }: { params: Promise<
 
   const g = data.guardian;
   const linked = new Set(data.children.map((c) => c.id));
-  const allLearners = await getLearners();
+  const allLearners = await getLearners(5000);
   const options = allLearners.learners
     .filter((l) => !linked.has(l.id))
-    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class }));
+    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class, stream: l.stream ?? null }));
 
   return (
     <div className="flex flex-col gap-s6">
@@ -156,13 +156,13 @@ export default async function GuardianProfilePage({ params }: { params: Promise<
             <div className="flex flex-wrap gap-s2 border-t border-paper-200 px-s5 py-s4">
               <Link
                 href="/app/talk"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 Talk
               </Link>
               <Link
                 href="/app/money"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 Finances
               </Link>
@@ -186,13 +186,13 @@ export default async function GuardianProfilePage({ params }: { params: Promise<
             <div className="flex flex-wrap gap-s2 border-t border-paper-200 px-s5 py-s4">
               <Link
                 href="/app/people/guardians"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 Edit in the register
               </Link>
               <Link
                 href="/app/people/guardians"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 Back to the register
               </Link>

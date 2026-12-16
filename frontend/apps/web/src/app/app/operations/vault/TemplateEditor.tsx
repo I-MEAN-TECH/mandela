@@ -20,7 +20,7 @@ const DOC_KINDS = ["letter", "memo", "invoice", "receipt", "report-card", "repor
 const PALETTE = ["school_name", "learner_name", "adm_no", "class_name", "term", "issue_date", "issuer_name", "issuer_role", "guardian_name", "items_md", "total", "paid", "balance", "subject", "body"];
 
 function inputCls(extra = "") {
-  return `w-full rounded-sm border border-border bg-surface px-3 py-2 text-[13px] focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100 ${extra}`;
+  return `w-full rounded-sm border border-border bg-surface px-3 py-2 text-[13px] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary ${extra}`;
 }
 
 export function TemplateEditor({
@@ -101,7 +101,7 @@ export function TemplateEditor({
                   key={p}
                   type="button"
                   onClick={() => setBody((b) => `${b}{{${p}}}`)}
-                  className="rounded-full border border-border px-2 py-0.5 font-mono text-[10.5px] text-ink-700 hover:border-pine-300 hover:bg-ambient-panel"
+                  className="rounded-full border border-border px-2 py-0.5 font-mono text-[10.5px] text-ink-700 hover:border-primary hover:bg-ambient-panel"
                 >
                   {`{{${p}}}`}
                 </button>
@@ -138,11 +138,11 @@ export function TemplateEditor({
             </div>
 
             <label className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-900">
-              <input type="checkbox" checked={style.showLogo !== false} onChange={(e) => set("showLogo", e.target.checked)} className="accent-pine-700" />
+              <input type="checkbox" checked={style.showLogo !== false} onChange={(e) => set("showLogo", e.target.checked)} className="accent-primary" />
               Show school logo
             </label>
             <label className="mt-1.5 flex items-center gap-2 text-[12.5px] text-ink-900">
-              <input type="checkbox" checked={style.showSignatures !== false} onChange={(e) => set("showSignatures", e.target.checked)} className="accent-pine-700" />
+              <input type="checkbox" checked={style.showSignatures !== false} onChange={(e) => set("showSignatures", e.target.checked)} className="accent-primary" />
               Signature strip
             </label>
 

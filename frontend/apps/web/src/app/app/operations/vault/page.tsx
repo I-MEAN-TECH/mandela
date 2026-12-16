@@ -16,18 +16,19 @@ export default async function VaultPage() {
   const role = me.principal.role ?? "";
   if (!["admin", "principal", "bursar", "counter"].includes(role)) redirect("/app");
 
-  const [d, t, l] = await Promise.all([getVaultDocs(), getDocTemplates(), getLearners()]);
+  const [d, t, l] = await Promise.all([getVaultDocs(), getDocTemplates(), getLearners(5000)]);
   // The API wraps both lists ({ docs: … } / { templates: … }) — unwrap, and
   // degrade to [] only when the API itself failed (error object / fallback).
   const docs = Array.isArray(d) ? d : d && "docs" in d && Array.isArray(d.docs) ? d.docs : [];
   const templates = Array.isArray(t) ? t : t && "templates" in t && Array.isArray(t.templates) ? t.templates : [];
-  const learnerRows = (l as { learners?: { id: string; name: string; admission_no: string; class: string | null }[] } | null)?.learners ?? [];
+  const learnerRows = (l as { learners?: { id: string; name: string; admission_no: string; class: string | null; stream?: string | null }[] } | null)?.learners ?? [];
 
   const learners = learnerRows.map((r) => ({
     id: r.id,
     name: r.name,
     adm: r.admission_no,
     class_name: r.class,
+    stream: r.stream ?? null,
   }));
 
   return (

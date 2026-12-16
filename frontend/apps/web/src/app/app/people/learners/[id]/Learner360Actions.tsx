@@ -70,7 +70,7 @@ export function GuardianRelationshipRow({
     <div className="flex flex-wrap items-center gap-2">
       <input value={rel} onChange={(e) => setRel(e.target.value)} maxLength={40} aria-label="Relationship" className={inputCx} />
       <label className="flex items-center gap-1.5 text-[12px] text-ink-700">
-        <input type="checkbox" defaultChecked={isPrimary} className="h-3.5 w-3.5 accent-pine-600" onChange={(e) => save(e.target.checked)} />
+        <input type="checkbox" defaultChecked={isPrimary} className="h-3.5 w-3.5 accent-primary" onChange={(e) => save(e.target.checked)} />
         primary
       </label>
       <Button variant="secondary" disabled={pending} onClick={() => save(isPrimary)}>{pending ? "Saving…" : "Save"}</Button>
@@ -191,7 +191,7 @@ export function ClassMoveForm({
       <input name="reason" placeholder="Reason (required for promotions & transfers)" maxLength={200} className={inputCx} />
       <div className="flex items-center gap-2">
         <Button type="submit" variant="secondary" disabled={pending}>{pending ? "Moving…" : "Move class"}</Button>
-        {msg ? <span className={`text-[11.5px] ${msg.ok ? "text-pine-700" : "text-danger"}`} role="status">{msg.text}</span> : null}
+        {msg ? <span className={`text-[11.5px] ${msg.ok ? "text-ok" : "text-danger"}`} role="status">{msg.text}</span> : null}
       </div>
     </form>
   );

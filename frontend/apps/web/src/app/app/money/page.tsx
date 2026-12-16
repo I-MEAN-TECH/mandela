@@ -32,8 +32,10 @@ const moneyRoles = ["admin", "principal", "bursar", "counter"];
 /** Finance overview: compact chart-first 2-row Schoolhouse bento. */
 export default async function FinanceOverviewPage() {
   const me = await requireSession();
-  await requireBootstrap();
-  if (me.principal.kind !== "staff" || !moneyRoles.includes(me.principal.role ?? "")) redirect("/app");
+  const boot = await requireBootstrap();
+  const role = me.principal.kind === "staff" ? me.principal.role ?? "" : "";
+  if (me.principal.kind !== "staff" || !moneyRoles.includes(role)) redirect("/app");
+  if (!(boot.nav[role] ?? []).includes("Finances")) redirect("/app");
   const canConfirmPayments = ["admin", "bursar"].includes(me.principal.role ?? "");
 
   const [collections, payments, petty, purchases, payroll] = await Promise.all([

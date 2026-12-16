@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
 import { CsvFilePicker } from "@/components/CsvFilePicker";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
 import {
   confirmRailsAction,
@@ -23,7 +24,7 @@ export function RailsQueue({
   learners,
 }: {
   rows: RailsSuggestionRow[];
-  learners: { id: string; name: string }[];
+  learners: LearnerOption[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -187,19 +188,14 @@ export function RailsQueue({
                   ),
                   amount: <Money cents={r.amount_cents} />,
                   learner: (
-                    <select
-                      aria-label={`Learner for ${r.payer_name ?? r.id}`}
-                      value={pickedId}
-                      onChange={(e) => setPicked((p) => ({ ...p, [r.id]: e.target.value }))}
-                      className="h-9 w-full min-w-[170px] rounded-[8px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 focus:border-ink-950 focus:outline-none"
-                    >
-                      <option value="">Choose learner…</option>
-                      {learners.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="w-[230px]">
+                      <FilteredLearnerSelect
+                        learners={learners}
+                        value={pickedId}
+                        onChange={(v) => setPicked((p) => ({ ...p, [r.id]: v }))}
+                        placeholder="Choose learner…"
+                      />
+                    </div>
                   ),
                   actions: (
                     <div className="inline-flex items-center gap-1.5 whitespace-nowrap">

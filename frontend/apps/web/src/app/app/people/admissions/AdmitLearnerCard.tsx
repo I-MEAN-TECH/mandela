@@ -69,7 +69,7 @@ export function AdmitLearnerCard({
 
       {lastSaved ? (
         <p className="mt-3 flex items-start gap-1.5 text-[12.5px] font-semibold text-ink-900" role="status">
-          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-pine-700" />
+          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-ok" />
           {lastSaved}
         </p>
       ) : null}

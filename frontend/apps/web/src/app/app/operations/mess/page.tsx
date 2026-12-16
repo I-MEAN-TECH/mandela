@@ -50,7 +50,7 @@ export default async function MessPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <MenuBoard weekStart={w.weekStart} menu={w.menu} dayNames={DAY_NAMES} meals={[...MEALS]} />
-        <HeadCountBoard weekStart={w.weekStart} counts={w.counts} dayNames={DAY_NAMES} meals={[...MEALS]} />
+        <HeadCountBoard weekStart={w.weekStart} counts={w.counts} meals={[...MEALS]} />
       </div>
     </>
   );

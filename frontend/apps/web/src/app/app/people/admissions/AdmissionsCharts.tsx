@@ -39,7 +39,7 @@ export function AdmissionsCharts({ data }: { data: AdmissionsAnalyticsData }) {
                 <span className="w-20 shrink-0 text-[12px] font-medium text-ink-700">{STAGE_LABELS[s] ?? s}</span>
                 <div className="h-4 flex-1 overflow-hidden rounded-full bg-paper-100">
                   <div
-                    className="h-full rounded-full bg-pine-700 transition-[width] duration-500"
+                    className="h-full rounded-full bg-primary transition-[width] duration-500"
                     style={{ width: `${Math.max(4, Math.round((100 * n) / maxStage))}%` }}
                   />
                 </div>

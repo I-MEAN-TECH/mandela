@@ -167,7 +167,7 @@ export function FunnelBoard({ rows, classes }: { rows: InquiryRow[]; classes: { 
                   }}
                   className={`min-h-[34px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
                     active
-                      ? "bg-pine-700 text-white"
+                      ? "bg-primary text-white"
                       : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                   }`}
                 >
@@ -467,7 +467,7 @@ function EnrolDialog({
             type="checkbox"
             checked={boarding}
             onChange={(e) => setBoarding(e.target.checked)}
-            className="h-4 w-4 accent-pine-600"
+            className="h-4 w-4 accent-primary"
           />
           <span className="text-[13px] text-ink-900">Boarder</span>
         </label>

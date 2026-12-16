@@ -38,7 +38,7 @@ export function LoginTabs() {
   });
   return <div className="mt-s6">
     <div className="flex gap-1 rounded-pill bg-paper-100 p-1" role="tablist" aria-label="Sign in as">
-      {(["staff", "guardian"] as const).map((kind) => <button key={kind} role="tab" aria-selected={tab === kind} onClick={() => { setTab(kind); setGuardianCodeSent(false); setServerError(null); }} className={`h-11 flex-1 rounded-pill border-2 text-sm transition-colors ${tab === kind ? "border-primary bg-surface font-semibold text-primary shadow-1" : "border-transparent font-medium text-muted hover:text-text"}`}>{kind === "staff" ? "I'm staff" : "I'm a guardian"}</button>)}
+      {(["staff", "guardian"] as const).map((kind) => <button key={kind} role="tab" aria-selected={tab === kind} onClick={() => { setTab(kind); setGuardianCodeSent(false); setServerError(null); }} className={`h-11 flex-1 rounded-pill border-2 text-sm transition-colors ${tab === kind ? "border-primary bg-surface font-semibold text-primary shadow-1" : "border-transparent font-medium text-muted hover:text-ink-950"}`}>{kind === "staff" ? "I'm staff" : "I'm a guardian"}</button>)}
     </div>
     <form onSubmit={form.handleSubmit} noValidate className="mt-s5 space-y-s4">
       <ErrorSummary errors={form.summary} />

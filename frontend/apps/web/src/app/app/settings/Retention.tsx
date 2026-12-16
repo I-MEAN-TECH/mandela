@@ -68,7 +68,7 @@ export function RetentionPolicyCard({ initial, canEdit }: { initial: RetentionPo
           >
             Record decision
           </Button>
-          {msg ? <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
+          {msg ? <p className={msg.ok ? "text-[12.5px] text-ok" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
         </div>
       ) : null}
     </Card>

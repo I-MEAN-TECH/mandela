@@ -70,7 +70,7 @@ export function BellMenu() {
             : "Notifications"
         }
         aria-expanded={open}
-        className="relative grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink-700 transition-[background-color,border-color,color] duration-150 hover:border-paper-400 hover:bg-paper-50 hover:text-ink-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500"
+        className="relative grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink-700 transition-[background-color,border-color,color] duration-150 hover:border-paper-400 hover:bg-paper-50 hover:text-ink-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />

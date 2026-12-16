@@ -7,8 +7,9 @@ import { AiDrafts } from "./AiDrafts";
 /** Insights — the school's health on one screen, every number from the DB. */
 export default async function InsightsPage() {
   const me = await requireSession();
-  await requireBootstrap();
+  const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
+  if (!(boot.nav[me.principal.role ?? ""] ?? []).includes("Insights")) redirect("/app");
   const data = (await getInsights()) as InsightsData;
 
   if ("error" in data) {

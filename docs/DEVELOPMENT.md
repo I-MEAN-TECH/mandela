@@ -120,10 +120,17 @@ The API starts on `http://localhost:4000`. Health check: `curl http://localhost:
 Start the web app in a second terminal:
 
 ```bash
-cd frontend/apps/web && npx next dev -p 3000
+pnpm --filter @mandela/web dev
 ```
 
 Open `http://localhost:3000/login`.
+
+### Dev server and cache notes
+
+- Use `pnpm --filter @mandela/web dev` (Turbopack). Do not run a separate `next dev` command; an old webpack dev server on port 3000 causes very slow pages.
+- Stop the dev server before `pnpm --filter @mandela/web build`. A build overwrites `.next` while the dev server is running, and the next dev session serves stale or broken chunks.
+- If port 3000 is still in use, find and stop the stale process (Git Bash: `netstat -ano | grep :3000`, then `taskkill //PID <pid> //F`).
+- If pages are still slow or the cache looks broken, stop the dev server, delete `frontend/apps/web/.next` (`rm -rf frontend/apps/web/.next`), and start `pnpm --filter @mandela/web dev` again. Never delete `.next` while the dev server is running.
 
 Development demo admin: `admin@demo.mandela.school` / `demo`. These credentials are for local development only. Never use demo accounts or demo data for a real school.
 

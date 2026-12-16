@@ -14,7 +14,8 @@ import {
   LayoutDashboard, Settings, Route, Check, CheckCheck, Store, Sparkles,
   ReceiptText, CalendarClock, UserCog, Activity, UserRoundCheck,
   House, FileCheck2, PanelsTopLeft,
-  Hammer, BookMarked, Boxes,
+  Hammer, BookMarked, Boxes, Award, HandHeart, ShieldAlert,
+  BadgeDollarSign,
 } from "lucide-react";
 
 /**
@@ -47,6 +48,7 @@ export const TOP_LEVEL_ICONS: Record<string, ReactNode> = {
   Money: <Landmark size={18} strokeWidth={1.75} aria-hidden />,
   Spend: <HandCoins size={18} strokeWidth={1.75} aria-hidden />,
   Care: <HeartPulse size={18} strokeWidth={1.75} aria-hidden />,
+  Inbox: <Inbox size={18} strokeWidth={1.75} aria-hidden />,
   Store: <Store size={18} strokeWidth={1.75} aria-hidden />,
   Academics: <GraduationCap size={18} strokeWidth={1.75} aria-hidden />,
   Operations: <CalendarCheck size={18} strokeWidth={1.75} aria-hidden />,
@@ -111,7 +113,7 @@ export function labelForRoleTab(tab: string, role: string): string {
 export const TAB_HREFS: Record<string, string> = {
   Pay: "/app/pay", Homework: "/app/homework", Messages: "/app/messages", Profile: "/app/profile",
   Today: "/app", Overview: "/app", Home: "/app", Mark: "/app/mark", Class: "/app/class",
-  Spend: "/app/people/payroll", Care: "/app/care/conduct", Collect: "/app/money/collect",
+  Spend: "/app/people/payroll", Care: "/app/care", Inbox: "/app/inbox", Collect: "/app/money/collect",
   Reconcile: "/app/reconcile", Levies: "/app/levies", Fees: "/app/money/fees",
   Invoices: "/app/money/invoices", Payroll: "/app/people/payroll", Petty: "/app/money/petty",
   Purchases: "/app/money/purchases", Reports: "/app/reports", Approve: "/app/approve",
@@ -141,9 +143,11 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
     { label: "Invoices & Statements", href: "/app/money/invoices" },
     { label: "Payment confirmations", href: "/app/reconcile" },
     { label: "Payroll", href: "/app/money/payroll" },
+    { label: "Payroll Dashboard", href: "/app/people/payroll" },
     { label: "Petty Cash & Budgets", href: "/app/money/petty" },
     { label: "Purchases & Suppliers", href: "/app/money/purchases" },
     { label: "Learner Pocket Accounts", href: "/app/money/pocket" },
+    { label: "Money Rails", href: "/app/money/rails" },
     { label: "Fee Reports", href: "/app/reports" },
   ],
   People: [
@@ -171,14 +175,25 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
     { label: "Duty Rosters", href: "/app/operations/rosters" },
     { label: "Facilities & Repairs", href: "/app/operations/facilities" },
     { label: "Transport", href: "/app/operations/transport" },
+    { label: "Store & Kit", href: "/app/operations/store" },
+    { label: "Mess & Dining", href: "/app/operations/mess" },
+    { label: "Security Desk", href: "/app/operations/security" },
     { label: "Asset Archive", href: "/app/operations/archive" },
   ],
   Care: [
+    { label: "Care overview", href: "/app/care" },
     { label: "Hostel & Mess", href: "/app/operations/hostel" },
+    { label: "Laundry", href: "/app/laundry" },
     { label: "Infirmary & Security", href: "/app/operations/infirmary" },
     { label: "Conduct & Welfare", href: "/app/care/conduct" },
     { label: "Houses & Co-curricular", href: "/app/operations/houses" },
     { label: "Media Consent", href: "/app/operations/consent" },
+  ],
+  Inbox: [
+    { label: "Inbox (Approvals & Tasks)", href: "/app/inbox" },
+    { label: "Broadcast", href: "/app/broadcast" },
+    { label: "Messages", href: "/app/messages" },
+    { label: "Directory", href: "/app/directory" },
   ],
   Insights: [
     { label: "Compliance Center", href: "/app/insights/compliance" },
@@ -192,6 +207,8 @@ const NAV_CHILDREN_RAW: Record<string, Omit<NavChild, "icon">[]> = {
     { label: "School Health", href: "/app/settings/health" },
     { label: "Board & BOM", href: "/app/settings/board" },
     { label: "Flags & Integrations", href: "/app/settings/flags" },
+    { label: "Integrations", href: "/app/settings/integrations" },
+    { label: "Switching Import", href: "/app/settings/switch-import" },
   ],
   Mark: [
     { label: "My Class Learners", href: "/app/class" },
@@ -218,10 +235,11 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   "Pending Confirmations": <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />,
   "Collection Reports": <FileText size={13} strokeWidth={2} aria-hidden />,
   Payroll: <HandCoins size={13} strokeWidth={2} aria-hidden />,
+  "Payroll Dashboard": <BadgeDollarSign size={13} strokeWidth={2} aria-hidden />,
   "Petty Cash & Budgets": <Wallet size={13} strokeWidth={2} aria-hidden />,
   "Purchases & Suppliers": <Package size={13} strokeWidth={2} aria-hidden />,
   "Learner Pocket Accounts": <CreditCard size={13} strokeWidth={2} aria-hidden />,
-  "Store & Kit": <Package size={13} strokeWidth={2} aria-hidden />,
+  "Store & Kit": <Store size={13} strokeWidth={2} aria-hidden />,
   "People overview": <UsersRound size={13} strokeWidth={2} aria-hidden />,
   Admissions: <UserPlus size={13} strokeWidth={2} aria-hidden />,
   "Staff Register": <IdCard size={13} strokeWidth={2} aria-hidden />,
@@ -229,7 +247,7 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   "Guardians & Parents": <HeartHandshake size={13} strokeWidth={2} aria-hidden />,
   "Exam Entries": <ClipboardCheck size={13} strokeWidth={2} aria-hidden />,
   "HR & Leave": <ClipboardPen size={13} strokeWidth={2} aria-hidden />,
-  Alumni: <UsersRound size={13} strokeWidth={2} aria-hidden />,
+  Alumni: <Award size={13} strokeWidth={2} aria-hidden />,
   "Academics overview": <BookMarked size={13} strokeWidth={2} aria-hidden />,
   "Curriculum Setup": <BookOpen size={13} strokeWidth={2} aria-hidden />,
   Timetable: <CalendarRange size={13} strokeWidth={2} aria-hidden />,
@@ -277,9 +295,15 @@ export const CHILD_ICONS: Record<string, ReactNode> = {
   // Legacy child labels (pre-028 seeds) kept so old rows still render a glyph:
   Confirm: <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />,
   "Money Rails": <Banknote size={13} strokeWidth={2} aria-hidden />,
+  "Care overview": <HandHeart size={13} strokeWidth={2} aria-hidden />,
+  "Mess & Dining": <UtensilsCrossed size={13} strokeWidth={2} aria-hidden />,
+  "Laundry": <Shirt size={13} strokeWidth={2} aria-hidden />,
+  "Broadcast": <Sparkles size={13} strokeWidth={2} aria-hidden />,
+  "Messages": <MessageSquare size={13} strokeWidth={2} aria-hidden />,
+  "Directory": <ContactRound size={13} strokeWidth={2} aria-hidden />,
   "Pocket Money": <Wallet size={13} strokeWidth={2} aria-hidden />,
   Mess: <UtensilsCrossed size={13} strokeWidth={2} aria-hidden />,
-  "Security Desk": <ShieldCheck size={13} strokeWidth={2} aria-hidden />,
+  "Security Desk": <ShieldAlert size={13} strokeWidth={2} aria-hidden />,
   "School Profile": <School size={13} strokeWidth={2} aria-hidden />,
   "Terms & Calendar": <CalendarDays size={13} strokeWidth={2} aria-hidden />,
   "Capability Flags": <Puzzle size={13} strokeWidth={2} aria-hidden />,
@@ -305,3 +329,63 @@ export const NAV_CHILDREN: Record<string, NavChild[]> = Object.fromEntries(
     }),
   ]),
 );
+
+/**
+ * Sub-module visibility by role. Only screens with a stricter page guard are
+ * listed; Admin always sees every child. Missing href = visible when the
+ * parent tab is granted. Hidden sub-modules are not shown in the sidebar.
+ */
+export const CHILD_ROLES: Record<string, readonly string[]> = {
+  // Finances
+  "/app/money": ["admin", "principal", "bursar", "counter"],
+  "/app/money/collect": ["admin", "principal", "bursar", "counter"],
+  "/app/money/fees": ["admin", "principal", "bursar"],
+  "/app/money/invoices": ["admin", "principal", "bursar", "counter"],
+  "/app/money/payroll": ["admin", "bursar"],
+  "/app/people/payroll": ["admin", "principal", "bursar"],
+  "/app/money/petty": ["admin", "principal", "bursar"],
+  "/app/money/purchases": ["admin", "principal", "bursar"],
+  "/app/money/pocket": ["admin", "bursar", "counter"],
+  "/app/money/rails": ["admin", "bursar"],
+  "/app/reconcile": ["admin", "bursar"],
+  "/app/reports": ["admin", "principal", "bursar", "counter"],
+  // People
+  "/app/people/admissions": ["admin", "principal", "counter"],
+  "/app/people/staff": ["admin", "principal"],
+  "/app/people/guardians": ["admin", "principal"],
+  "/app/people/hr": ["admin", "principal"],
+  // Academics
+  "/app/academics/curriculum": ["admin", "principal"],
+  "/app/academics/attendance": ["admin", "principal"],
+  "/app/academics/exams": ["admin", "principal", "teacher", "bursar", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  "/app/operations/library": ["admin", "principal", "teacher", "bursar", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  // Operations
+  "/app/operations/sections": ["admin", "principal", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  "/app/operations/events": ["admin", "principal", "teacher", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  "/app/operations/rosters": ["admin", "principal", "teacher", "hod"],
+  "/app/operations/security": ["admin", "principal", "counter"],
+  // Care
+  "/app/care/conduct": ["admin", "principal", "teacher"],
+  "/app/operations/hostel": ["admin", "principal", "teacher", "bursar", "counter", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  "/app/operations/infirmary": ["admin", "principal", "teacher", "bursar", "counter", "dorm_parent", "janitor", "librarian", "patron", "hod"],
+  "/app/operations/consent": ["admin", "principal", "counter", "teacher"],
+  // Inbox
+  "/app/inbox": ["admin", "principal", "teacher", "bursar", "counter"],
+  // Settings
+  "/app/settings/health": ["admin"],
+  "/app/settings/users": ["admin", "principal"],
+  "/app/settings/board": ["admin", "principal"],
+  "/app/settings/switch-import": ["admin", "principal"],
+  "/app/settings/integrations": ["admin", "principal"],
+};
+
+/** Children of a tab that the given role may see. Admin sees all. */
+export function childrenForRole(parent: string, role: string): NavChild[] {
+  const children = NAV_CHILDREN[parent] ?? [];
+  if (role === "admin") return children;
+  return children.filter((child) => {
+    if (child.href.startsWith("#")) return true;
+    const allowed = CHILD_ROLES[child.href];
+    return !allowed || allowed.includes(role);
+  });
+}

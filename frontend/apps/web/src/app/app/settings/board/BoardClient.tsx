@@ -68,7 +68,7 @@ export function BoardClient({
             {members.map((m) => (
               <div key={m.id} className="flex items-center justify-between py-2 text-sm">
                 <span>
-                  <span className="font-semibold text-text">{m.full_name}</span>
+                  <span className="font-semibold text-ink-950">{m.full_name}</span>
                   <span className="ml-s2 text-xs text-muted">{m.phone ?? ""}</span>
                 </span>
                 <span className="flex items-center gap-s2">
@@ -128,7 +128,7 @@ export function BoardClient({
             {meetings.map((m) => (
               <div key={m.id} className="rounded-lg border border-border p-s4">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-text">{m.title}</span>
+                  <span className="font-semibold text-ink-950">{m.title}</span>
                   <span className="font-mono text-xs text-muted">{m.held_on}</span>
                 </div>
                 {m.minutes ? <p className="mt-s1 text-sm text-muted">{m.minutes}</p> : null}
@@ -137,7 +137,7 @@ export function BoardClient({
                     {m.items.map((i) => (
                       <div key={i.id} className="flex flex-wrap items-center gap-s2 py-1.5 text-sm">
                         <StatusPill tone={i.status === "open" ? "warn" : "ok"}>{i.status}</StatusPill>
-                        <span className="text-text">{i.decision}</span>
+                        <span className="text-ink-950">{i.decision}</span>
                         {i.owner ? <span className="text-xs text-muted">· {i.owner}</span> : null}
                         {i.due_on ? <span className="font-mono text-[11px] text-muted">due {i.due_on}</span> : null}
                       </div>

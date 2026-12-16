@@ -108,7 +108,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ i
               title="Sections led"
               sub="Clubs, houses and duties where this staff member is the patron."
               action={
-                <Link href="/app/people/conduct" className="text-[12px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4">
+                <Link href="/app/people/conduct" className="text-[12px] font-semibold text-ok underline decoration-paper-300 underline-offset-4">
                   Conduct &amp; Welfare
                 </Link>
               }
@@ -131,7 +131,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ i
               title="Leave history"
               sub="Requests raised and decided for this staff member."
               action={
-                <Link href="/app/people/hr" className="text-[12px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4">
+                <Link href="/app/people/hr" className="text-[12px] font-semibold text-ok underline decoration-paper-300 underline-offset-4">
                   HR &amp; Leave
                 </Link>
               }
@@ -165,7 +165,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ i
               title="Payroll and statutory"
               sub="What the payslip, PAYE, NSSF and SHIF returns read."
               action={
-                <Link href="/app/people/payroll" className="text-[12px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4">
+                <Link href="/app/people/payroll" className="text-[12px] font-semibold text-ok underline decoration-paper-300 underline-offset-4">
                   Payroll
                 </Link>
               }
@@ -228,13 +228,13 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ i
             <div className="flex flex-wrap gap-s2 border-t border-paper-200 px-s5 py-s4">
               <Link
                 href="/app/people/hr"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 HR &amp; Leave
               </Link>
               <Link
                 href="/app/people/staff"
-                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+                className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
               >
                 Back to the register
               </Link>

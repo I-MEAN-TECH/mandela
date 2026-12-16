@@ -258,7 +258,7 @@ export function StaffEnrollWizard({
                 setStep(s.n);
               }}
               className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-[11.5px] font-semibold transition-colors ${
-                step === s.n ? "bg-pine-700 text-white" : "text-ink-600 hover:bg-surface"
+                step === s.n ? "bg-primary text-white" : "text-ink-600 hover:bg-surface"
               }`}
             >
               {s.icon}

@@ -1507,7 +1507,7 @@ export class WebController {
         fullName: z.string().trim().min(3).max(120),
         email: z.string().trim().email().max(160),
         phone: z.string().trim().max(20).optional(),
-        role: z.enum(["admin", "principal", "teacher", "bursar", "counter", "driver"]),
+        role: z.enum(web.STAFF_ROLES),
         classes: z.array(z.string().trim().min(1).max(20)).max(12).default([]),
         tscNo: z.string().trim().max(20).optional(),
         nationalId: z.string().trim().max(20).optional(),
@@ -1594,7 +1594,7 @@ export class WebController {
     const input = z
       .object({
         id: z.string().uuid(),
-        role: z.enum(["admin", "principal", "teacher", "bursar", "counter", "driver"]).optional(),
+        role: z.enum(web.STAFF_ROLES).optional(),
         active: z.boolean().optional(),
         classes: z.array(z.string().trim().min(1).max(20)).max(12).optional(),
         tscNo: z.string().trim().max(20).optional(),
@@ -1976,7 +1976,7 @@ export class WebController {
   @HttpCode(200)
   async userRoleChange(@Req() req: Request, @Body() body: unknown) {
     const input = z
-      .object({ staffId: z.string().uuid(), role: z.enum(["admin", "principal", "teacher", "bursar", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"]) })
+      .object({ staffId: z.string().uuid(), role: z.enum(web.STAFF_ROLES) })
       .parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
@@ -1999,7 +1999,7 @@ export class WebController {
     const input = z
       .object({
         moduleKey: z.string().min(1).max(40),
-        role: z.enum(["admin", "principal", "teacher", "bursar", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"]),
+        role: z.enum(web.STAFF_ROLES),
         owns: z.boolean().optional(),
         sees: z.boolean().optional(),
         landing: z.boolean().optional(),
@@ -2684,6 +2684,22 @@ export class WebController {
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
     return web.deleteAsset(tenant.dbName, principal, input);
+  }
+
+  @Post("admin/store/item")
+  @HttpCode(200)
+  async storeItem(@Req() req: Request, @Body() body: unknown) {
+    const input = z.object({
+      name: z.string().trim().min(2).max(120),
+      category: z.string().trim().max(60).default("general"),
+      qtyOnHand: z.number().int().min(0).max(100000),
+      lowStockThreshold: z.number().int().min(0).max(100000),
+      unitPriceCents: z.number().int().min(0).max(1_000_000_000),
+    }).parse(body);
+    const tenant = await tenantFromReq(req);
+    const principal = await principalFromReq(req);
+    if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
+    return web.createStoreItem(tenant.dbName, principal, input);
   }
 
   @Post("admin/store/adjust")

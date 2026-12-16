@@ -7,7 +7,7 @@ import { MandelaMark, ViewToggle, viewScopeOf, readStoredView, cn } from "@mande
 import { SearchBox } from "@/components/SearchBox";
 import { BellMenu } from "@/components/BellMenu";
 import { ProfileMenu } from "@/components/ProfileMenu";
-import { NAV_CHILDREN, iconForTab, labelForRoleTab, tabToHref } from "./navModules";
+import { childrenForRole, iconForTab, labelForRoleTab, tabToHref } from "./navModules";
 import { SyncBanner } from "@/components/SyncBanner";
 import { ToastHost } from "@/components/ToastHost";
 import { LogOut } from "lucide-react";
@@ -84,8 +84,8 @@ export function AppShell({
     href: tabToHref(tab),
     label: tab,
     icon: iconForTab(tab),
-    children: NAV_CHILDREN[tab]?.map((child) => ({ ...child })),
-  })), [shown]);
+    children: childrenForRole(tab, activeRole).map((child) => ({ ...child })),
+  })), [shown, activeRole]);
 
   async function signOut() {
     await fetch("/api/auth", { method: "DELETE" });
@@ -191,7 +191,7 @@ export function AppShell({
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="mb-3 flex flex-col gap-2">
               <SyncBanner />
-              <SubChips />
+              <SubChips role={activeRole} />
             </div>
             <main
               suppressHydrationWarning
@@ -202,7 +202,7 @@ export function AppShell({
           </div>
         </div>
       </div>
-      <MobileNav tabs={shown} />
+      <MobileNav tabs={shown} role={activeRole} />
       <ToastHost />
     </div>
   );

@@ -506,7 +506,7 @@ export function AddLearnerDialog({
                 setStep(s.n);
               }}
               className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-semibold transition-colors ${
-                step === s.n ? "bg-pine-700 text-white" : "text-ink-600 hover:bg-surface"
+                step === s.n ? "bg-primary text-white" : "text-ink-600 hover:bg-surface"
               }`}
             >
               {s.icon}
@@ -580,7 +580,7 @@ export function AddLearnerDialog({
                         onClick={() => setGender(o.v as "M" | "F" | "")}
                         className={`min-h-[38px] flex-1 rounded-[10px] px-3 text-[12.5px] font-semibold transition-colors ${
                           gender === o.v
-                            ? "bg-pine-700 text-white"
+                            ? "bg-primary text-white"
                             : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                         }`}
                       >
@@ -613,7 +613,7 @@ export function AddLearnerDialog({
                         onClick={() => setAdmMode(m.id)}
                         className={`min-h-[30px] rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
                           admMode === m.id
-                            ? "bg-pine-700 text-white"
+                            ? "bg-primary text-white"
                             : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                         }`}
                       >

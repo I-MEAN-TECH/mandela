@@ -19,7 +19,7 @@ export function AlumniClient({
   action,
   canManage = false,
 }: {
-  learners: { id: string; name: string; class?: string | null }[];
+  learners: { id: string; name: string; class?: string | null; stream?: string | null }[];
   action: (input: {
     learnerId: string;
     graduatedOn: string;
@@ -92,7 +92,7 @@ export function AlumniClient({
       <label className="grid gap-1 text-[12px] font-semibold text-ink-700">
         Learner
         <FilteredLearnerSelect
-          learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class }))}
+          learners={learners.map((l) => ({ id: l.id, name: l.name, class: l.class, stream: l.stream ?? null }))}
           value={learnerId}
           onChange={setLearnerId}
         />
@@ -243,7 +243,7 @@ export function AlumniRegisterCard({ rows, canManage = false }: { rows: AlumniRo
                   key={String(chip.val)}
                   type="button"
                   onClick={() => { setMentorOnly(chip.val); setPage(0); }}
-                  className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${mentorOnly === chip.val ? "bg-pine-700 text-white" : "border border-border bg-surface text-ink-600 hover:bg-paper-100"}`}
+                  className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${mentorOnly === chip.val ? "bg-primary text-white" : "border border-border bg-surface text-ink-600 hover:bg-paper-100"}`}
                 >
                   {chip.label}
                 </button>
@@ -251,7 +251,7 @@ export function AlumniRegisterCard({ rows, canManage = false }: { rows: AlumniRo
               <button
                 type="button"
                 onClick={() => { setDirectoryOnly((v) => !v); setPage(0); }}
-                className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${directoryOnly ? "bg-pine-700 text-white" : "border border-border bg-surface text-ink-600 hover:bg-paper-100"}`}
+                className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${directoryOnly ? "bg-primary text-white" : "border border-border bg-surface text-ink-600 hover:bg-paper-100"}`}
               >
                 Directory visible
               </button>
@@ -301,7 +301,7 @@ export function AlumniRegisterCard({ rows, canManage = false }: { rows: AlumniRo
                     {visible.map((r, i) => (
                       <tr key={`${r.adm}-${r.graduated_on}-${i}`} className="border-b border-paper-200 last:border-0 hover:bg-paper-50">
                         <td className="px-2.5 py-2.5">
-                          <Link href={`/app/people/learners/${r.learner_id}`} className="font-semibold text-pine-700 underline-offset-4 hover:underline">{r.learner}</Link>
+                          <Link href={`/app/people/learners/${r.learner_id}`} className="font-semibold text-ok underline-offset-4 hover:underline">{r.learner}</Link>
                           {r.current_institution ? <p className="text-[11px] text-muted">{r.current_institution}</p> : null}
                         </td>
                         <td className="px-2.5 py-2.5 font-mono text-[12px] text-muted">{r.adm}</td>

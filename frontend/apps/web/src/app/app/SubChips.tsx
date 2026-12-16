@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, LayoutGrid, X } from "lucide-react";
-import { NAV_CHILDREN, iconForChild } from "./navModules";
+import { childrenForRole, iconForChild } from "./navModules";
 
 /**
  * SubChips — the narrow-screen home of the sub-modules. The sidebar
@@ -14,7 +14,7 @@ import { NAV_CHILDREN, iconForChild } from "./navModules";
  * tapping it opens a bottom sheet listing the active parent's modules with
  * their real glyphs. Hidden from md up (the sidebar owns it there).
  */
-export function SubChips() {
+export function SubChips({ role }: { role: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [hash, setHash] = useState("");
@@ -48,9 +48,9 @@ export function SubChips() {
     };
   }, [open]);
 
-  const entry = Object.entries(NAV_CHILDREN).find(([, children]) =>
-    children.some((c) => c.href.split("#")[0] === pathname),
-  );
+  const entry = ["Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights", "Settings", "Mark", "Homework", "Overview"]
+    .map((parent) => [parent, childrenForRole(parent, role)] as const)
+    .find(([, children]) => children.some((c) => c.href.split("#")[0] === pathname));
   if (!entry) return null;
   const [parent, children] = entry;
 
@@ -91,7 +91,7 @@ export function SubChips() {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="mb-4 flex w-full items-center justify-between gap-2 rounded border border-border bg-surface px-3.5 py-2.5 text-left shadow-1 transition-colors hover:border-paper-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500"
+        className="mb-4 flex w-full items-center justify-between gap-2 rounded border border-border bg-surface px-3.5 py-2.5 text-left shadow-1 transition-colors hover:border-paper-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink-900">
           <LayoutGrid size={15} strokeWidth={1.75} aria-hidden className="shrink-0 text-primary" />
@@ -123,7 +123,7 @@ export function SubChips() {
                 ref={closeRef}
                 onClick={() => setOpen(false)}
                 aria-label="Close modules menu"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-pill text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-pill text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <X size={16} strokeWidth={1.75} aria-hidden />
               </button>

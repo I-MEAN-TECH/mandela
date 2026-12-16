@@ -17,8 +17,10 @@ export default async function InfirmaryPage() {
   if (["driver"].includes(me.principal.role ?? "")) redirect("/app");
   await requireBootstrap();
 
-  const [data, learners] = await Promise.all([getInfirmary(), getLearners()]);
-  const roster = learners.learners.filter((l) => l.status === "active").map((l) => ({ id: l.id, name: l.name, class: l.class }));
+  const [data, learners] = await Promise.all([getInfirmary(), getLearners(5000)]);
+  const roster = learners.learners
+    .filter((l) => l.status === "active")
+    .map((l) => ({ id: l.id, name: l.name, class: l.class, stream: l.stream ?? null }));
 
   return (
     <div className="flex flex-col gap-s6">

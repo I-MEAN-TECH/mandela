@@ -2,16 +2,22 @@
 
 import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead } from "@mandela/ui";
+import { Button, Card, CardHead, SelectMenu, Wizard } from "@mandela/ui";
+import { notifyToast } from "@/components/ToastHost";
 import { setMealAction, takeHeadCountAction } from "@/lib/api";
 
-/**
- * Mess client (flank batch D) — menu board and head-count board. Every
- * cell is editable in place; saves are audited one at a time.
- */
+const INPUT = "h-11 w-full rounded-sm border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-primary";
 
-const inputCx = "w-full rounded-sm border border-paper-300 bg-surface px-2.5 py-1.5 text-[13px] text-ink-950";
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[12px] font-semibold text-ink-700">{label}</span>
+      {children}
+    </label>
+  );
+}
 
+/** Mess menu board — pick day and meal, write the dishes, review and save. */
 export function MenuBoard({
   weekStart,
   menu,
@@ -25,48 +31,45 @@ export function MenuBoard({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [day, setDay] = useState(1);
+  const [key, setKey] = useState(0);
+  const [day, setDay] = useState("1");
   const [meal, setMeal] = useState("lunch");
   const [items, setItems] = useState("");
+  const existing = menu.find((m) => m.day === Number(day) && m.meal === meal);
 
-  function save() {
-    if (items.trim().length === 0) {
-      setMsg({ ok: false, text: "Write what will be served." });
-      return;
-    }
-    start(async () => {
-      const r = await setMealAction({ weekStart, day, meal, items: items.trim() });
-      setMsg(r.ok ? { ok: true, text: `${dayNames[day - 1]} ${meal} saved.` } : { ok: false, text: r.error ?? "Failed" });
-      if (r.ok) {
+  async function save() {
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await setMealAction({ weekStart, day: Number(day), meal, items: items.trim() });
+        if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+        const text = `${dayNames[Number(day) - 1]} ${meal} saved.`;
+        notifyToast({ title: "Menu saved", body: text, tone: "ok" });
         setItems("");
+        setKey((k) => k + 1);
         router.refresh();
-      }
+        resolve(text);
+      });
     });
   }
-
-  const existing = menu.find((m) => m.day === day && m.meal === meal);
 
   return (
     <Card>
       <CardHead title="This week's menu" sub="Pick a day and meal, write the dishes. The kitchen and guardians see the same board." />
-      <div className="mt-2 overflow-x-auto">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-[12.5px]">
           <thead>
             <tr>
-              <th className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Day</th>
-              {meals.map((m) => (
-                <th key={m} className="px-2 py-1.5 text-left font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">{m}</th>
-              ))}
+              <th className="microlabel py-2 pr-2 text-left">Day</th>
+              {meals.map((m) => <th key={m} className="microlabel py-2 pr-2 text-left">{m}</th>)}
             </tr>
           </thead>
           <tbody>
             {dayNames.map((d, i) => (
-              <tr key={d} className={(i + 1) === new Date().getDay() ? "bg-pine-50" : ""}>
-                <td className="px-2 py-1.5 font-semibold text-ink-900">{d}</td>
+              <tr key={d} className={(i + 1) === new Date().getDay() ? "bg-primary-soft" : ""}>
+                <td className="py-2 pr-2 font-semibold text-ink-950">{d}</td>
                 {meals.map((m) => (
-                  <td key={m} className="px-2 py-1.5 text-ink-700">
-                    {menu.find((x) => x.day === i + 1 && x.meal === m)?.items ?? <span className="text-ink-400">—</span>}
+                  <td key={m} className="py-2 pr-2 text-ink-700">
+                    {menu.find((x) => x.day === i + 1 && x.meal === m)?.items ?? <span className="text-ink-300">—</span>}
                   </td>
                 ))}
               </tr>
@@ -74,106 +77,122 @@ export function MenuBoard({
           </tbody>
         </table>
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
-        <select value={day} onChange={(e) => { setDay(Number(e.target.value)); setItems(""); }} className={inputCx}>
-          {dayNames.map((d, i) => (
-            <option key={d} value={i + 1}>{d}</option>
-          ))}
-        </select>
-        <select value={meal} onChange={(e) => { setMeal(e.target.value); setItems(""); }} className={inputCx}>
-          {meals.map((m) => (
-            <option key={m} value={m}>{m}</option>
-          ))}
-        </select>
-        <input
-          value={items}
-          onChange={(e) => setItems(e.target.value)}
-          placeholder={existing ? existing.items : "e.g.Beans, chapati, cabbage"}
-          className={inputCx}
-          maxLength={300}
+      <div className="mt-s4 border-t border-border pt-s3">
+        <Wizard
+          key={key}
+          doneTitle="Menu saved"
+          doneHint="The kitchen and guardians see the new menu."
+          renderDoneActions={() => <Button size="sm" onClick={() => setKey((k) => k + 1)}>Edit another meal</Button>}
+          steps={[
+            {
+              title: "Day & meal",
+              hint: "Which meal are you planning?",
+              content: (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Day">
+                    <SelectMenu value={day} onChange={(v) => { setDay(v); setItems(""); }} options={dayNames.map((d, i) => ({ value: String(i + 1), label: d }))} ariaLabel="Day" />
+                  </Field>
+                  <Field label="Meal">
+                    <SelectMenu value={meal} onChange={(v) => { setMeal(v); setItems(""); }} options={meals.map((m) => ({ value: m, label: m }))} ariaLabel="Meal" />
+                  </Field>
+                </div>
+              ),
+              answers: [{ label: "Day", value: dayNames[Number(day) - 1] ?? day }, { label: "Meal", value: meal }],
+            },
+            {
+              title: "Dishes",
+              hint: existing ? `Current menu: ${existing.items}. Write the new dishes to replace it.` : "Write what will be served.",
+              content: (
+                <Field label="Dishes *">
+                  <input className={INPUT} value={items} onChange={(e) => setItems(e.target.value)} placeholder="e.g. Beans, chapati, cabbage" maxLength={300} />
+                </Field>
+              ),
+              validate: () => (items.trim().length === 0 ? "Write what will be served." : null),
+              answers: [{ label: "Dishes", value: items }],
+            },
+          ]}
+          onConfirm={save}
         />
-        <Button variant="primary" disabled={pending} onClick={save}>{pending ? "Saving…" : "Save"}</Button>
       </div>
-      {msg ? <p className={msg.ok ? "mt-2 text-[12.5px] text-pine-700" : "mt-2 text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
     </Card>
   );
 }
 
+/** Head-count board — count heads per meal; the cook draws stock against this number. */
 export function HeadCountBoard({
   weekStart,
   counts,
-  dayNames,
   meals,
 }: {
   weekStart: string;
   counts: { meal_day: string; meal: string; head_count: number }[];
-  dayNames: string[];
   meals: string[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [key, setKey] = useState(0);
   const [meal, setMeal] = useState("lunch");
   const [count, setCount] = useState("");
   const [note, setNote] = useState("");
+  const today = new Date().toISOString().slice(0, 10);
 
-  function save() {
-    const n = Number(count);
-    if (!Number.isFinite(n) || n < 0) {
-      setMsg({ ok: false, text: "Head-count is a number." });
-      return;
-    }
-    start(async () => {
-      const r = await takeHeadCountAction({ mealDay: new Date().toISOString().slice(0, 10), meal, headCount: n, note: note || undefined });
-      setMsg(r.ok ? { ok: true, text: `${n} counted for ${meal}.` } : { ok: false, text: r.error ?? "Failed" });
-      if (r.ok) {
-        setCount("");
-        setNote("");
+  async function save() {
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await takeHeadCountAction({ mealDay: today, meal, headCount: Number(count), note: note || undefined });
+        if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+        const text = `${count} counted for ${meal}.`;
+        notifyToast({ title: "Head-count saved", body: text, tone: "ok" });
+        setCount(""); setNote(""); setKey((k) => k + 1);
         router.refresh();
-      }
+        resolve(text);
+      });
     });
   }
-
-  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <Card>
       <CardHead title="Head-count" sub="Count heads per meal — the cook draws stock against this number." />
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {meals.map((m) => {
           const c = counts.find((x) => x.meal_day === today && x.meal === m);
           return (
-            <span key={m} className={`rounded-pill px-3 py-1 text-[12px] font-semibold ${c ? "bg-pine-100 text-pine-800" : "bg-paper-100 text-ink-500"}`}>
+            <span key={m} className={`rounded-pill px-3 py-1 text-[12px] font-semibold ${c ? "bg-primary-soft text-primary" : "bg-paper-100 text-muted"}`}>
               {m}: {c ? c.head_count : "—"}
             </span>
           );
         })}
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
-        <select value={meal} onChange={(e) => setMeal(e.target.value)} className={inputCx}>
-          {meals.map((m) => (
-            <option key={m} value={m}>{m}</option>
-          ))}
-        </select>
-        <input
-          value={count}
-          onChange={(e) => setCount(e.target.value)}
-          inputMode="numeric"
-          placeholder="Heads"
-          className={`${inputCx} max-w-[110px]`}
-          maxLength={5}
+      <div className="mt-s4 border-t border-border pt-s3">
+        <Wizard
+          key={key}
+          doneTitle="Head-count saved"
+          doneHint="The kitchen can draw stock against this count."
+          renderDoneActions={() => <Button size="sm" onClick={() => setKey((k) => k + 1)}>Count another meal</Button>}
+          steps={[
+            {
+              title: "Meal",
+              hint: "Which meal are you counting?",
+              content: <SelectMenu value={meal} onChange={setMeal} options={meals.map((m) => ({ value: m, label: m }))} ariaLabel="Meal" />,
+              answers: [{ label: "Meal", value: meal }],
+            },
+            {
+              title: "Count",
+              hint: "How many learners ate?",
+              content: (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Heads *"><input type="number" min={0} className={INPUT} value={count} onChange={(e) => setCount(e.target.value)} inputMode="numeric" /></Field>
+                  <Field label="Stock drawn (optional)"><input className={INPUT} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>
+                </div>
+              ),
+              validate: () => (!Number.isFinite(Number(count)) || Number(count) < 0 || count === "" ? "Enter the number of heads." : null),
+              answers: [{ label: "Heads", value: count }, { label: "Note", value: note || "—" }],
+            },
+          ]}
+          onConfirm={save}
         />
-        <input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Stock drawn (optional)"
-          className={inputCx}
-          maxLength={300}
-        />
-        <Button variant="primary" disabled={pending} onClick={save}>{pending ? "Saving…" : "Count"}</Button>
       </div>
-      {msg ? <p className={msg.ok ? "mt-2 text-[12.5px] text-pine-700" : "mt-2 text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
-      <p className="mt-2 text-[11.5px] text-ink-500">Week of {weekStart}. Yesterday's counts stay on the ledger — never overwritten, only superseded.</p>
+      <p className="mt-2 text-[11.5px] text-muted">Week of {weekStart}. Yesterday's counts stay on the ledger — never overwritten, only superseded.</p>
     </Card>
   );
 }

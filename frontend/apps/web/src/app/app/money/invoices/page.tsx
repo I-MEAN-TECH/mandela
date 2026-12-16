@@ -22,7 +22,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
   const resolved = searchParams ? await searchParams : {};
   const requestedTermId = resolved?.termId && /^\d+$/.test(resolved.termId) ? Number(resolved.termId) : undefined;
 
-  const [invoices, learners, classesRes] = await Promise.all([getInvoices(requestedTermId), getLearners(), getClasses()]);
+  const [invoices, learners, classesRes] = await Promise.all([getInvoices(requestedTermId), getLearners(5000), getClasses()]);
   if ("error" in invoices) {
     return (
       <div className="grid gap-s5">
@@ -49,7 +49,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
   const learnerList = learners.learners.map((l) => ({
     id: l.id,
     name: l.name,
-    sub: (l as { class_name?: string | null; class?: string | null }).class ?? (l as { class_name?: string | null }).class_name ?? "—",
+    class: l.class,
+    stream: l.stream ?? null,
     billed: billedIds.has(l.id),
   }));
   const classOptions = classesRes.classes.map((c) => ({ id: c.id, name: c.name, learners: Number(c.learners ?? 0) }));

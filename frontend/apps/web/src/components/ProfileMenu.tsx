@@ -75,7 +75,7 @@ export function ProfileMenu({ name, meta }: { name: string; meta: string }) {
           className="absolute right-0 top-[48px] z-50 w-[240px] overflow-hidden rounded-[var(--radius)] border border-border bg-surface shadow-2"
         >
           <div className="border-b border-paper-200 px-4 pb-3 pt-3.5">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-lime-100 text-[11.5px] font-bold text-pine-800">{initials}</span>
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-primary-soft text-[11.5px] font-bold text-ok">{initials}</span>
             <p className="mt-2 truncate text-[13px] font-semibold text-ink-950">{name}</p>
             <p className="truncate text-[11px] text-ink-500">{meta}</p>
           </div>

@@ -289,7 +289,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
               href={`/print/report-card?learnerId=${id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
             >
               Report card (A4)
             </a>
@@ -297,7 +297,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
               href={`/print/statement?learnerId=${id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
             >
               Fee statement (A4)
             </a>
@@ -306,7 +306,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
               href={`/api/pdf?kind=report-card&learnerId=${id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
             >
               Report card PDF
             </a>
@@ -314,7 +314,7 @@ export default async function Learner360Page({ params }: { params: Promise<{ id:
               href={`/api/pdf?kind=statement&learnerId=${id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-pine-700 hover:border-pine-300"
+              className="inline-flex h-9 items-center rounded-pill border border-paper-300 px-4 text-[12.5px] font-semibold text-ok hover:border-primary"
             >
               Statement PDF
             </a>

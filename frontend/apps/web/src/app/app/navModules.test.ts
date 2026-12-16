@@ -22,7 +22,7 @@ function assertThrows(fn: () => unknown, message: string) {
 }
 
 async function main() {
-  const { NAV_CHILDREN, TOP_LEVEL_ICONS, TAB_HREFS, iconForChild, iconForTab, labelForRoleTab, tabToHref } = await import("./navModules");
+  const { NAV_CHILDREN, TOP_LEVEL_ICONS, TAB_HREFS, childrenForRole, iconForChild, iconForTab, labelForRoleTab, tabToHref } = await import("./navModules");
   console.log("\nNavigation contract");
 
   const routes = new Map<string, string[]>();
@@ -44,16 +44,22 @@ async function main() {
 
   const operationsChildren = NAV_CHILDREN.Operations ?? [];
   assert(operationsChildren.some((child) => child.label === "Operations overview" && child.href === "/app/operations"), "Operations opens its overview first");
-  assert(operationsChildren.length === 7, "Operations exposes its overview and six operational desks");
+  assert(operationsChildren.length === 10, "Operations exposes its overview and nine operational desks");
 
   const careChildren = NAV_CHILDREN.Care ?? [];
   const peopleChildren = NAV_CHILDREN.People ?? [];
-  assert(tabToHref("Care") === "/app/care/conduct", "Care opens its own Conduct & Welfare desk");
+  assert(tabToHref("Care") === "/app/care", "Care opens its own care landing desk");
+  assert((NAV_CHILDREN.Care ?? []).some((child) => child.href === "/app/care/conduct"), "Care links Conduct & Welfare");
+  assert((NAV_CHILDREN.Inbox ?? []).some((child) => child.href === "/app/inbox"), "Inbox groups approvals, messages and broadcast");
   assert(
     careChildren.some((child) => child.label === "Conduct & Welfare" && child.href === "/app/care/conduct"),
     "Care owns Conduct & Welfare at its canonical route",
   );
   assert(!peopleChildren.some((child) => child.label === "Conduct & Welfare"), "People does not duplicate Conduct & Welfare");
+  assert(childrenForRole("Academics", "admin").some((c) => c.href === "/app/academics/curriculum"), "Admin sees every sub-module");
+  assert(!childrenForRole("Academics", "teacher").some((c) => c.href === "/app/academics/curriculum"), "Teacher does not see admin-only sub-modules");
+  assert(childrenForRole("Academics", "teacher").some((c) => c.href === "/app/academics/marking"), "Teacher sees classroom sub-modules");
+  assert(!childrenForRole("Settings", "principal").some((c) => c.href === "/app/settings/health"), "Principal does not see admin-only School Health");
 
   for (const [href, owners] of routes) {
     assert(owners.length === 1, `${href} has one navigation owner; found ${owners.join(", ")}`);
@@ -94,7 +100,7 @@ async function main() {
     "Collect", "Reconcile", "Levies", "Reports", "Transport", "Visitors", "Inquiries",
     "Directory", "Finances", "People", "Academics", "Operations", "Care", "Insights",
     "Settings", "Approve", "Broadcast", "Hostel", "Laundry", "Facilities", "Store", "Library",
-    "Sections", "Houses", "Events", "Exams",
+    "Sections", "Houses", "Events", "Exams", "Inbox",
   ];
   for (const tab of defaultTabs) {
     const href = tabToHref(tab);

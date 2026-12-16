@@ -5,8 +5,9 @@ import { ArrowRight } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Button, Card, CardHead, Money, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, Money, StatusPill, Wizard } from "@mandela/ui";
 import { ButtonLink } from "@/components/ButtonLink";
+import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import {
   decideApprovalAction,
   raiseApprovalAction,
@@ -37,120 +38,81 @@ function AgeChip({ days }: { days: number }) {
   return <span className="rounded-pill bg-paper-100 px-2 py-0.5 font-mono text-[10px] text-ink-500">{days}d</span>;
 }
 
+const REQ_INPUT = "h-11 w-full rounded-sm border border-border bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-primary";
+
 export function RequestForm() {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [key, setKey] = useState(0);
   const [requestType, setRequestType] = useState("purchase");
-  const [errors, setErrors] = useState<string[]>([]);
+  const [about, setAbout] = useState("");
+  const [amount, setAmount] = useState("");
+
+  async function submit(): Promise<string | null | { error: string }> {
+    const amountCents = amount.trim() ? Math.round(Number(amount) * 100) : undefined;
+    const r = await raiseApprovalAction({ requestType, about: about.trim(), amountCents });
+    if (!r.ok) return { error: r.error ?? "Could not send the request" };
+    const text = "Request raised — the approver sees it in the Inbox.";
+    setAbout(""); setAmount(""); setRequestType("purchase");
+    router.refresh();
+    return text;
+  }
 
   return (
     <Card>
       <CardHead title="Ask for a decision" sub="The other school leader reviews requests that need sign-off." />
-      <form
-        className="grid gap-4"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          const fd = new FormData(f);
-          const about = String(fd.get("about") ?? "").trim();
-          const amount = String(fd.get("amount") ?? "").trim();
-          const nextErrors: string[] = [];
-          if (about.length < 3) nextErrors.push("Describe what you need in at least 3 characters.");
-          if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) nextErrors.push("Enter a Ksh amount with up to 2 decimal places.");
-          const amountCents = amount ? Math.round(Number(amount) * 100) : undefined;
-          if (amountCents !== undefined && !Number.isSafeInteger(amountCents)) {
-            nextErrors.push("Enter a smaller Ksh amount.");
-          }
-          setErrors(nextErrors);
-          if (nextErrors.length > 0) return;
-          start(async () => {
-            const r = await raiseApprovalAction({
-              requestType: String(fd.get("requestType") ?? requestType),
-              about,
-              amountCents,
-            });
-            if (r.ok) {
-              f.reset();
-              setRequestType("purchase");
-              setMsg({ ok: true, text: "Request raised" });
-              router.refresh();
-            } else {
-              setMsg({ ok: false, text: r.error ?? "Failed" });
-            }
-          });
-        }}
-      >
-        {errors.length > 0 ? (
-          <div className="rounded-sm border border-danger/30 bg-danger-bg p-s3 text-[13px] text-danger" role="alert" aria-labelledby="request-errors-title">
-            <p id="request-errors-title" className="font-semibold">There is a problem</p>
-            <ul className="mt-1 list-disc pl-5">
-              {errors.map((error) => (
-                <li key={error}>
-                  <a href={error.startsWith("Describe what") ? "#request-about" : "#request-amount"} className="underline underline-offset-2">
-                    {error}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <fieldset className="grid gap-s2">
-          <legend className="mb-2 text-[13px] font-semibold text-ink-800">Request type</legend>
-          <div className="grid grid-cols-2 gap-s2 sm:grid-cols-3">
-            {Object.entries(TYPE_LABELS).map(([key, label]) => (
-              <label key={key} className="cursor-pointer">
-                <input
-                  className="peer sr-only"
-                  type="radio"
-                  name="requestType"
-                  value={key}
-                  checked={requestType === key}
-                  onChange={() => setRequestType(key)}
-                />
-                <span className="flex min-h-12 items-center justify-center rounded-pill border border-border bg-surface px-3 text-center text-[12.5px] font-semibold text-ink-700 transition-colors peer-checked:border-pine-700 peer-checked:bg-pine-50 peer-checked:text-pine-800 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
-                  {label}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="flex flex-col gap-1">
-          <span className="text-[13px] font-semibold text-ink-800">What do you need? *</span>
-          <textarea
-            id="request-about"
-            name="about"
-            rows={3}
-            maxLength={200}
-            required
-            aria-invalid={errors.some((error) => error.startsWith("Describe what"))}
-            aria-describedby={errors.some((error) => error.startsWith("Describe what")) ? "request-about-error" : undefined}
-            className="w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-[13.5px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          {errors.some((error) => error.startsWith("Describe what")) ? <span id="request-about-error" className="text-[12px] text-danger">Describe the request in at least 3 characters.</span> : null}
-        </label>
-        <label className="flex max-w-sm flex-col gap-1">
-          <span className="text-[13px] font-semibold text-ink-800">Amount (Ksh, optional)</span>
-          <span id="request-amount-hint" className="text-[12px] text-muted">Use 12500 or 12500.50.</span>
-          <input
-            id="request-amount"
-            name="amount"
-            inputMode="decimal"
-            maxLength={15}
-            aria-invalid={errors.some((error) => error.startsWith("Enter a Ksh")) || errors.some((error) => error.startsWith("Enter a smaller"))}
-            aria-describedby={errors.some((error) => error.startsWith("Enter a Ksh") || error.startsWith("Enter a smaller"))
-              ? "request-amount-hint request-amount-error"
-              : "request-amount-hint"}
-            className="h-12 w-full rounded-sm border border-border bg-surface px-3 text-[13.5px] text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          {errors.some((error) => error.startsWith("Enter a Ksh") || error.startsWith("Enter a smaller")) ? <span id="request-amount-error" className="text-[12px] text-danger">Enter a valid Ksh amount with up to 2 decimal places.</span> : null}
-        </label>
-        <div className="flex items-center gap-3">
-          <Button type="submit" variant="primary" disabled={pending}>{pending ? "Sending…" : "Send request"}</Button>
-          {msg ? <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
-        </div>
-      </form>
+      <Wizard
+        key={key}
+        doneTitle="Request raised"
+        doneHint="The approver sees it in their Inbox."
+        renderDoneActions={() => <Button size="sm" onClick={() => setKey((k) => k + 1)}>Make another request</Button>}
+        steps={[
+          {
+            title: "Type of request",
+            hint: "What are you asking for?",
+            content: (
+              <div className="grid grid-cols-2 gap-s2 sm:grid-cols-3">
+                {Object.entries(TYPE_LABELS).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={requestType === k}
+                    onClick={() => setRequestType(k)}
+                    className={`flex min-h-12 items-center justify-center rounded-pill border px-3 text-center text-[12.5px] font-semibold transition-colors ${requestType === k ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-ink-700 hover:bg-paper-50"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ),
+            answers: [{ label: "Type", value: TYPE_LABELS[requestType] ?? requestType }],
+          },
+          {
+            title: "Details",
+            hint: "Say what you need and, if there is money involved, the amount.",
+            content: (
+              <div className="grid gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">What do you need? *</span>
+                  <textarea rows={3} maxLength={200} className="w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-[13px] text-ink-950 outline-none focus:border-primary" value={about} onChange={(e) => setAbout(e.target.value)} />
+                </label>
+                <label className="flex max-w-sm flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">Amount (Ksh, optional)</span>
+                  <span className="text-[11.5px] text-muted">Use 12500 or 12500.50.</span>
+                  <input inputMode="decimal" maxLength={15} className={REQ_INPUT} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </label>
+              </div>
+            ),
+            validate: () => {
+              if (about.trim().length < 3) return "Describe the request in at least 3 characters.";
+              if (amount.trim() && !/^\d+(\.\d{1,2})?$/.test(amount.trim())) return "Enter a Ksh amount with up to 2 decimal places.";
+              if (amount.trim() && !Number.isSafeInteger(Math.round(Number(amount) * 100))) return "Enter a smaller Ksh amount.";
+              return null;
+            },
+            answers: [{ label: "Details", value: about }, { label: "Amount", value: amount ? `Ksh ${amount}` : "—" }],
+          },
+        ]}
+        onConfirm={submit}
+      />
     </Card>
   );
 }
@@ -301,7 +263,7 @@ export function TasksBoard({ open, done, canEdit, staff, staffUnavailable }: {
   open: TaskRow[];
   done: TaskRow[];
   canEdit: boolean;
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
   staffUnavailable: boolean;
 }) {
   const router = useRouter();
@@ -389,59 +351,74 @@ export function TasksBoard({ open, done, canEdit, staff, staffUnavailable }: {
 }
 
 function TaskForm({ staff, canEdit, staffUnavailable }: {
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
   canEdit: boolean;
   staffUnavailable: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
+  const [key, setKey] = useState(0);
+  const [title, setTitle] = useState("");
+  const [detail, setDetail] = useState("");
+  const [assigneeId, setAssigneeId] = useState("");
+  const [dueOn, setDueOn] = useState("");
   if (!canEdit) return null;
 
+  async function submit(): Promise<string | null | { error: string }> {
+    const r = await createTaskAction({ title: title.trim(), detail: detail.trim() || undefined, assigneeId: assigneeId || undefined, dueOn: dueOn || undefined });
+    if (!r.ok) return { error: r.error ?? "Could not add the task" };
+    const text = `Task added: ${title.trim()}`;
+    setTitle(""); setDetail(""); setAssigneeId(""); setDueOn("");
+    router.refresh();
+    return text;
+  }
+
   return (
-    <form
-      className="mt-4 flex flex-wrap items-end gap-2 border-t border-paper-200 pt-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = e.currentTarget;
-        const fd = new FormData(f);
-        start(async () => {
-          const r = await createTaskAction({
-            title: String(fd.get("title") ?? ""),
-            detail: String(fd.get("detail") ?? "") || undefined,
-            assigneeId: String(fd.get("assigneeId") ?? "") || undefined,
-            dueOn: String(fd.get("dueOn") ?? "") || undefined,
-          });
-          if (r.ok) {
-            f.reset();
-            setMsg("Task added");
-            router.refresh();
-          } else {
-            setMsg(r.error ?? "Failed");
-          }
-        });
-      }}
-    >
-      {staffUnavailable ? <p className="w-full text-[12px] text-muted" role="status">Staff names are unavailable. You can still add an unassigned task.</p> : null}
-      <label className="flex min-w-[200px] flex-1 flex-col gap-1">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">New task *</span>
-        <input name="title" required minLength={3} maxLength={160} className="h-12 rounded-sm border border-border bg-surface px-3 text-[13.5px] text-ink-950" />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Assignee</span>
-        <select name="assigneeId" className="h-12 min-w-[140px] rounded-sm border border-border bg-surface px-3 text-[13.5px] text-ink-950">
-          <option value="">Anyone</option>
-          {staff.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Due</span>
-        <input name="dueOn" type="date" className="h-12 rounded-sm border border-border bg-surface px-3 text-[13.5px] text-ink-950" />
-      </label>
-      <Button type="submit" variant="secondary" disabled={pending}>Add task</Button>
-      {msg ? <span className="text-[12px] text-ink-500">{msg}</span> : null}
-    </form>
+    <div className="mt-4 border-t border-paper-200 pt-4">
+      {staffUnavailable ? <p className="mb-2 text-[12px] text-muted" role="status">Staff names are unavailable. You can still add an unassigned task.</p> : null}
+      <Wizard
+        key={key}
+        doneTitle="Task added"
+        doneHint="It appears in the open task list."
+        renderDoneActions={() => <Button size="sm" onClick={() => setKey((k) => k + 1)}>Add another task</Button>}
+        steps={[
+          {
+            title: "Task",
+            hint: "What needs doing?",
+            content: (
+              <div className="grid gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">New task *</span>
+                  <input minLength={3} maxLength={160} className={REQ_INPUT} value={title} onChange={(e) => setTitle(e.target.value)} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">Details (optional)</span>
+                  <textarea rows={2} maxLength={300} className="w-full rounded-sm border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus:border-primary" value={detail} onChange={(e) => setDetail(e.target.value)} />
+                </label>
+              </div>
+            ),
+            validate: () => (title.trim().length < 3 ? "Task title needs at least 3 characters." : null),
+            answers: [{ label: "Task", value: title }, { label: "Details", value: detail || "—" }],
+          },
+          {
+            title: "Assignee & due date",
+            hint: "Who should do it, and by when?",
+            content: (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">Assignee</span>
+                  <FilteredStaffSelect staff={staff} value={assigneeId} onChange={setAssigneeId} placeholder="Anyone" size="touch" />
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-semibold text-ink-700">Due</span>
+                  <input type="date" className={REQ_INPUT} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+                </label>
+              </div>
+            ),
+            answers: [{ label: "Assignee", value: staff.find((s) => s.id === assigneeId)?.name ?? "Anyone" }, { label: "Due", value: dueOn || "—" }],
+          },
+        ]}
+        onConfirm={submit}
+      />
+    </div>
   );
 }

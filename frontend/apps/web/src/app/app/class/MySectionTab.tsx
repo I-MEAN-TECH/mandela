@@ -26,7 +26,7 @@ export function MySectionTab({ data }: { data: MySectionFullData }) {
           <button
             key={sec.id}
             onClick={() => setIdx(i)}
-            className={`rounded-pill px-3 py-1 text-[12px] font-semibold ${i === idx ? "bg-pine-800 text-white" : "bg-paper-100 text-ink-700 hover:bg-paper-200"}`}
+            className={`rounded-pill px-3 py-1 text-[12px] font-semibold ${i === idx ? "bg-primary text-white" : "bg-paper-100 text-ink-700 hover:bg-paper-200"}`}
           >
             {sec.name}
           </button>

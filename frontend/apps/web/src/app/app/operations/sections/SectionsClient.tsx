@@ -178,7 +178,7 @@ export function SectionsClient({ rows, staff, learners, canManage = true }: { ro
               <div key={s.id} className="flex flex-col gap-s2 rounded-lg border border-border bg-surface p-s4">
                 <button type="button" onClick={() => setOpenId(s.id)} className="flex flex-col gap-s2 text-left">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[15px] font-semibold text-text">{s.name}</span>
+                    <span className="text-[15px] font-semibold text-ink-950">{s.name}</span>
                     <StatusPill tone={s.enabled ? "ok" : "neutral"}>{s.enabled ? "enabled" : "off"}</StatusPill>
                   </div>
                   <p className="text-xs uppercase tracking-wide text-muted">{s.kind}</p>
@@ -305,7 +305,7 @@ function SectionDrawer({
         {msg ? <p className="px-s5 pb-s2 text-sm text-ok">{msg}</p> : null}
         <div className="grid gap-s5 p-s5 lg:grid-cols-2">
           <div className="flex flex-col gap-s3">
-            <h4 className="text-sm font-semibold text-text">Register — {detail.members.length} members</h4>
+            <h4 className="text-sm font-semibold text-ink-950">Register — {detail.members.length} members</h4>
             {detail.members.length === 0 ? (
               <p className="text-sm text-muted">Search by learner name, class, or stream to add the first member.</p>
             ) : (
@@ -313,7 +313,7 @@ function SectionDrawer({
                 {detail.members.map((m) => (
                   <div key={m.learner_id} className="flex items-center justify-between py-2 text-sm">
                     <span>
-                      <span className="font-medium text-text">{m.learner}</span>
+                      <span className="font-medium text-ink-950">{m.learner}</span>
                       <span className="ml-s2 text-xs text-muted">{m.admission_no}{m.class_name ? ` · ${m.class_name}` : ""}</span>
                     </span>
                     <button type="button" className="min-h-[48px] px-2 text-xs font-semibold text-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2" onClick={() => removeMember(m.learner_id)}>
@@ -330,7 +330,7 @@ function SectionDrawer({
           </div>
 
           <div className="flex flex-col gap-s3">
-            <h4 className="text-sm font-semibold text-text">Sessions</h4>
+            <h4 className="text-sm font-semibold text-ink-950">Sessions</h4>
             {detail.sessions.length === 0 ? (
               <p className="text-sm text-muted">No sessions yet — hold the first one.</p>
             ) : (
@@ -364,7 +364,7 @@ function SectionDrawer({
           <div className="flex flex-col divide-y divide-border px-s5 pb-s4">
             {detail.kit.map((k) => (
               <div key={k.id} className="flex items-center justify-between py-2 text-sm">
-                <span className="font-medium text-text">
+                <span className="font-medium text-ink-950">
                   {k.name} {k.low ? <span className="ml-s2 text-xs text-warn">low stock</span> : null}
                 </span>
                 <span className="text-muted">×{k.qty_on_hand} · <Money cents={k.unit_price} className="text-[13px]" /></span>

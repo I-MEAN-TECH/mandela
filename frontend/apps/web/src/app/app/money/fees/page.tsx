@@ -19,7 +19,7 @@ export default async function FeeStructuresPage() {
     getFeeDiscounts(),
     getFeePlans(),
     getClasses(),
-    getLearners(),
+    getLearners(5000),
     getFeeExtras(),
   ]);
 
@@ -44,7 +44,7 @@ export default async function FeeStructuresPage() {
   const optional = rows.filter((r) => r.is_optional);
   const totalRequired = required.reduce((s, r) => s + Number(r.amount_cents), 0);
   const classList = classes.classes.map((c) => ({ id: c.id, name: c.name }));
-  const learnerList = learners.learners.slice(0, 200).map((l) => ({ id: l.id, name: l.name }));
+  const learnerList = learners.learners.map((l) => ({ id: l.id, name: l.name, class: l.class, stream: l.stream ?? null }));
   const avgFee = "avgFeeCents" in extras ? extras.avgFeeCents : 0;
   const learnersCharged = "learnersCharged" in extras ? extras.learnersCharged : 0;
 

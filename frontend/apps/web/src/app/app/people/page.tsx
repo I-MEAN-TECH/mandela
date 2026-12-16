@@ -35,9 +35,10 @@ const MODULES = [
 
 export default async function PeoplePage() {
   const me = await requireSession();
-  await requireBootstrap();
+  const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   const role = me.principal.role;
+  if (!(boot.nav[role ?? ""] ?? []).includes("People")) redirect("/app");
   const canManageStaff = role === "admin" || role === "principal";
 
   const [learners, classes, staff, kemis, guardians] = await Promise.all([

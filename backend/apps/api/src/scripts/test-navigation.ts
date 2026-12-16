@@ -13,15 +13,30 @@ function assert(condition: boolean, message: string) {
 function main() {
   console.log("\nRole navigation contract");
   const nav = buildRoleNavigation([
-    { role: "counter", module_key: "money" },
-    { role: "counter", module_key: "operations" },
-    { role: "counter", module_key: "insights" },
+    { role: "counter", module_key: "today", sees: true },
+    { role: "counter", module_key: "money", sees: true },
+    { role: "counter", module_key: "operations", sees: true },
+    { role: "counter", module_key: "insights", sees: true },
+    { role: "counter", module_key: "people", sees: false },
   ]);
 
+  const counter = nav.counter ?? [];
+  const admin = nav.admin ?? [];
+  assert(counter.includes("Finances"), "A granted module tab stays visible");
+  assert(!counter.includes("People"), "A sees=false matrix row hides that module tab");
+  assert(counter.includes("Visitors"), "Role task tabs survive the matrix");
+
+  const granted = buildRoleNavigation([
+    { role: "counter", module_key: "today", sees: true },
+    { role: "counter", module_key: "people", sees: true },
+  ]);
+  assert((granted.counter ?? []).includes("People"), "A sees=true matrix row adds that module tab");
+
   assert(
-    JSON.stringify(nav.counter) === JSON.stringify(DEFAULT_NAV.counter),
-    "Counter keeps its desk-only navigation when it has supporting read grants",
+    JSON.stringify(admin) === JSON.stringify(DEFAULT_NAV.admin),
+    "Admin always keeps every main module",
   );
+  assert(admin.includes("Inbox") && admin.includes("Care"), "Admin navigation includes Care and Inbox");
 
   for (const [role, tabs] of Object.entries(nav)) {
     assert(tabs.length === new Set(tabs).size, `${role} navigation has no duplicate tabs`);

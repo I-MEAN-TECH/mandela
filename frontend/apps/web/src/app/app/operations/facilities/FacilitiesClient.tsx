@@ -55,7 +55,7 @@ export function FacilitiesClient({ rows }: { rows: RepairRow[] }) {
           sub="Anyone can report; leadership resolves. The verdict came from the rule, not a meeting."
           action={
             <span className="flex items-center gap-2">
-              <a href="/app/operations/archive" className="inline-flex h-9 items-center rounded-pill border border-border px-3.5 text-[12.5px] font-semibold text-text hover:bg-paper-100">🪑 Asset register</a>
+              <a href="/app/operations/archive" className="inline-flex h-9 items-center rounded-pill border border-border px-3.5 text-[12.5px] font-semibold text-ink-950 hover:bg-paper-100">🪑 Asset register</a>
               <Button variant="primary" onClick={() => setOpen((v) => !v)}>{open ? "Close" : "+ Report damage"}</Button>
             </span>
           }
@@ -109,7 +109,7 @@ export function FacilitiesClient({ rows }: { rows: RepairRow[] }) {
                 <StatusPill tone={r.condition === "structural" ? "danger" : r.state === "open" ? "warn" : "neutral"}>
                   {r.state === "out-of-service" ? "OUT OF SERVICE" : r.state}
                 </StatusPill>
-                <span className="font-semibold text-text">{r.room}</span>
+                <span className="font-semibold text-ink-950">{r.room}</span>
                 <span className="text-muted">· {r.item} ×{r.qty} · {r.condition}</span>
                 {r.verdict ? <StatusPill tone={r.verdict === "replace" ? "warn" : "ok"}>{r.verdict}</StatusPill> : null}
                 {Number(r.est_cost_cents) > 0 ? <Money cents={r.est_cost_cents} className="text-[12.5px]" /> : null}

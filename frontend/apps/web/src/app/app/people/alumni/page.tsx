@@ -14,14 +14,13 @@ export default async function AlumniPage() {
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
 
-  const [alumni, learners] = await Promise.all([getAlumni(), getLearners()]);
+  const [alumni, learners] = await Promise.all([getAlumni(), getLearners(5000)]);
   const rows = alumni && "alumni" in alumni ? alumni.alumni : [];
   const mentors = rows.filter((r) => r.mentor_available).length;
   const years = new Set(rows.map((r) => r.graduated_on.slice(0, 4))).size;
   const roster = learners.learners
     .filter((l) => l.status === "active")
-    .slice(0, 300)
-    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class }));
+    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class, stream: l.stream ?? null }));
 
   return (
     <div className="pb-6">

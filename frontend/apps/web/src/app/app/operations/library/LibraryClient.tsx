@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Download, X } from "lucide-react";
-import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, EmptyState, SelectMenu, StatusPill, Wizard } from "@mandela/ui";
 import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
@@ -33,7 +33,7 @@ const SHELVES = [
   { code: "F", name: "Reference & revision" },
 ] as const;
 
-const SPINES = ["bg-ink-950 text-white", "bg-lime-400 text-ink-950", "bg-pine-600 text-white", "bg-ink-700 text-white", "bg-paper-400 text-ink-950", "bg-accent text-ink-950"];
+const SPINES = ["bg-ink-950 text-white", "bg-accent text-ink-950", "bg-primary text-white", "bg-ink-700 text-white", "bg-paper-400 text-ink-950", "bg-accent text-ink-950"];
 const CONDITIONS = ["good", "worn", "broken", "lost"] as const;
 const SOURCES = ["bought", "donated", "government", "bequest"] as const;
 
@@ -86,8 +86,10 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
 
   // Modals
   const [addOpen, setAddOpen] = useState(false);
+  const [addKey, setAddKey] = useState(0);
   const [issueOpen, setIssueOpen] = useState<{ barcode: string; item: LibraryItemRow } | null>(null);
   const [holdOpen, setHoldOpen] = useState<LibraryItemRow | null>(null);
+  const [newHoldOpen, setNewHoldOpen] = useState(false);
   const [shelveOpen, setShelveOpen] = useState<LibraryItemRow | null>(null);
 
   // Add-title form
@@ -167,30 +169,41 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
     return m;
   }, [data.items]);
 
-  const doAdd = () => {
-    setMsg(null);
-    if (t.trim().length < 2) return setMsg({ ok: false, text: "Title required." });
-    start(async () => {
-      const r = await addLibraryTitleAction({
-        title: t.trim(),
-        author: a.trim() || null,
-        isbn: isbn.trim() || null,
-        category: category.trim() || null,
-        shelf,
-        copies,
-        source,
-        sourceRef: sourceRef.trim() || null,
-        priceCents: price.trim() ? Math.round(Number(price) * 100) : 0,
-        receivedOn: receivedOn || null,
-        condition,
-        location: location.trim() || null,
-      });
-      if (!r.ok) { setMsg({ ok: false, text: r.error ?? "failed" }); return; }
-      setMsg({ ok: true, text: `Added "${t.trim()}" to shelf ${shelf} with ${copies} barcoded cop${copies > 1 ? "ies" : "y"}.` });
-      setT(""); setA(""); setIsbn(""); setCategory(""); setCopies(1); setSourceRef(""); setPrice(""); setLocation("");
-      notifyToast({ title: "Title added", body: `${t.trim()} · shelf ${shelf}`, tone: "ok" });
-      router.refresh();
+  const doAdd = async (): Promise<string | null | { error: string }> => {
+    const r = await addLibraryTitleAction({
+      title: t.trim(),
+      author: a.trim() || null,
+      isbn: isbn.trim() || null,
+      category: category.trim() || null,
+      shelf,
+      copies,
+      source,
+      sourceRef: sourceRef.trim() || null,
+      priceCents: price.trim() ? Math.round(Number(price) * 100) : 0,
+      receivedOn: receivedOn || null,
+      condition,
+      location: location.trim() || null,
     });
+    if (!r.ok) return { error: r.error ?? "Could not add the title" };
+    const text = `Added "${t.trim()}" to shelf ${shelf} with ${copies} barcoded cop${copies > 1 ? "ies" : "y"}.`;
+    setMsg({ ok: true, text });
+    setT(""); setA(""); setIsbn(""); setCategory(""); setCopies(1); setSourceRef(""); setPrice(""); setLocation("");
+    notifyToast({ title: "Title added", body: `${t.trim()} · shelf ${shelf}`, tone: "ok" });
+    setAddKey((k) => k + 1);
+    router.refresh();
+    return text;
+  };
+
+  const reserveTitle = async (itemId: string, learnerId: string): Promise<string | null | { error: string }> => {
+    const r = await holdLibraryTitleAction({ itemId, learnerId });
+    if (!r.ok) return { error: r.error ?? "Could not reserve the title" };
+    const item = data.items.find((i) => i.id === itemId);
+    const learner = learners.find((l) => l.id === learnerId);
+    const text = `${item?.title ?? "Title"} reserved for ${learner?.name ?? "learner"}.`;
+    setMsg({ ok: true, text });
+    notifyToast({ title: "Reserved", body: text, tone: "ok" });
+    router.refresh();
+    return text;
   };
 
   const doIssue = (barcode: string, learnerId: string, days: number) => {
@@ -425,7 +438,7 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
                         <StatusPill tone={c.learner_id ? "warn" : "ok"}>{c.learner_id ? "out" : "on shelf"}</StatusPill>
                         <span className="text-[11px] text-muted">{c.condition}</span>
                         {c.borrower ? (
-                          <span className="min-w-0 flex-1 truncate text-[11.5px] text-text">
+                          <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-950">
                             {c.borrower} · {c.class_name ?? "—"} · due {c.due_on}
                           </span>
                         ) : null}
@@ -635,7 +648,11 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
 
       {tab === "holds" ? (
         <Card>
-          <CardHead title="Holds" sub="Reservations waiting for a free copy." />
+          <CardHead
+            title="Holds"
+            sub="Reservations waiting for a free copy."
+            action={canManage ? <Button size="sm" variant="primary" onClick={() => setNewHoldOpen(true)}><Plus size={14} /> New reservation</Button> : null}
+          />
           {data.holds.length === 0 ? (
             <EmptyState title="No reservations" body="When a title is fully out, reserve it for the next reader here." />
           ) : (
@@ -686,49 +703,73 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
         </Card>
       ) : null}
 
-      {/* Add title modal */}
+      {/* Add title modal — 3-step accession form */}
       {addOpen ? (
         <Modal title="Add a title (accession)" onClose={() => setAddOpen(false)}>
-          <form className="grid gap-s3" onSubmit={(e) => { e.preventDefault(); doAdd(); }}>
-            <Field label="Title *"><input value={t} onChange={(e) => setT(e.target.value)} className={INPUT} placeholder="e.g. Oxford Kiswahili Fasihi" /></Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Author / publisher"><input value={a} onChange={(e) => setA(e.target.value)} className={INPUT} /></Field>
-              <Field label="ISBN"><input value={isbn} onChange={(e) => setIsbn(e.target.value)} className={INPUT} /></Field>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Category / subject"><input value={category} onChange={(e) => setCategory(e.target.value)} className={INPUT} placeholder="e.g. Set book, Fiction" /></Field>
-              <Field label="Shelf">
-                <select value={shelf} onChange={(e) => setShelf(e.target.value)} className={INPUT}>
-                  {SHELVES.map((s) => <option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
-                </select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <Field label="Copies"><input type="number" min={1} max={50} value={copies} onChange={(e) => setCopies(Number(e.target.value) || 1)} className={INPUT} /></Field>
-              <Field label="Source">
-                <select value={source} onChange={(e) => setSource(e.target.value)} className={INPUT}>
-                  {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </Field>
-              <Field label="Condition">
-                <select value={condition} onChange={(e) => setCondition(e.target.value)} className={INPUT}>
-                  {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Vendor / donor"><input value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} className={INPUT} /></Field>
-              <Field label="Unit price (KSh)"><input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className={INPUT} /></Field>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Received on"><input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} className={INPUT} /></Field>
-              <Field label="Location / rack"><input value={location} onChange={(e) => setLocation(e.target.value)} className={INPUT} placeholder="e.g. Rack B3" /></Field>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Record in accession register"}</Button>
-              <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
-            </div>
-          </form>
+          <Wizard
+            key={addKey}
+            doneTitle="Title added"
+            doneHint="Barcoded copies are on the shelf and in the catalog."
+            renderDoneActions={() => <Button size="sm" onClick={() => setAddKey((k) => k + 1)}>Add another title</Button>}
+            steps={[
+              {
+                title: "Book",
+                hint: "Title, author and shelf placement.",
+                content: (
+                  <div className="grid gap-3">
+                    <Field label="Title *"><input value={t} onChange={(e) => setT(e.target.value)} className={INPUT} placeholder="e.g. Oxford Kiswahili Fasihi" /></Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Author / publisher"><input value={a} onChange={(e) => setA(e.target.value)} className={INPUT} /></Field>
+                      <Field label="ISBN"><input value={isbn} onChange={(e) => setIsbn(e.target.value)} className={INPUT} /></Field>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Category / subject"><input value={category} onChange={(e) => setCategory(e.target.value)} className={INPUT} placeholder="e.g. Set book, Fiction" /></Field>
+                      <Field label="Shelf">
+                        <SelectMenu value={shelf} onChange={setShelf} options={SHELVES.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` }))} ariaLabel="Shelf" />
+                      </Field>
+                    </div>
+                  </div>
+                ),
+                validate: () => (t.trim().length < 2 ? "Title needs at least 2 characters." : null),
+                answers: [{ label: "Title", value: t }, { label: "Author", value: a || "—" }, { label: "Shelf", value: `${shelf} · ${SHELVES.find((s) => s.code === shelf)?.name ?? ""}` }],
+              },
+              {
+                title: "Copies & source",
+                hint: "How many copies arrived, and where from?",
+                content: (
+                  <div className="grid gap-3">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <Field label="Copies *"><input type="number" min={1} max={50} value={copies} onChange={(e) => setCopies(Number(e.target.value) || 1)} className={INPUT} /></Field>
+                      <Field label="Source">
+                        <SelectMenu value={source} onChange={setSource} options={SOURCES.map((s) => ({ value: s, label: s }))} ariaLabel="Source" />
+                      </Field>
+                      <Field label="Condition">
+                        <SelectMenu value={condition} onChange={setCondition} options={CONDITIONS.map((c) => ({ value: c, label: c }))} ariaLabel="Condition" />
+                      </Field>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Vendor / donor"><input value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} className={INPUT} /></Field>
+                      <Field label="Unit price (KSh)"><input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className={INPUT} /></Field>
+                    </div>
+                  </div>
+                ),
+                validate: () => (copies < 1 ? "At least one copy is needed." : null),
+                answers: [{ label: "Copies", value: String(copies) }, { label: "Source", value: source }, { label: "Condition", value: condition }, { label: "Price", value: price ? `KSh ${price}` : "KSh 0" }],
+              },
+              {
+                title: "Accession",
+                hint: "When it arrived and where it sits.",
+                content: (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Received on"><input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} className={INPUT} /></Field>
+                    <Field label="Location / rack"><input value={location} onChange={(e) => setLocation(e.target.value)} className={INPUT} placeholder="e.g. Rack B3" /></Field>
+                  </div>
+                ),
+                answers: [{ label: "Received", value: receivedOn || "—" }, { label: "Location", value: location || "—" }],
+              },
+            ]}
+            onConfirm={doAdd}
+          />
         </Modal>
       ) : null}
 
@@ -752,10 +793,22 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
             pending={pending}
           />
         </Modal>
-      ) : holdOpen === null && tab === "holds" && false ? null : null}
+      ) : null}
 
-      {/* Standalone reserve dialog trigger from holds tab button */}
-      {holdOpen === null && tab === "holds" ? null : null}
+      {/* New reservation from the Holds tab */}
+      {newHoldOpen ? (
+        <Modal title="New reservation" onClose={() => setNewHoldOpen(false)}>
+          <ReserveForm
+            items={data.items}
+            learners={learners}
+            onSubmit={async (itemId, learnerId) => {
+              const res = await reserveTitle(itemId, learnerId);
+              if (typeof res === "string") setNewHoldOpen(false);
+              return res;
+            }}
+          />
+        </Modal>
+      ) : null}
 
       {/* Re-shelve modal */}
       {shelveOpen ? (
@@ -766,11 +819,6 @@ export function LibraryClient({ data, learners, canManage }: { data: LibraryData
             pending={pending}
           />
         </Modal>
-      ) : null}
-
-      {/* Reserve dialog opened from holds tab's top button uses a picker */}
-      {tab === "holds" && holdOpen === null ? (
-        <div className="hidden" />
       ) : null}
     </div>
   );
@@ -806,18 +854,40 @@ function CounterForm({ learners, onIssue, onReturn, pending }: { learners: Learn
   const [barcode, setBarcode] = useState("");
   const [learner, setLearner] = useState("");
   const [days, setDays] = useState(14);
+  const [key, setKey] = useState(0);
   return (
-    <div className="grid gap-2 p-s5">
-      <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
-        <input className={INPUT} placeholder="Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-        <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— learner —" />
-        <input type="number" min={1} max={60} className={INPUT} value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} aria-label="Loan days" />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" disabled={pending} onClick={() => onIssue(barcode, learner, days)}>Issue</Button>
-        <Button disabled={pending} onClick={() => onReturn(barcode)}>Return</Button>
-        <Button disabled={pending} onClick={() => { setBarcode(""); setLearner(""); }}>Clear</Button>
-      </div>
+    <div className="p-s5">
+      <Wizard
+        key={key}
+        doneTitle="Counter action sent"
+        doneHint="The loan record is updated."
+        renderDoneActions={() => <Button size="sm" onClick={() => setKey((k) => k + 1)}>Next action</Button>}
+        steps={[
+          {
+            title: "Book",
+            hint: "Type the copy barcode and the loan length.",
+            content: (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Barcode *"><input className={INPUT} value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="e.g. LIB-0001" /></Field>
+                <Field label="Loan days"><input type="number" min={1} max={60} className={INPUT} value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} /></Field>
+              </div>
+            ),
+            validate: () => (barcode.trim().length < 3 ? "Enter the copy barcode." : null),
+            answers: [{ label: "Barcode", value: barcode }, { label: "Days", value: String(days) }],
+          },
+          {
+            title: "Learner",
+            hint: "Choose the borrower for an issue, or skip for a return.",
+            content: <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— learner for issue —" />,
+            answers: [{ label: "Learner", value: learners.find((l) => l.id === learner)?.name ?? "—" }],
+          },
+        ]}
+        onConfirm={async () => {
+          if (learner) { onIssue(barcode, learner, days); return `Issued ${barcode} to ${learners.find((l) => l.id === learner)?.name ?? "learner"}.`; }
+          onReturn(barcode);
+          return `Returned ${barcode}.`;
+        }}
+      />
     </div>
   );
 }
@@ -826,27 +896,74 @@ function IssueForm({ learners, onSubmit, pending }: { learners: Learner[]; onSub
   const [learner, setLearner] = useState("");
   const [days, setDays] = useState(14);
   return (
-    <div className="grid gap-3">
-      <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— pick learner —" />
-      <Field label="Loan days">
-        <input type="number" min={1} max={60} className={INPUT} value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} />
-      </Field>
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={pending || !learner} onClick={() => onSubmit(learner, days)}>Issue</Button>
-      </div>
-    </div>
+    <Wizard
+      doneTitle="Book issued"
+      doneHint="The due date is on the loan list."
+      steps={[
+        {
+          title: "Learner",
+          hint: "Filter by class and stream, then pick the borrower.",
+          content: <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— pick learner —" />,
+          validate: () => (!learner ? "Choose a learner." : null),
+          answers: [{ label: "Learner", value: learners.find((l) => l.id === learner)?.name ?? "—" }],
+        },
+        {
+          title: "Loan length",
+          hint: "How many days may the learner keep it?",
+          content: <Field label="Loan days"><input type="number" min={1} max={60} className={INPUT} value={days} onChange={(e) => setDays(Number(e.target.value) || 14)} /></Field>,
+          answers: [{ label: "Days", value: String(days) }],
+        },
+      ]}
+      onConfirm={async () => { onSubmit(learner, days); return `Issued for ${days} days.`; }}
+    />
   );
 }
 
 function HoldForm({ learners, onSubmit, pending }: { learners: Learner[]; onSubmit: (l: string) => void; pending: boolean }) {
   const [learner, setLearner] = useState("");
   return (
-    <div className="grid gap-3">
-      <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— pick learner —" />
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={pending || !learner} onClick={() => onSubmit(learner)}>Reserve</Button>
-      </div>
-    </div>
+    <Wizard
+      doneTitle="Reservation recorded"
+      doneHint="The learner is on the waiting list."
+      steps={[
+        {
+          title: "Learner",
+          hint: "Filter by class and stream, then pick the learner.",
+          content: <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— pick learner —" />,
+          validate: () => (!learner ? "Choose a learner." : null),
+          answers: [{ label: "Learner", value: learners.find((l) => l.id === learner)?.name ?? "—" }],
+        },
+      ]}
+      onConfirm={async () => { onSubmit(learner); return "Reservation recorded."; }}
+    />
+  );
+}
+
+function ReserveForm({ items, learners, onSubmit }: { items: LibraryItemRow[]; learners: Learner[]; onSubmit: (itemId: string, learnerId: string) => Promise<string | null | { error: string }> }) {
+  const [itemId, setItemId] = useState("");
+  const [learner, setLearner] = useState("");
+  return (
+    <Wizard
+      doneTitle="Reservation recorded"
+      doneHint="The learner is on the waiting list."
+      steps={[
+        {
+          title: "Title",
+          hint: "Pick the book to reserve.",
+          content: <SelectMenu value={itemId} onChange={setItemId} options={items.map((i) => ({ value: i.id, label: `${i.title} · shelf ${i.shelf} (${i.on_shelf} on shelf)` }))} ariaLabel="Title" placeholder="Choose title" />,
+          validate: () => (!itemId ? "Choose a title." : null),
+          answers: [{ label: "Title", value: items.find((i) => i.id === itemId)?.title ?? "—" }],
+        },
+        {
+          title: "Learner",
+          hint: "Filter by class and stream, then pick the learner.",
+          content: <FilteredLearnerSelect learners={learners} value={learner} onChange={setLearner} placeholder="— pick learner —" />,
+          validate: () => (!learner ? "Choose a learner." : null),
+          answers: [{ label: "Learner", value: learners.find((l) => l.id === learner)?.name ?? "—" }],
+        },
+      ]}
+      onConfirm={() => onSubmit(itemId, learner)}
+    />
   );
 }
 
@@ -854,22 +971,24 @@ function ShelveForm({ item, onSubmit, pending }: { item: LibraryItemRow; onSubmi
   const [shelf, setShelf] = useState(item.shelf);
   const [category, setCategory] = useState(item.category ?? "");
   return (
-    <div className="grid gap-3">
-      <Field label="Shelf">
-        <select value={shelf} onChange={(e) => setShelf(e.target.value)} className={INPUT}>
-          {SHELVES.map((s) => <option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
-        </select>
-      </Field>
-      <Field label="Category">
-        <input value={category} onChange={(e) => setCategory(e.target.value)} className={INPUT} />
-      </Field>
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={pending} onClick={() => onSubmit(shelf, category.trim() || null)}>Save</Button>
-      </div>
-    </div>
+    <Wizard
+      doneTitle="Title re-shelved"
+      doneHint="The shelf room and catalog are updated."
+      steps={[
+        {
+          title: "Shelf",
+          hint: "Choose the new shelf.",
+          content: <SelectMenu value={shelf} onChange={setShelf} options={SHELVES.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` }))} ariaLabel="Shelf" />,
+          answers: [{ label: "Shelf", value: `${shelf} · ${SHELVES.find((s) => s.code === shelf)?.name ?? ""}` }],
+        },
+        {
+          title: "Category",
+          hint: "Optional subject or genre label.",
+          content: <Field label="Category"><input value={category} onChange={(e) => setCategory(e.target.value)} className={INPUT} /></Field>,
+          answers: [{ label: "Category", value: category || "—" }],
+        },
+      ]}
+      onConfirm={async () => { onSubmit(shelf, category.trim() || null); return "Title re-shelved."; }}
+    />
   );
 }
-
-// Reserve dialog opened from holds tab top button: reuse HoldForm with a dummy item
-// handled by setHoldOpen on a selected item; if none selected, open the add dialog
-// path is not needed here.

@@ -135,7 +135,7 @@ export default async function LearnersPage() {
                       <span className="block truncate text-[13px] font-semibold text-ink-950">{c.name}</span>
                       <span className="block font-mono text-[11px] text-muted">{c.code}</span>
                     </span>
-                    <span className="numeral shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-[12px] font-semibold text-pine-700">
+                    <span className="numeral shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-[12px] font-semibold text-ok">
                       {c.learners}
                     </span>
                   </li>

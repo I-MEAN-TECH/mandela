@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button, Card, CardHead, DataTable, EmptyState, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
 import { recordLaundryMoveAction, type LaundryRow } from "@/lib/api";
 
@@ -23,7 +24,7 @@ export function LaundryClient({
   outNow,
 }: {
   rows: LaundryRow[];
-  boarders: { id: string; name: string }[];
+  boarders: LearnerOption[];
   outNow: number;
 }) {
   const router = useRouter();
@@ -218,7 +219,7 @@ function LaundryOutDialog({
   initialLearnerId,
   onClose,
 }: {
-  boarders: { id: string; name: string }[];
+  boarders: LearnerOption[];
   initialLearnerId: string;
   onClose: () => void;
 }) {
@@ -288,16 +289,13 @@ function LaundryOutDialog({
 
         <div className="mt-3 grid gap-2.5">
           <div>
-            <label htmlFor="ld-boarder" className={labelCx}>
-              Boarder *
-            </label>
-            <select id="ld-boarder" value={learnerId} onChange={(e) => setLearnerId(e.target.value)} className={inputCx} required>
-              {boarders.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            <span className={labelCx}>Boarder *</span>
+            <FilteredLearnerSelect
+              learners={boarders}
+              value={learnerId}
+              onChange={setLearnerId}
+              placeholder="Choose boarder…"
+            />
           </div>
           <div>
             <label htmlFor="ld-items" className={labelCx}>

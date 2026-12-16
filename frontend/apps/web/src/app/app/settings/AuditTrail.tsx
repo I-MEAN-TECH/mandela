@@ -65,7 +65,7 @@ export function AuditTrailCard({ initialEntries }: { initialEntries: AuditEntry[
               className={`min-h-[36px] rounded-pill border-2 px-3.5 text-xs font-semibold transition-colors ${
                 action === c.value
                   ? "border-primary bg-primary-soft text-primary"
-                  : "border-paper-300 bg-surface text-muted hover:bg-paper-100 hover:text-text"
+                  : "border-paper-300 bg-surface text-muted hover:bg-paper-100 hover:text-ink-950"
               }`}
             >
               {c.label}
@@ -85,7 +85,7 @@ export function AuditTrailCard({ initialEntries }: { initialEntries: AuditEntry[
               className={`min-h-[36px] rounded-pill border px-3.5 text-xs font-semibold transition-colors ${
                 actor === c.value
                   ? "border-2 border-primary bg-primary-soft text-primary"
-                  : "border-paper-300 bg-surface text-muted hover:bg-paper-100 hover:text-text"
+                  : "border-paper-300 bg-surface text-muted hover:bg-paper-100 hover:text-ink-950"
               }`}
             >
               {c.label}
@@ -106,7 +106,7 @@ export function AuditTrailCard({ initialEntries }: { initialEntries: AuditEntry[
                 <span className="ml-auto font-mono text-[10.5px] text-muted">{fmtWhen(e.at)}</span>
               </div>
               <p className="mt-1 text-[12px] text-muted">
-                by <span className="font-semibold text-text">{e.actor_name ?? e.actor_kind}</span>
+                by <span className="font-semibold text-ink-950">{e.actor_name ?? e.actor_kind}</span>
                 {e.actor_name ? <span className="text-muted"> · {e.actor_kind}</span> : null}
               </p>
               <Diff before={e.before} after={e.after} />

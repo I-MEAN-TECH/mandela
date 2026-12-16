@@ -18,7 +18,7 @@ function ChipTone(days: number | null): { cls: string; text: string } {
   if (days < 0) return { cls: "bg-danger-bg text-danger", text: `${-days}d overdue` };
   if (days <= 7) return { cls: "bg-danger-bg text-danger", text: `${days}d left` };
   if (days <= 30) return { cls: "bg-warn-bg text-warn", text: `${days}d left` };
-  return { cls: "bg-pine-100 text-pine-800", text: `${days}d left` };
+  return { cls: "bg-primary-soft text-ok", text: `${days}d left` };
 }
 
 export function ComplianceBoard({ data, canEdit }: { data: ComplianceRollupData; canEdit: boolean }) {
@@ -60,7 +60,7 @@ export function ComplianceBoard({ data, canEdit }: { data: ComplianceRollupData;
                 </div>
               ) : null}
               {l.fix ? (
-                <Link href={l.fix.href} className="text-[12.5px] font-semibold text-pine-700 underline decoration-pine-300 underline-offset-4 hover:decoration-pine-700">
+                <Link href={l.fix.href} className="text-[12.5px] font-semibold text-ok underline decoration-primary underline-offset-4 hover:decoration-primary">
                   {l.fix.label} →
                 </Link>
               ) : null}
@@ -69,7 +69,7 @@ export function ComplianceBoard({ data, canEdit }: { data: ComplianceRollupData;
                   {l.done ? "Reopen" : "Mark done"}
                 </Button>
               ) : l.done ? (
-                <span className="rounded-pill bg-pine-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-pine-800">Done</span>
+                <span className="rounded-pill bg-primary-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ok">Done</span>
               ) : null}
             </div>
           );

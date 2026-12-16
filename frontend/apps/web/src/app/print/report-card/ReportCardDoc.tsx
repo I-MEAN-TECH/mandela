@@ -32,8 +32,8 @@ export function ReportCardDoc({ card }: { card: ReportCardPrint }) {
   return (
     <div data-doc className="mx-auto max-w-[780px] bg-surface px-10 py-8">
       {/* Letterhead — school_settings is the only source */}
-      <header className="border-b-2 border-pine-700 pb-4">
-        <p className="font-display text-[22px] font-bold tracking-tight text-pine-800">{school.name}</p>
+      <header className="border-b-2 border-primary pb-4">
+        <p className="font-display text-[22px] font-bold tracking-tight text-ok">{school.name}</p>
         {contacts ? <p className="mt-1 text-[11.5px] text-ink-500">{contacts}</p> : null}
       </header>
 
@@ -72,7 +72,7 @@ export function ReportCardDoc({ card }: { card: ReportCardPrint }) {
               <td className="py-2 pr-3 text-ink-700">{r.strand ?? "—"}</td>
               <td className="py-2 pr-3 text-[12px] text-ink-500">{r.exam_type}</td>
               <td className="numeral py-2 pr-3 text-right">{r.score ?? "—"}</td>
-              <td className="py-2 text-right font-mono text-[12px] font-semibold text-pine-800">{r.grade ?? "—"}</td>
+              <td className="py-2 text-right font-mono text-[12px] font-semibold text-ok">{r.grade ?? "—"}</td>
             </tr>
           ))}
           {rows.length === 0 ? (
@@ -109,7 +109,7 @@ export function ReportCardDoc({ card }: { card: ReportCardPrint }) {
         <button
           type="button"
           onClick={() => window.print()}
-          className="h-10 rounded-pill bg-pine-700 px-5 text-[13px] font-semibold text-white hover:opacity-90"
+          className="h-10 rounded-pill bg-primary px-5 text-[13px] font-semibold text-white hover:opacity-90"
         >
           Print / Save as PDF
         </button>

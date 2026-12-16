@@ -40,7 +40,7 @@ export function FlagsClient({ rows, isAdmin }: { rows: FeatureFlagRow[]; isAdmin
         {rows.map((f) => (
           <div key={f.key} className="flex items-center justify-between py-2.5 text-sm">
             <span>
-              <span className="font-medium text-text">{f.label}</span>
+              <span className="font-medium text-ink-950">{f.label}</span>
               <span className="ml-s2 text-xs text-muted">{f.group_key}</span>
             </span>
             {isAdmin ? (
@@ -48,7 +48,7 @@ export function FlagsClient({ rows, isAdmin }: { rows: FeatureFlagRow[]; isAdmin
                 type="button"
                 disabled={pending}
                 onClick={() => toggle(f.key, !f.enabled)}
-                className="text-xs text-muted underline decoration-border underline-offset-4 hover:text-text"
+                className="text-xs text-muted underline decoration-border underline-offset-4 hover:text-ink-950"
               >
                 {f.enabled ? "turn off" : "turn on"}
               </button>

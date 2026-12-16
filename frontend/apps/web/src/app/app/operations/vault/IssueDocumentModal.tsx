@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@mandela/ui";
+import { FilteredLearnerSelect, type LearnerOption as PickerLearnerOption } from "@/components/FilteredLearnerSelect";
 import { issueDocumentAction, type DocTemplateRow } from "@/lib/api";
 
 /**
@@ -19,10 +20,10 @@ const AUTO_KEYS = ["learner_name", "adm_no", "class_name", "guardian_name", "ite
 const REPORTCARD_AUTO = new Set(["learner_label", "level_label", "area_label", "curriculum_name", "grading", "term", "attendance"]);
 const REPORTCARD_REQUIRED_PLACEHOLDER = "learner_name";
 
-export interface LearnerOption { id: string; name: string; adm: string | null; class_name: string | null }
+export interface LearnerOption { id: string; name: string; adm: string | null; class_name: string | null; stream?: string | null }
 
 function inputCls() {
-  return "w-full rounded-sm border border-border bg-surface px-3 py-2 text-[13px] focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100";
+  return "w-full rounded-sm border border-border bg-surface px-3 py-2 text-[13px] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary";
 }
 
 export function IssueDocumentModal({
@@ -47,6 +48,12 @@ export function IssueDocumentModal({
   const autoKeys = isReportCard ? [...AUTO_KEYS, ...REPORTCARD_AUTO] : AUTO_KEYS;
   const manualKeys = placeholders.filter((k) => !autoKeys.includes(k));
   const learner = learners.find((l) => l.id === learnerId) ?? null;
+  const learnerChoices: PickerLearnerOption[] = learners.map((l) => ({
+    id: l.id,
+    name: l.name,
+    class: l.class_name,
+    stream: l.stream ?? null,
+  }));
   const needsLearner = isReportCard || placeholders.includes(REPORTCARD_REQUIRED_PLACEHOLDER);
 
   async function submit() {
@@ -83,17 +90,17 @@ export function IssueDocumentModal({
         <p className="mt-0.5 text-[12px] text-muted">Unfilled placeholders print as dotted blanks on the PDF.</p>
 
         {needsLearner ? (
-          <label className="mt-3 block text-[12.5px] font-semibold text-ink-900">
-            Learner{isReportCard ? " — the card follows their class curriculum" : ""}
-            <select value={learnerId} onChange={(e) => setLearnerId(e.target.value)} className={`mt-1 ${inputCls()}`}>
-              <option value="">{isReportCard ? "— choose a learner —" : "— none (school-wide document) —"}</option>
-              {learners.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} · {l.class_name ?? "—"} {l.adm ? `· ${l.adm}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="mt-3 grid gap-1.5">
+            <span className="text-[12.5px] font-semibold text-ink-900">
+              Learner{isReportCard ? " — the card follows their class curriculum" : ""}
+            </span>
+            <FilteredLearnerSelect
+              learners={learnerChoices}
+              value={learnerId}
+              onChange={setLearnerId}
+              placeholder={isReportCard ? "— choose a learner —" : "— none (school-wide document) —"}
+            />
+          </div>
         ) : null}
 
         {manualKeys.map((k) => (

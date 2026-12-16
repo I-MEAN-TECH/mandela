@@ -6,12 +6,14 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardHead, SelectMenu, StatusPill } from "@mandela/ui";
 import type { SelectOption } from "@mandela/ui";
+import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import {
   assignDutyAction,
   changeUserRoleAction,
   endDutyAction,
   regenerateJoinCodeAction,
   setPermCellAction,
+  updateStaffAction,
   type DutyRow,
   type PermMatrixData,
   type TeamOverviewData,
@@ -86,7 +88,7 @@ export function JoinCodeCard({ team }: { team: TeamOverviewData }) {
         </Button>
       </div>
       {msg ? (
-        <p className={msg.ok ? "mt-3 text-[12.5px] text-pine-700" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
+        <p className={msg.ok ? "mt-3 text-[12.5px] text-ok" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
       ) : null}
 
       <div className="mt-s3 border-t border-border pt-s3">
@@ -110,6 +112,45 @@ export function JoinCodeCard({ team }: { team: TeamOverviewData }) {
         )}
       </div>
     </Card>
+  );
+}
+
+function StaffTextCell({
+  user,
+  field,
+  value,
+  onResult,
+}: {
+  user: UsersRolesData["users"][number];
+  field: "designation" | "department";
+  value: string | null;
+  onResult: (msg: { ok: boolean; text: string }) => void;
+}) {
+  const router = useRouter();
+  const [val, setVal] = useState(value ?? "");
+  const [pending, start] = useTransition();
+  function save() {
+    const next = val.trim();
+    if (next === (value ?? "")) return;
+    start(async () => {
+      const res = field === "designation"
+        ? await updateStaffAction({ id: user.staff_id, designation: next || null })
+        : await updateStaffAction({ id: user.staff_id, department: next || null });
+      onResult(res.ok ? { ok: true, text: `${user.name} · ${field} saved` } : { ok: false, text: res.error ?? "Failed" });
+      if (res.ok) router.refresh();
+    });
+  }
+  return (
+    <input
+      value={val}
+      disabled={pending}
+      onChange={(e) => setVal(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      aria-label={`${field} for ${user.name}`}
+      placeholder={field === "designation" ? "Designation" : "Department"}
+      className="h-9 w-full min-w-[110px] rounded-sm border border-paper-300 bg-surface px-2 text-[12.5px] text-ink-950 placeholder:text-ink-300"
+    />
   );
 }
 
@@ -160,17 +201,23 @@ export function UsersTable({ users }: { users: UsersRolesData["users"] }) {
                 </span>
               ) : null}
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <StaffTextCell user={u} field="designation" value={u.designation} onResult={setMsg} />
+              <StaffTextCell user={u} field="department" value={u.department} onResult={setMsg} />
+            </div>
           </div>
         ))}
       </div>
 
       {/* md+ — the dense table */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[640px] text-left text-[13px]">
+        <table className="w-full min-w-[860px] text-left text-[13px]">
           <thead>
             <tr className="border-b border-paper-200">
               <th className="microlabel !mb-0 py-2 pr-3">Name</th>
               <th className="microlabel !mb-0 py-2 pr-3">Email</th>
+              <th className="microlabel !mb-0 py-2 pr-3">Designation</th>
+              <th className="microlabel !mb-0 py-2 pr-3">Department</th>
               <th className="microlabel !mb-0 py-2 pr-3">Hats</th>
               <th className="microlabel !mb-0 py-2 pr-3">Status</th>
               <th className="microlabel !mb-0 py-2">Role</th>
@@ -181,6 +228,12 @@ export function UsersTable({ users }: { users: UsersRolesData["users"] }) {
               <tr key={u.staff_id} className="border-b border-paper-200 last:border-b-0">
                 <td className="py-2.5 pr-3 font-semibold text-ink-950">{u.name}</td>
                 <td className="py-2.5 pr-3 text-[12.5px] text-ink-700">{u.email ?? "—"}</td>
+                <td className="py-2 pr-3">
+                  <StaffTextCell user={u} field="designation" value={u.designation} onResult={setMsg} />
+                </td>
+                <td className="py-2 pr-3">
+                  <StaffTextCell user={u} field="department" value={u.department} onResult={setMsg} />
+                </td>
                 <td className="numeral py-2.5 pr-3">{u.duties > 0 ? u.duties : "—"}</td>
                 <td className="py-2.5 pr-3">
                   <StatusPill tone={u.active ? "ok" : "neutral"}>{u.active ? "active" : "off"}</StatusPill>
@@ -201,7 +254,7 @@ export function UsersTable({ users }: { users: UsersRolesData["users"] }) {
       </div>
 
       {msg ? (
-        <p className={msg.ok ? "mt-3 text-[12.5px] text-pine-700" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
+        <p className={msg.ok ? "mt-3 text-[12.5px] text-ok" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
       ) : null}
     </Card>
   );
@@ -242,19 +295,20 @@ export function PermMatrixTable({ rows }: { rows: PermMatrixData["rows"] }) {
                         disabled={pending}
                         onClick={() =>
                           start(async () => {
-                            const res = await setPermCellAction({ moduleKey: m, role: r, owns: !c.owns });
+                            const res = await setPermCellAction({ moduleKey: m, role: r, sees: !c.sees });
                             if (res.ok) router.refresh();
                           })
                         }
-                        title={c.landing ? `${r}'s landing tab` : c.owns ? "owns — prompted to act" : "sees only"}
+                        aria-label={`${m} for ${r}: ${c.sees ? "shown" : "hidden"}`}
+                        title={c.sees ? "Shown — click to hide this module from the role" : "Hidden — click to show this module for the role"}
                         className={`h-7 w-7 rounded-pill text-[11px] font-bold transition-colors ${
-                          c.landing ? "bg-pine-700 text-white"
-                            : c.owns ? "bg-pine-100 text-pine-700"
-                            : c.sees ? "bg-paper-100 text-ink-500"
-                            : "bg-paper-100 text-ink-300"
+                          !c.sees ? "bg-paper-100 text-ink-300"
+                            : c.landing ? "bg-primary text-white"
+                            : c.owns ? "bg-primary-soft text-ok"
+                            : "bg-paper-100 text-ink-500"
                         }`}
                       >
-                        {c.landing ? "Landing" : c.owns ? "Owns" : c.sees ? "Sees" : "—"}
+                        {!c.sees ? "—" : c.landing ? "Landing" : c.owns ? "Owns" : "Sees"}
                       </button>
                     </td>
                   );
@@ -264,7 +318,7 @@ export function PermMatrixTable({ rows }: { rows: PermMatrixData["rows"] }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11.5px] text-ink-500">Landing = landing tab · Owns = acts, prompted · Sees = view only · · hidden</p>
+      <p className="mt-2 text-[11.5px] text-ink-500">Click a cell to show or hide that module for a role. Landing = landing tab · Owns = acts, prompted · Sees = view only · — hidden</p>
     </Card>
   );
 }
@@ -283,7 +337,7 @@ const DUTY_PRESETS = [
 
 export function DutiesBoard({ rows, staff }: {
   rows: DutyRow[];
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -365,17 +419,16 @@ export function DutiesBoard({ rows, staff }: {
           });
         }}
       >
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Staff *</span>
-          <SelectMenu
+          <FilteredStaffSelect
+            staff={staff}
             value={staffId}
             onChange={setStaffId}
-            options={[{ value: "", label: "Choose…" }, ...staff.map((s) => ({ value: s.id, label: s.name }))]}
-            ariaLabel="Staff"
-            required={!staffId}
+            placeholder="Choose…"
             disabled={pending}
           />
-        </label>
+        </div>
         <label className="flex flex-col gap-1">
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Hat *</span>
           <SelectMenu
@@ -393,7 +446,7 @@ export function DutiesBoard({ rows, staff }: {
         <div className="sm:col-span-3">
           <Button type="submit" variant="secondary" disabled={pending || !staffId}>Appoint</Button>
           {msg ? (
-            <span className={msg.ok ? "ml-3 text-[12.5px] text-pine-700" : "ml-3 text-[12.5px] text-danger"} role="status">{msg.text}</span>
+            <span className={msg.ok ? "ml-3 text-[12.5px] text-ok" : "ml-3 text-[12.5px] text-danger"} role="status">{msg.text}</span>
           ) : null}
         </div>
       </form>

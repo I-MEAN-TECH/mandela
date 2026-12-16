@@ -246,7 +246,7 @@ export function StaffDirectoryClient({
                   <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                     <Link
                       href={`/app/people/staff/${s.id}`}
-                      className="inline-flex min-h-[36px] items-center rounded-[8px] px-2.5 text-[11.5px] font-semibold text-pine-700 hover:bg-paper-100 sm:min-h-[32px]"
+                      className="inline-flex min-h-[36px] items-center rounded-[8px] px-2.5 text-[11.5px] font-semibold text-ok hover:bg-paper-100 sm:min-h-[32px]"
                     >
                       View
                     </Link>

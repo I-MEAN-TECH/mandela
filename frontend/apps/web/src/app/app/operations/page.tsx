@@ -66,9 +66,10 @@ const MODULES: {
 export default async function OperationsPage() {
   const me = await requireSession();
   if (!me) redirect("/login");
-  await requireBootstrap();
+  const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
   const role = me.principal.role ?? "";
+  if (!(boot.nav[role] ?? []).includes("Operations") && !(boot.nav[role] ?? []).some((t) => ["Transport", "Facilities", "Store", "Library", "Sections", "Houses", "Events"].includes(t))) redirect("/app");
   const isLeader = ["admin", "principal"].includes(role);
   const visible = MODULES.filter((module) => !module.roles || module.roles.includes(role));
   const pulse = isLeader ? await getAdminPulse() : null;

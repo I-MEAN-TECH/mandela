@@ -159,7 +159,7 @@ export function LearnerRoster({
                     }}
                     className={`min-h-[34px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
                       active
-                        ? "bg-pine-700 text-white"
+                        ? "bg-primary text-white"
                         : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                     }`}
                   >
@@ -252,7 +252,7 @@ export function LearnerRoster({
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
                     <Link
                       href={`/app/people/learners/${learner.id}`}
-                      className="inline-flex min-h-[36px] items-center rounded-[8px] border border-border bg-surface px-2.5 text-[12px] font-semibold text-pine-700"
+                      className="inline-flex min-h-[36px] items-center rounded-[8px] border border-border bg-surface px-2.5 text-[12px] font-semibold text-ok"
                     >
                       360° profile
                     </Link>
@@ -323,7 +323,7 @@ export function LearnerRoster({
                         <div className="flex justify-end gap-1.5 whitespace-nowrap">
                           <Link
                             href={`/app/people/learners/${l.id}`}
-                            className="inline-flex min-h-[32px] items-center rounded-[8px] px-2.5 text-[12px] font-semibold text-pine-700 hover:bg-paper-100"
+                            className="inline-flex min-h-[32px] items-center rounded-[8px] px-2.5 text-[12px] font-semibold text-ok hover:bg-paper-100"
                           >
                             View
                           </Link>
@@ -519,7 +519,7 @@ function EditLearnerDialog({
                   onClick={() => setGender(o.v as "M" | "F" | "")}
                   className={`min-h-[36px] rounded-full px-4 text-[12.5px] font-semibold transition-colors ${
                     gender === o.v
-                      ? "bg-pine-700 text-white"
+                      ? "bg-primary text-white"
                       : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                   }`}
                 >

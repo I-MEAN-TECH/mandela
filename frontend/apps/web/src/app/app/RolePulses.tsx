@@ -55,7 +55,7 @@ function NoticeCard({ n, storageKey }: { n: { title: string; body: string; creat
             localStorage.setItem(storageKey, n.created_at);
             setHidden(true);
           }}
-          className="h-8 w-8 shrink-0 rounded-full border border-border text-muted hover:text-text"
+          className="h-8 w-8 shrink-0 rounded-full border border-border text-muted hover:text-ink-950"
         >
           ×
         </button>
@@ -758,7 +758,7 @@ export function HodToday({ p }: { p: HodPulseData }) {
             </div>
           ) : null}
           <div className="mt-s3 border-t border-border pt-s3">
-            <Link href="/app/academics/marks" className="text-[12.5px] font-semibold underline underline-offset-4">Review unmarked assessments</Link>
+            <Link href="/app/academics/marking" className="text-[12.5px] font-semibold underline underline-offset-4">Review unmarked assessments</Link>
           </div>
         </Card>
       ) : null}

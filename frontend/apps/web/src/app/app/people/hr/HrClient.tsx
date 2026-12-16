@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Download, Search, XCircle } from "lucide-react";
 import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import { notifyToast } from "@/components/ToastHost";
 import { raiseLeaveAction, decideLeaveAction, editLeaveAction, cancelLeaveAction, updateLeaveRuleAction, getStaffAttendance, markStaffAttendanceAction, getStaffNotifications, markStaffNotificationsReadAction, type HrData, type StaffAttendanceRow, type StaffNotification, type LeaveRow } from "@/lib/api";
 
@@ -167,7 +168,7 @@ export function HrClient({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Link
                         href={`/app/people/staff/${l.staff_id}`}
-                        className="inline-flex min-h-[34px] items-center rounded-[8px] px-2 text-[11.5px] font-semibold text-pine-700 hover:bg-paper-100 sm:min-h-[32px]"
+                        className="inline-flex min-h-[34px] items-center rounded-[8px] px-2 text-[11.5px] font-semibold text-ok hover:bg-paper-100 sm:min-h-[32px]"
                       >
                         View
                       </Link>
@@ -302,7 +303,7 @@ export function HrClient({
                       }}
                       className={`min-h-[32px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
                         kindFilter === chip.key
-                          ? "bg-pine-700 text-white"
+                          ? "bg-primary text-white"
                           : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                       }`}
                     >
@@ -359,7 +360,7 @@ export function HrClient({
                         <td className="w-[140px] px-2.5 py-2">
                           <div className="h-2 w-full rounded-full bg-paper-200">
                             <div
-                              className={`h-2 rounded-full ${pct >= 90 ? "bg-danger" : pct >= 60 ? "bg-warn" : "bg-pine-700"}`}
+                              className={`h-2 rounded-full ${pct >= 90 ? "bg-danger" : pct >= 60 ? "bg-warn" : "bg-primary"}`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -488,7 +489,7 @@ export function HrClient({
                   <div key={n.id} className="py-2 first:pt-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[13px] font-semibold text-ink-950">{n.title}</p>
-                      {!n.read_at ? <span className="h-2 w-2 rounded-full bg-pine-700" aria-label="unread" /> : null}
+                      {!n.read_at ? <span className="h-2 w-2 rounded-full bg-primary" aria-label="unread" /> : null}
                     </div>
                     <p className="text-[11.5px] text-muted">{n.body}</p>
                     <p className="text-[10.5px] text-muted">{new Date(n.created_at).toLocaleString()}</p>
@@ -623,43 +624,15 @@ function RaiseForm({
   staff,
   onDone,
 }: {
-  staff: { id: string; name: string; role: string; department: string | null }[];
+  staff: StaffOption[];
   onDone: (text: string) => void;
 }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [staffId, setStaffId] = useState("");
-  const [staffSearch, setStaffSearch] = useState("");
-  const [staffRoleFilter, setStaffRoleFilter] = useState("");
-  const [staffDeptFilter, setStaffDeptFilter] = useState("");
   const [kind, setKind] = useState("annual");
   const [coverStaffId, setCoverStaffId] = useState("");
-  const [coverSearch, setCoverSearch] = useState("");
-  const [coverRoleFilter, setCoverRoleFilter] = useState("");
-  const [coverDeptFilter, setCoverDeptFilter] = useState("");
 
-  const roles = useMemo(() => Array.from(new Set(staff.map((s) => s.role))).sort(), [staff]);
-  const departments = useMemo(() => { const set = new Set<string>(); for (const s of staff) if (s.department) set.add(s.department); return Array.from(set).sort(); }, [staff]);
-
-  const filteredStaff = useMemo(() => {
-    const term = staffSearch.trim().toLowerCase();
-    return staff.filter((s) => {
-      if (staffRoleFilter && s.role !== staffRoleFilter) return false;
-      if (staffDeptFilter && s.department !== staffDeptFilter) return false;
-      if (term && !`${s.name} ${s.role} ${s.department ?? ""}`.toLowerCase().includes(term)) return false;
-      return true;
-    });
-  }, [staff, staffSearch, staffRoleFilter, staffDeptFilter]);
-
-  const filteredCover = useMemo(() => {
-    const term = coverSearch.trim().toLowerCase();
-    return staff.filter((s) => {
-      if (coverRoleFilter && s.role !== coverRoleFilter) return false;
-      if (coverDeptFilter && s.department !== coverDeptFilter) return false;
-      if (term && !`${s.name} ${s.role} ${s.department ?? ""}`.toLowerCase().includes(term)) return false;
-      return true;
-    });
-  }, [staff, coverSearch, coverRoleFilter, coverDeptFilter]);
   const [startsOn, setStartsOn] = useState("");
   const [endsOn, setEndsOn] = useState("");
   const [reason, setReason] = useState("");
@@ -704,35 +677,13 @@ function RaiseForm({
         noValidate
       >
         <div>
-          <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="hr-staff">
-            Staff member
-          </label>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <input
-              type="search"
-              value={staffSearch}
-              onChange={(e) => setStaffSearch(e.target.value)}
-              placeholder="Search staff…"
-              aria-label="Search staff"
-              className={INPUT_CLS}
-            />
-            <select value={staffRoleFilter} onChange={(e) => setStaffRoleFilter(e.target.value)} className={INPUT_CLS} aria-label="Filter by role">
-              <option value="">All roles</option>
-              {roles.map((r) => (<option key={r} value={r}>{r}</option>))}
-            </select>
-            <select value={staffDeptFilter} onChange={(e) => setStaffDeptFilter(e.target.value)} className={INPUT_CLS} aria-label="Filter by department">
-              <option value="">All departments</option>
-              {departments.map((d) => (<option key={d} value={d}>{d}</option>))}
-            </select>
-          </div>
-          <select id="hr-staff" value={staffId} onChange={(e) => setStaffId(e.target.value)} className={INPUT_CLS}>
-            <option value="">Myself</option>
-            {filteredStaff.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.role}){s.department ? ` · ${s.department}` : ""}
-              </option>
-            ))}
-          </select>
+          <span className="mb-1 block text-[12px] font-semibold text-ink-700">Staff member</span>
+          <FilteredStaffSelect
+            staff={staff}
+            value={staffId}
+            onChange={setStaffId}
+            placeholder="Myself"
+          />
         </div>
         <div>
           <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="hr-kind">
@@ -785,28 +736,13 @@ function RaiseForm({
           />
         </div>
         <div>
-          <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="hr-cover">
-            Cover staff member
-          </label>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <input type="search" value={coverSearch} onChange={(e) => setCoverSearch(e.target.value)} placeholder="Search staff…" aria-label="Search cover staff" className={INPUT_CLS} />
-            <select value={coverRoleFilter} onChange={(e) => setCoverRoleFilter(e.target.value)} className={INPUT_CLS} aria-label="Filter by role">
-              <option value="">All roles</option>
-              {roles.map((r) => (<option key={r} value={r}>{r}</option>))}
-            </select>
-            <select value={coverDeptFilter} onChange={(e) => setCoverDeptFilter(e.target.value)} className={INPUT_CLS} aria-label="Filter by department">
-              <option value="">All departments</option>
-              {departments.map((d) => (<option key={d} value={d}>{d}</option>))}
-            </select>
-          </div>
-          <select id="hr-cover" value={coverStaffId} onChange={(e) => setCoverStaffId(e.target.value)} className={INPUT_CLS}>
-            <option value="">None</option>
-            {filteredCover.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.role}){s.department ? ` · ${s.department}` : ""}
-              </option>
-            ))}
-          </select>
+          <span className="mb-1 block text-[12px] font-semibold text-ink-700">Cover staff member</span>
+          <FilteredStaffSelect
+            staff={staff}
+            value={coverStaffId}
+            onChange={setCoverStaffId}
+            placeholder="None"
+          />
         </div>
         {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
         <Button type="submit" variant="primary" className="min-h-[38px]" disabled={pending}>
@@ -987,7 +923,7 @@ function EditLeaveDialog({
   onDone,
 }: {
   target: LeaveRow;
-  staff: { id: string; name: string; role: string; department: string | null }[];
+  staff: StaffOption[];
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
@@ -1059,17 +995,13 @@ function EditLeaveDialog({
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="el-cover">
-              Cover staff member
-            </label>
-            <select id="el-cover" value={coverStaffId} onChange={(e) => setCoverStaffId(e.target.value)} className={INPUT_CLS}>
-              <option value="">None</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.role}){s.department ? ` · ${s.department}` : ""}
-                </option>
-              ))}
-            </select>
+            <span className="mb-1 block text-[12px] font-semibold text-ink-700">Cover staff member</span>
+            <FilteredStaffSelect
+              staff={staff}
+              value={coverStaffId}
+              onChange={setCoverStaffId}
+              placeholder="None"
+            />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="el-why">
@@ -1139,7 +1071,7 @@ function LeaveCalendar({ leaves }: { leaves: LeaveRow[] }) {
               key={d}
               title={has ? names.join(", ") : "No leave"}
               className={`flex h-9 flex-col items-center justify-center rounded-[8px] border text-[11.5px] font-semibold ${
-                has ? "border-pine-700/40 bg-pine-700/10 text-pine-700" : "border-border bg-surface text-ink-950"
+                has ? "border-primary/40 bg-primary/10 text-ok" : "border-border bg-surface text-ink-950"
               }`}
             >
               {d}

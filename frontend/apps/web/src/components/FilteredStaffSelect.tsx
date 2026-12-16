@@ -10,17 +10,43 @@ export interface StaffOption {
   classes?: string | null;
 }
 
+export interface StaffFilters {
+  search?: string;
+  role?: string;
+  department?: string;
+}
+
 const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   principal: "Principal",
   teacher: "Teacher",
   staff: "Staff",
   finance: "Finance",
+  bursar: "Bursar",
   nurse: "Nurse",
   librarian: "Librarian",
   hostel: "Hostel",
   catering: "Catering",
 };
+
+export function filterStaffOptions(
+  staff: StaffOption[],
+  filters: StaffFilters,
+  selectedId = "",
+): StaffOption[] {
+  const term = filters.search?.trim().toLowerCase() ?? "";
+  const matches = staff.filter((s) => {
+    if (filters.role && s.role !== filters.role) return false;
+    if (filters.department && s.department !== filters.department) return false;
+    if (term) {
+      const hay = `${s.name} ${s.role ?? ""} ${s.department ?? ""} ${s.classes ?? ""}`.toLowerCase();
+      if (!hay.includes(term)) return false;
+    }
+    return true;
+  });
+  const selected = selectedId ? staff.find((s) => s.id === selectedId) : undefined;
+  return selected && !matches.some((s) => s.id === selected.id) ? [selected, ...matches] : matches;
+}
 
 export function FilteredStaffSelect({
   staff,
@@ -29,6 +55,7 @@ export function FilteredStaffSelect({
   placeholder = "— pick staff —",
   className,
   size = "compact",
+  disabled = false,
 }: {
   staff: StaffOption[];
   value: string;
@@ -36,6 +63,7 @@ export function FilteredStaffSelect({
   placeholder?: string;
   className?: string;
   size?: "compact" | "touch";
+  disabled?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -52,18 +80,10 @@ export function FilteredStaffSelect({
     [staff],
   );
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return staff.filter((s) => {
-      if (roleFilter && s.role !== roleFilter) return false;
-      if (deptFilter && s.department !== deptFilter) return false;
-      if (term) {
-        const hay = `${s.name} ${s.role ?? ""} ${s.department ?? ""} ${s.classes ?? ""}`.toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
-      return true;
-    });
-  }, [staff, q, roleFilter, deptFilter]);
+  const filtered = useMemo(
+    () => filterStaffOptions(staff, { search: q, role: roleFilter, department: deptFilter }, value),
+    [staff, q, roleFilter, deptFilter, value],
+  );
 
   return (
     <div className="grid gap-2">
@@ -73,13 +93,16 @@ export function FilteredStaffSelect({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search staff…"
-          className={`${controlHeight} min-w-[140px] flex-1 rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
+          aria-label="Search staff"
+          disabled={disabled}
+          className={`${controlHeight} min-w-[140px] flex-1 rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60 ${focusStyle}`}
         />
         {roles.length > 0 ? (
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
+            disabled={disabled}
+            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60 ${focusStyle}`}
             aria-label="Filter by role"
           >
             <option value="">All roles</option>
@@ -92,7 +115,8 @@ export function FilteredStaffSelect({
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
-            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`}
+            disabled={disabled}
+            className={`${controlHeight} rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60 ${focusStyle}`}
             aria-label="Filter by department"
           >
             <option value="">All departments</option>
@@ -102,7 +126,13 @@ export function FilteredStaffSelect({
           </select>
         ) : null}
       </div>
-      <select className={className ?? `${controlHeight} w-full rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 ${focusStyle}`} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select
+        className={className ?? `${controlHeight} w-full rounded-[10px] border border-border bg-surface px-2 text-[12.5px] text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60 ${focusStyle}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        aria-label="Select staff member"
+      >
         <option value="">{placeholder}</option>
         {filtered.map((s) => (
           <option key={s.id} value={s.id}>

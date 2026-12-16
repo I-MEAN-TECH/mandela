@@ -1572,7 +1572,7 @@ export async function cancelDraftReportCardAction(input: { cardId: string; reaso
 
 // ---- Governance cluster (33/34/35/36) ---------------------------------------
 export interface UsersRolesData {
-  users: { staff_id: string; name: string; role: string; email: string | null; active: boolean; member_since: string | null; duties: number }[];
+  users: { staff_id: string; name: string; role: string; email: string | null; active: boolean; member_since: string | null; designation: string | null; department: string | null; duties: number }[];
 }
 export async function getUsersRoles() {
   return read<UsersRolesData | { error: string }>("/web/admin/users-roles", { error: "unavailable" });
@@ -1833,7 +1833,7 @@ export async function setRepairStateAction(input: { id: string; state: string })
 
 // -------------------------------- ㉓ Hostel ----------------------------------
 export interface HostelData {
-  dorms: { id: string; name: string; kind: string; capacity: number; occupied: number; dorm_parent_name: string | null }[];
+  dorms: { id: string; name: string; kind: string; capacity: number; occupied: number; dorm_parent_name: string | null; learners: { id: string; name: string }[] }[];
   boarders: number;
   exeat: { id: string; learner: string; dorm: string | null; reason: string; state: string; guardian_consent: boolean }[];
   last_rollcall: { night: string; present: number; total: number }[];
@@ -1974,6 +1974,9 @@ export async function getStore() {
 }
 export async function adjustStockAction(input: { itemId: string; delta: number; note?: string | null }) {
   return mutate("/web/admin/store/adjust", input);
+}
+export async function createStoreItemAction(input: { name: string; category: string; qtyOnHand: number; lowStockThreshold: number; unitPriceCents: number }) {
+  return mutate("/web/admin/store/item", input);
 }
 
 // ------------------------- ㊷ Asset Archive (accession register) ---------------

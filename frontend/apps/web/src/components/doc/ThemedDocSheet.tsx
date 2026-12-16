@@ -124,7 +124,7 @@ function RenderBlocks({ blocks, accentText }: { blocks: Block[]; accentText: str
     if (b.kind === "h1") {
       out.push(
         <div key={key++} className="mt-6 flex items-center gap-3">
-          <span className="h-[26px] w-1.5 rounded-full bg-pine-700" aria-hidden />
+          <span className="h-[26px] w-1.5 rounded-full bg-primary" aria-hidden />
           <p className={`font-display text-[19px] font-bold uppercase tracking-[0.06em] ${accentText}`}>
             <Inline text={b.text!} />
           </p>
@@ -148,7 +148,7 @@ function RenderBlocks({ blocks, accentText }: { blocks: Block[]; accentText: str
 
     if (b.kind === "quote") {
       out.push(
-        <p key={key++} className="mt-4 border-l-[3px] border-pine-300 bg-paper-50 py-2 pl-3 pr-2 text-[11.5px] italic text-ink-600">
+        <p key={key++} className="mt-4 border-l-[3px] border-primary bg-paper-50 py-2 pl-3 pr-2 text-[11.5px] italic text-ink-600">
           {b.text}
         </p>,
       );
@@ -189,7 +189,7 @@ function RenderBlocks({ blocks, accentText }: { blocks: Block[]; accentText: str
         <table key={key++} className="mt-4 w-full overflow-hidden border-collapse text-left text-[12.5px]">
           {header ? (
             <thead>
-              <tr className="bg-pine-700 text-white">
+              <tr className="bg-primary text-white">
                 {header.map((h, ci) => (
                   <th key={ci} className={`px-3 py-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] ${numericCols.has(ci) ? "text-right" : ""}`}>
                     {h.replace(/\*\*/g, "")}
@@ -261,7 +261,7 @@ export function ThemedDocSheet({
   meta?: { issuer?: string | null; issuedOn?: string | null; ref?: string | null; kind?: string | null };
 }) {
   const s: DocStyleOptions = style ?? {};
-  const accentText = s.accent === "ink" ? "text-ink-950" : "text-pine-800";
+  const accentText = s.accent === "ink" ? "text-ink-950" : "text-ok";
   const contacts = [school.contact_address, school.contact_phone, school.contact_email].filter(Boolean).join(" · ");
   const issuedOn = meta?.issuedOn ? new Date(meta.issuedOn).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric" }) : null;
   const signatureCount = s.showSignatures ? (s.signer2Label ? 2 : 1) : 0;
@@ -274,10 +274,10 @@ export function ThemedDocSheet({
       className={`relative mx-auto w-full max-w-[820px] overflow-hidden px-10 py-10 ${s.paper === "wash" ? "bg-ambient-panel" : "bg-surface"}`}
     >
       {/* Accent spine — the designed edge every document carries */}
-      <span className="absolute inset-y-0 left-0 w-1.5 bg-pine-700" aria-hidden />
+      <span className="absolute inset-y-0 left-0 w-1.5 bg-primary" aria-hidden />
 
       {/* Letterhead — school_settings is the only source of truth */}
-      <header className="flex items-start justify-between gap-6 border-b-2 border-pine-800 pb-5">
+      <header className="flex items-start justify-between gap-6 border-b-2 border-primary pb-5">
         <div className="flex items-start gap-4">
           {s.showLogo !== false ? <DocLogo path={school.logo_svg_path} accentClass={accentText} /> : null}
           <div>

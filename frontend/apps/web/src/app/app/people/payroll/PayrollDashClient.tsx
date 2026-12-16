@@ -91,7 +91,7 @@ export function ExportCsv({ month }: { month: string }) {
       <Button variant="secondary" disabled={pending} onClick={download}>
         {pending ? "Preparing…" : `Export ${month} CSV`}
       </Button>
-      {msg ? <p className={msg.ok ? "text-[12.5px] text-pine-700" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
+      {msg ? <p className={msg.ok ? "text-[12.5px] text-ok" : "text-[12.5px] text-danger"} role="status">{msg.text}</p> : null}
     </div>
   );
 }

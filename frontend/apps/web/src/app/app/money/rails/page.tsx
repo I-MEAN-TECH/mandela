@@ -16,12 +16,12 @@ export default async function RailsPage() {
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const [rails, learners] = await Promise.all([getRailsOverview(), getLearners()]);
+  const [rails, learners] = await Promise.all([getRailsOverview(), getLearners(5000)]);
   if ("error" in rails) redirect("/app/money");
 
   const learnerList = learners.learners
     .filter((l) => l.status === "active")
-    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}` }));
+    .map((l) => ({ id: l.id, name: `${l.name} · ${l.admission_no}`, class: l.class, stream: l.stream ?? null }));
 
   return (
     <div>

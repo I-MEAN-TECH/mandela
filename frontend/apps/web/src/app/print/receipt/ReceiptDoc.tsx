@@ -89,7 +89,7 @@ export function ReceiptDoc({ data }: { data: ReceiptPayload }) {
         <button
           type="button"
           onClick={() => window.print()}
-          className="h-10 rounded-pill bg-pine-700 px-5 text-[13px] font-semibold text-white hover:opacity-90"
+          className="h-10 rounded-pill bg-primary px-5 text-[13px] font-semibold text-white hover:opacity-90"
         >
           Print / Save as PDF
         </button>

@@ -74,6 +74,18 @@ export const SQL_PATHS = {
   schoolApprovalTaskScope: path.join(BACKEND_ROOT, "db", "school", "059_approval_task_scope.sql"),
   schoolFinanceNavigation: path.join(BACKEND_ROOT, "db", "school", "060_finances_navigation.sql"),
   schoolFinanceAuditRead: path.join(BACKEND_ROOT, "db", "school", "061_finance_audit_read.sql"),
+  schoolFamilyLinkExisting: path.join(BACKEND_ROOT, "db", "school", "062_family_link_existing.sql"),
+  schoolStaffProfile: path.join(BACKEND_ROOT, "db", "school", "063_staff_profile.sql"),
+  schoolGuardianProfile: path.join(BACKEND_ROOT, "db", "school", "064_guardian_profile.sql"),
+  schoolHrExtensions: path.join(BACKEND_ROOT, "db", "school", "065_hr_extensions.sql"),
+  schoolStaffDepartment: path.join(BACKEND_ROOT, "db", "school", "066_staff_department.sql"),
+  schoolConductWelfare: path.join(BACKEND_ROOT, "db", "school", "067_conduct_welfare.sql"),
+  schoolAlumniExtensions: path.join(BACKEND_ROOT, "db", "school", "068_alumni_extensions.sql"),
+  schoolCurriculumWritePolicies: path.join(BACKEND_ROOT, "db", "school", "069_curriculum_write_policies.sql"),
+  schoolTimetablePatterns: path.join(BACKEND_ROOT, "db", "school", "070_timetable_patterns.sql"),
+  schoolAttendancePartitions: path.join(BACKEND_ROOT, "db", "school", "071_attendance_partitions.sql"),
+  schoolLibraryDesk: path.join(BACKEND_ROOT, "db", "school", "072_library_desk.sql"),
+  schoolAccessControl: path.join(BACKEND_ROOT, "db", "school", "073_access_control.sql"),
 } as const;
 
 const envSchema = z.object({

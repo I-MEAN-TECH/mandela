@@ -55,7 +55,7 @@ export default async function PayrollPage({ searchParams }: { searchParams?: Pro
 
   const staffList = ("error" in dir ? [] : (dir.staff ?? []))
     .filter((s) => s.active)
-    .map((s) => ({ id: s.id, name: s.full_name }));
+    .map((s) => ({ id: s.id, name: s.full_name, role: s.role, department: s.department ?? null }));
 
   return (
     <div>

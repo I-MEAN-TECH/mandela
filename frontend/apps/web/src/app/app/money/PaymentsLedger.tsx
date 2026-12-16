@@ -198,7 +198,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
             noun="receipts"
           />
           {msg ? (
-            <p className={msg.ok ? "mt-3 text-[12.5px] text-pine-700" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
+            <p className={msg.ok ? "mt-3 text-[12.5px] text-ok" : "mt-3 text-[12.5px] text-danger"} role="status">{msg.text}</p>
           ) : null}
         </>
       )}

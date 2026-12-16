@@ -99,7 +99,7 @@ export function OnboardingWizard({ state }: { state: OnboardingState }) {
               setDismissed(true);
               router.refresh();
             }}
-            className="rounded-sm border border-border bg-surface px-s3 py-s1.5 text-[12.5px] font-semibold text-ink-900 hover:border-pine-300"
+            className="rounded-sm border border-border bg-surface px-s3 py-s1.5 text-[12.5px] font-semibold text-ink-900 hover:border-primary"
           >
             Dismiss
           </button>

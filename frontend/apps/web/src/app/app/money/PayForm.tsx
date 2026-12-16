@@ -19,14 +19,16 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   cheque: "Cheque",
 };
 
-export function paymentLearnerChoices<T extends { name: string; class: string | null; admission_no: string }>(
+export function paymentLearnerChoices<T extends { name: string; class: string | null; stream?: string | null; admission_no: string }>(
   learners: readonly T[],
   query: string,
   classFilter: string,
+  streamFilter = "",
 ): T[] {
   const needle = query.trim().toLowerCase();
   const filtered = learners.filter((learner) =>
     (!classFilter || learner.class === classFilter) &&
+    (!streamFilter || learner.stream === streamFilter) &&
     (!needle || `${learner.name} ${learner.admission_no}`.toLowerCase().includes(needle)),
   );
   return filtered.slice(0, INITIAL_LEARNER_LIMIT);
@@ -74,6 +76,7 @@ export function PayForm({
   );
   const [learnerQuery, setLearnerQuery] = useState("");
   const [classFilter, setClassFilter] = useState("");
+  const [streamFilter, setStreamFilter] = useState("");
   const [amount, setAmount] = useState("");
   const [resetKey, setResetKey] = useState(0);
 
@@ -87,12 +90,17 @@ export function PayForm({
   const learner = learners.find((l) => l.id === learnerId);
   const learnerBalanceCents = learner ? balances[learner.id] : undefined;
   const classNames = [...new Set(learners.map((l) => l.class).filter((value): value is string => Boolean(value)))].sort();
-  const baseChoices = paymentLearnerChoices(learners, learnerQuery, classFilter);
+  const streamNames = [...new Set(learners
+    .filter((l) => !classFilter || l.class === classFilter)
+    .map((l) => l.stream)
+    .filter((value): value is string => Boolean(value)))].sort();
+  const baseChoices = paymentLearnerChoices(learners, learnerQuery, classFilter, streamFilter);
   const learnerChoices = learner && !baseChoices.some((c) => c.id === learner.id)
     ? [learner, ...baseChoices.slice(0, INITIAL_LEARNER_LIMIT - 1)]
     : baseChoices;
   const filteredLearnerCount = learners.filter((candidate) =>
     (!classFilter || candidate.class === classFilter) &&
+    (!streamFilter || candidate.stream === streamFilter) &&
     (!learnerQuery.trim() || `${candidate.name} ${candidate.admission_no}`.toLowerCase().includes(learnerQuery.trim().toLowerCase())),
   ).length;
   const amountNum = Number((amount || "").replace(/,/g, ""));
@@ -131,7 +139,7 @@ export function PayForm({
           hint: "Pick the learner this payment is for.",
           content: (
             <div className="grid gap-2.5">
-              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_160px]">
                 <label className="grid gap-1 text-[12px] font-medium text-muted">
                   Search learner
                   <input
@@ -146,11 +154,23 @@ export function PayForm({
                   Class
                   <select
                     value={classFilter}
-                    onChange={(event) => { setClassFilter(event.target.value); setLearnerId(""); }}
+                    onChange={(event) => { setClassFilter(event.target.value); setStreamFilter(""); setLearnerId(""); }}
                     className="h-10 rounded-[10px] border border-border bg-surface px-3 text-[13px] font-normal text-ink-950 outline-none focus:border-ink-950"
                   >
                     <option value="">All classes</option>
                     {classNames.map((className) => <option key={className} value={className}>{className}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-[12px] font-medium text-muted">
+                  Stream
+                  <select
+                    value={streamFilter}
+                    onChange={(event) => { setStreamFilter(event.target.value); setLearnerId(""); }}
+                    disabled={streamNames.length === 0}
+                    className="h-10 rounded-[10px] border border-border bg-surface px-3 text-[13px] font-normal text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60"
+                  >
+                    <option value="">{streamNames.length ? "All streams" : "No streams"}</option>
+                    {streamNames.map((stream) => <option key={stream} value={stream}>{stream}</option>)}
                   </select>
                 </label>
               </div>
@@ -243,7 +263,7 @@ export function PayForm({
                     onClick={() => { setMethod(m); setPendingVerification(m === "bank" || m === "cheque"); }}
                     aria-pressed={method === m}
                     className={`min-h-12 rounded-pill px-4 text-[13px] font-semibold ${
-                      method === m ? "bg-primary text-on-primary" : "border border-border bg-surface text-text hover:bg-paper-100"
+                      method === m ? "bg-primary text-on-primary" : "border border-border bg-surface text-ink-950 hover:bg-paper-100"
                     }`}
                   >
                     {METHOD_LABELS[m]}

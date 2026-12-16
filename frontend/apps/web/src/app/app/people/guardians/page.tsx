@@ -18,7 +18,7 @@ export default async function GuardiansPage() {
   if (!(role === "admin" || role === "principal")) redirect("/app/people");
 
   const guardians = await getGuardians();
-  const learners = await getLearners();
+  const learners = await getLearners(5000);
   const data = guardians && !("error" in guardians) ? guardians : null;
   const total = data ? Number(data.stats.total) : 0;
   const wa = data ? Number(data.stats.wa) : 0;

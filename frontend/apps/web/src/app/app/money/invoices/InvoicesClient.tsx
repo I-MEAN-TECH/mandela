@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button, Card, CardHead, DataTable, Meter, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
 import {
   adjustInvoiceItemAction,
@@ -439,7 +440,7 @@ export function AddItemForm({
   learners,
   classes,
 }: {
-  learners: { id: string; name: string; sub: string; billed?: boolean }[];
+  learners: (LearnerOption & { billed?: boolean })[];
   classes: { id: number; name: string; learners: number }[];
 }) {
   const router = useRouter();
@@ -447,14 +448,9 @@ export function AddItemForm({
   const [mode, setMode] = useState<"learner" | "class">("learner");
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
-  const [learnerSearch, setLearnerSearch] = useState("");
+  const [learnerId, setLearnerId] = useState("");
   const [itemName, setItemName] = useState("");
   const [amountText, setAmountText] = useState("");
-
-  const filteredLearners = useMemo(() => {
-    const term = learnerSearch.trim().toLowerCase();
-    return (term ? learners.filter((learner) => `${learner.name} ${learner.sub}`.toLowerCase().includes(term)) : learners).slice(0, 60);
-  }, [learners, learnerSearch]);
 
   function submit(fd: FormData) {
     const name = itemName.trim();
@@ -487,7 +483,6 @@ export function AddItemForm({
       return;
     }
 
-    const learnerId = String(fd.get("learnerId") ?? "");
     if (!learnerId) return setErr("Choose the learner this bill is for.");
     setErr(null);
     start(async () => {
@@ -546,28 +541,13 @@ export function AddItemForm({
       <form action={submit} className="grid gap-s2">
         {mode === "learner" ? (
           <div>
-            <label className={labelCx} htmlFor="inv-learner">
-              Learner
-            </label>
-            <input
-              aria-label="Search learners"
-              value={learnerSearch}
-              onChange={(event) => setLearnerSearch(event.target.value)}
-              className={`${inputCx} mb-2`}
-              placeholder="Search by learner or class…"
+            <span className={labelCx}>Learner</span>
+            <FilteredLearnerSelect
+              learners={learners}
+              value={learnerId}
+              onChange={setLearnerId}
+              placeholder="Choose learner…"
             />
-            <select id="inv-learner" name="learnerId" className={inputCx} defaultValue="">
-              <option value="">Choose learner…</option>
-              {filteredLearners.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} — {l.sub}
-                  {l.billed === false ? " (unbilled)" : ""}
-                </option>
-              ))}
-            </select>
-            {filteredLearners.length === 60 ? (
-              <p className="mt-1 text-xs text-muted">Showing first 60 matches. Type more to narrow the list.</p>
-            ) : null}
           </div>
         ) : (
           <div>

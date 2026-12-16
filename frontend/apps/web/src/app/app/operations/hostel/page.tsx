@@ -52,6 +52,7 @@ export default async function HostelPage() {
       <HostelClient
         dorms={dorms}
         exeat={"exeat" in data ? data.exeat : []}
+        lastRollcall={"last_rollcall" in data ? data.last_rollcall : []}
         learners={roster}
       />
     </div>

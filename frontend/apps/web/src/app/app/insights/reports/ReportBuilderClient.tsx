@@ -166,7 +166,7 @@ export function ReportBuilderClient() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Type to filter rows…"
-            className="ml-2 w-56 rounded-sm border border-border bg-surface px-3 py-2 text-sm focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100"
+            className="ml-2 w-56 rounded-sm border border-border bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </label>
         <p className="text-[12px] text-muted">

@@ -15,7 +15,7 @@ export default async function PayrollDashPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
-  if (!["admin", "principal", "bursar", "hr"].includes(me.principal.role ?? "")) redirect("/app");
+  if (!["admin", "principal", "bursar"].includes(me.principal.role ?? "")) redirect("/app");
 
   const dash = await getPayrollDashboard();
   if (!("ok" in dash) || !dash.ok) {
@@ -61,7 +61,7 @@ export default async function PayrollDashPage() {
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <ExportCsv month={dash.month} />
         <ProrateButton period={dash.month} />
-        <Link href="/app/money/payroll" className="text-[13px] font-semibold text-pine-700 underline-offset-4 hover:underline">
+        <Link href="/app/money/payroll" className="text-[13px] font-semibold text-ok underline-offset-4 hover:underline">
           Open payroll runs &amp; contracts →
         </Link>
       </div>

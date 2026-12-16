@@ -402,7 +402,7 @@ function StaffHome({
                 <Link
                   key={a.href}
                   href={a.href}
-                  className="flex min-h-[48px] items-center justify-between rounded-sm border border-paper-200 px-4 py-3 text-[13.5px] font-semibold text-text transition-all hover:-translate-y-px hover:bg-paper-50 hover:shadow-1"
+                  className="flex min-h-[48px] items-center justify-between rounded-sm border border-paper-200 px-4 py-3 text-[13.5px] font-semibold text-ink-950 transition-all hover:-translate-y-px hover:bg-paper-50 hover:shadow-1"
                 >
                   {a.label}
                   <span aria-hidden>

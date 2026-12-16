@@ -1,4 +1,4 @@
-import { requireSession, requireBootstrap, getPocketWallets, getLaundryCustody } from "@/lib/api";
+import { requireSession, requireBootstrap, getPocketWallets, getLaundryCustody, getLearners } from "@/lib/api";
 import { KpiCard, SerifHeader, Money } from "@mandela/ui";
 import { BedDouble, Sun, Users, Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -16,8 +16,9 @@ export default async function PocketPage() {
   if (me.principal.kind !== "staff") redirect("/app");
   if (!["admin", "bursar", "counter"].includes(me.principal.role ?? "")) redirect("/app");
 
-  const p = await getPocketWallets();
-  const l = await getLaundryCustody();
+  const [p, l, learnersRes] = await Promise.all([getPocketWallets(), getLaundryCustody(), getLearners(5000)]);
+  const learnerRows = "learners" in learnersRes ? learnersRes.learners : [];
+  const learnerById = new Map(learnerRows.map((x) => [x.id, x]));
   const wallets = p && "wallets" in p ? p.wallets : [];
   const laundry = l && "rows" in l ? l.rows : [];
   const total = wallets.reduce((a, x) => a + Number(x.balance_cents), 0);
@@ -45,7 +46,16 @@ export default async function PocketPage() {
       </div>
 
       <div className="mt-3.5">
-        <LaundryClient rows={laundry} boarders={boarders.map((w) => ({ id: w.learner_id, name: w.learner }))} outNow={outNow} />
+        <LaundryClient
+          rows={laundry}
+          boarders={boarders.map((w) => ({
+            id: w.learner_id,
+            name: w.learner,
+            class: learnerById.get(w.learner_id)?.class ?? null,
+            stream: learnerById.get(w.learner_id)?.stream ?? null,
+          }))}
+          outNow={outNow}
+        />
       </div>
     </>
   );

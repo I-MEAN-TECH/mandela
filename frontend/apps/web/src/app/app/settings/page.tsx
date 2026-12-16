@@ -16,6 +16,7 @@ export default async function SettingsPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
+  if (!(boot.nav[me.principal.role ?? ""] ?? []).includes("Settings")) redirect("/app");
   const settings = (await getSettings()) as SettingsData | { error: string };
   const canEdit = me.principal.role === "admin" || me.principal.role === "principal";
   // The audit feed is admin/principal — RLS (audit_read) enforces it in the DB;

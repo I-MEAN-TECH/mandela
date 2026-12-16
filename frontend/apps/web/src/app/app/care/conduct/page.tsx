@@ -12,7 +12,7 @@ export default async function ConductPage() {
   if (!["admin", "principal", "teacher"].includes(me.principal.role ?? "")) redirect("/app");
   await requireBootstrap();
 
-  const learners = await getLearners();
+  const learners = await getLearners(5000);
   const roster = learners.learners ?? [];
 
   return (

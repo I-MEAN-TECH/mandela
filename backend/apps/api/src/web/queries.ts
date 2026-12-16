@@ -200,7 +200,7 @@ export interface Bootstrap {
  * defaults, because the defaults are the product floor.
  */
 export const DEFAULT_NAV: Record<string, string[]> = {
-  admin: ["Overview", "Finances", "People", "Academics", "Operations", "Care", "Insights", "Settings"],
+  admin: ["Overview", "Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights", "Settings", "Homework", "Class"],
   bursar: ["Today", "Finances"],
   driver: ["Today", "Transport"],
   parent: ["Home", "Pay", "Homework", "Messages", "Profile"],
@@ -214,13 +214,39 @@ export const DEFAULT_NAV: Record<string, string[]> = {
   hod: ["Today", "Academics", "Exams", "People", "Insights"],
 };
 
-/** perm_matrix module_key → the sidebar tab it unlocks (nav labels come from
- * NAV_CHILDREN mapping; a grant adds the tab if the role lacks it). */
-export type NavigationGrant = { role: string; module_key: string };
+/** perm_matrix module_key → the sidebar tab it unlocks. */
+export const NAV_MODULE_TABS: Record<string, string> = {
+  today: "Today", money: "Finances", people: "People", academics: "Academics",
+  operations: "Operations", care: "Care", inbox: "Inbox", insights: "Insights", settings: "Settings",
+};
+const MAIN_MODULE_TABS = new Set(Object.values(NAV_MODULE_TABS));
+const MAIN_TAB_ORDER = ["Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights", "Settings"];
 
-/** Permission grants control data access, not sidebar visibility. */
-export function buildRoleNavigation(_grants: readonly NavigationGrant[]): Record<string, string[]> {
-  return Object.fromEntries(Object.entries(DEFAULT_NAV).map(([role, tabs]) => [role, [...tabs]]));
+export type NavigationGrant = { role: string; module_key: string; sees?: boolean };
+
+/**
+ * Sidebar visibility comes from perm_matrix 'sees': a false row hides that
+ * main tab, a true row adds it. Task tabs (Mark, Approve, Transport...) stay
+ * from DEFAULT_NAV. Admin always sees every module.
+ */
+export function buildRoleNavigation(grants: readonly NavigationGrant[]): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(DEFAULT_NAV).map(([role, defaults]) => {
+      if (role === "admin") return [role, [...defaults]];
+      const roleGrants = grants.filter((g) => g.role === role);
+      if (roleGrants.length === 0) return [role, [...defaults]];
+      const sees = new Map(roleGrants.map((g) => [g.module_key, g.sees !== false]));
+      const allowed = new Set<string>();
+      for (const [key, tab] of Object.entries(NAV_MODULE_TABS)) {
+        if (sees.get(key)) allowed.add(tab);
+      }
+      const tabs = defaults.filter((tab) => !MAIN_MODULE_TABS.has(tab) || allowed.has(tab));
+      for (const tab of MAIN_TAB_ORDER) {
+        if (allowed.has(tab) && !tabs.includes(tab)) tabs.push(tab);
+      }
+      return [role, tabs.length > 0 ? tabs : [defaults[0] ?? "Today"]];
+    }),
+  );
 }
 
 const DEFAULT_PRIME: Record<string, string> = {
@@ -248,10 +274,10 @@ export async function getBootstrap(dbName: string): Promise<Bootstrap> {
   // Nav per role: role defaults merged with perm_matrix 'sees' grants (the
   // admin's Settings → Permissions matrix can only ADD tabs; defaults hold).
   const grants = await db
-    .query<{ role: string; module_key: string }>(
-      `SELECT role::text AS role, module_key FROM perm_matrix WHERE sees`,
+    .query<{ role: string; module_key: string; sees: boolean }>(
+      `SELECT role::text AS role, module_key, sees FROM perm_matrix`,
     )
-    .catch(() => ({ rows: [] as { role: string; module_key: string }[] }));
+    .catch(() => ({ rows: [] as { role: string; module_key: string; sees: boolean }[] }));
   const nav = buildRoleNavigation(grants.rows);
   const s = await db.query<{
     name: string; tagline: string | null; motto: string | null;
@@ -1751,7 +1777,10 @@ export interface CreateStaffInput {
   medicalNotes?: string | null;
 }
 
-const STAFF_ROLES = ["admin", "principal", "teacher", "bursar", "counter", "driver"] as const;
+export const STAFF_ROLES = [
+  "admin", "principal", "teacher", "bursar", "counter", "driver",
+  "dorm_parent", "janitor", "librarian", "patron", "hod",
+] as const;
 
 /**
  * Create a staff row (admin/principal only). Auth stays better-auth's job —
@@ -6180,7 +6209,7 @@ export async function cancelDraftReportCard(
 // ---------------------------------------------------------------------------
 
 export interface UsersRolesData {
-  users: { staff_id: string; name: string; role: string; email: string | null; active: boolean; member_since: string | null; duties: number }[];
+  users: { staff_id: string; name: string; role: string; email: string | null; active: boolean; member_since: string | null; designation: string | null; department: string | null; duties: number }[];
 }
 
 export async function usersAndRoles(
@@ -6191,10 +6220,10 @@ export async function usersAndRoles(
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const rows = await c.query<{
       staff_id: string; name: string; role: string; email: string | null; active: boolean;
-      member_since: string | null; duties: string;
+      member_since: string | null; designation: string | null; department: string | null; duties: string;
     }>(
       `SELECT s.id::text AS staff_id, s.full_name AS name, s.role::text AS role, s.email, s.active,
-              s.created_at::text AS member_since,
+              s.created_at::text AS member_since, s.designation, s.department,
               (SELECT COUNT(*)::text FROM staff_duty d WHERE d.staff_id = s.id AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)) AS duties
        FROM staff s ORDER BY s.role, s.full_name`
     );
@@ -6259,21 +6288,24 @@ export async function setPermCell(
 ): Promise<{ ok: true }> {
   if (principal.role !== "admin") throw new Error("only the admin edits the matrix");
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const sets: string[] = [];
-    const vals: unknown[] = [];
-    if (input.owns !== undefined) { sets.push(`owns = $${vals.length + 3}`); vals.push(input.owns); }
-    if (input.sees !== undefined) { sets.push(`sees = $${vals.length + 3}`); vals.push(input.sees); }
-    if (input.landing !== undefined) { sets.push(`landing = $${vals.length + 3}`); vals.push(input.landing); }
-    if (!sets.length) return { ok: true as const };
+    if (input.owns === undefined && input.sees === undefined && input.landing === undefined) return { ok: true as const };
     if (input.landing) {
       // One landing tab per role: clear the others first.
       await c.query(`UPDATE perm_matrix SET landing = false WHERE role = $1::user_role AND module_key <> $2`,
         [input.role, input.moduleKey]);
     }
+    // Upsert: any role × module cell is editable, even if no row existed yet.
     await c.query(
-      `UPDATE perm_matrix SET ${sets.join(', ')}, updated_by = $1, updated_at = now()
-       WHERE module_key = $2 AND role = $3::user_role`,
-      [principal.userId, input.moduleKey, input.role, ...vals],
+      `INSERT INTO perm_matrix (module_key, role, owns, sees, landing, updated_by, updated_at)
+       VALUES ($2, $3::user_role, COALESCE($4::boolean, false), COALESCE($5::boolean, true),
+               COALESCE($6::boolean, false), $1, now())
+       ON CONFLICT (module_key, role) DO UPDATE SET
+         owns = COALESCE($4::boolean, perm_matrix.owns),
+         sees = COALESCE($5::boolean, perm_matrix.sees),
+         landing = COALESCE($6::boolean, perm_matrix.landing),
+         updated_by = $1, updated_at = now()`,
+      [principal.userId, input.moduleKey, input.role,
+       input.owns ?? null, input.sees ?? null, input.landing ?? null],
     );
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
@@ -7358,7 +7390,7 @@ export async function setRepairState(
 
 // ------------------------------ ㉓ Hostel -----------------------------------
 export interface HostelData {
-  dorms: { id: string; name: string; kind: string; capacity: number; occupied: number; dorm_parent_name: string | null }[];
+  dorms: { id: string; name: string; kind: string; capacity: number; occupied: number; dorm_parent_name: string | null; learners: { id: string; name: string }[] }[];
   boarders: number;
   exeat: { id: string; learner: string; dorm: string | null; reason: string; state: string; guardian_consent: boolean }[];
   last_rollcall: { night: string; present: number; total: number }[];
@@ -7372,7 +7404,10 @@ export async function hostelOverview(
     const dorms = await c.query<HostelData["dorms"][number]>(
       `SELECT d.id::text, d.name, d.kind, d.capacity,
               (SELECT COUNT(*) FROM dorm_allocation da WHERE da.dorm_id = d.id AND da.active)::int AS occupied,
-              st.full_name AS dorm_parent_name
+              st.full_name AS dorm_parent_name,
+              COALESCE((SELECT json_agg(json_build_object('id', l.id::text, 'name', l.first_name || ' ' || l.last_name) ORDER BY l.first_name, l.last_name)
+                        FROM dorm_allocation da JOIN learner l ON l.id = da.learner_id
+                        WHERE da.dorm_id = d.id AND da.active), '[]'::json) AS learners
        FROM dorm d LEFT JOIN staff st ON st.id = d.dorm_parent
        ORDER BY d.name`,
     );
@@ -8409,6 +8444,37 @@ export async function storeOverview(
       low_count: Number(k.rows[0]!.low),
       stock_value_cents: k.rows[0]!.value,
     };
+  });
+}
+
+export async function createStoreItem(
+  dbName: string,
+  principal: Extract<Principal, { kind: "staff" }>,
+  input: { name: string; category: string; qtyOnHand: number; lowStockThreshold: number; unitPriceCents: number },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (!["admin", "principal", "bursar", "janitor", "patron", "dorm_parent", "librarian", "counter"].includes(principal.role ?? "")) {
+    return { ok: false, error: "Your role cannot add store items" };
+  }
+  if (input.name.trim().length < 2) return { ok: false, error: "Item name is required" };
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    const r = await c.query<{ id: string }>(
+      `INSERT INTO stock_item (name, category, qty_on_hand, low_stock_threshold, unit_price)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id::text`,
+      [input.name.trim(), input.category.trim() || "general", input.qtyOnHand, input.lowStockThreshold, input.unitPriceCents],
+    );
+    const id = r.rows[0]!.id;
+    if (input.qtyOnHand > 0) {
+      await c.query(
+        `INSERT INTO stock_movement (item_id, delta, by_staff, note) VALUES ($1, $2, $3, 'Opening stock')`,
+        [id, input.qtyOnHand, principal.userId],
+      );
+    }
+    await c.query(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
+       VALUES ($1, 'staff', 'store.item.create', 'stock_item', $2, $3)`,
+      [principal.userId, id, JSON.stringify(input)],
+    );
+    return { ok: true as const, id };
   });
 }
 
@@ -10188,6 +10254,8 @@ const ROLE_LABELS: Record<string, string> = {
 /** Module key → the app route it opens (mirrors AppShell's tabToHref). */
 const MODULE_PATH: Record<string, string> = {
   today: "/app",
+  care: "/app/care",
+  inbox: "/app/inbox",
   people: "/app/people",
   money: "/app/money",
   academics: "/app/academics",

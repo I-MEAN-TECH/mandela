@@ -54,10 +54,11 @@ const MODULES = [
 
 export default async function AcademicsPage() {
   const me = await requireSession();
-  await requireBootstrap();
+  const boot = await requireBootstrap();
   if (me.principal.kind !== "staff") redirect("/app");
 
   const role = me.principal.role ?? "";
+  if (!(boot.nav[role] ?? []).includes("Academics")) redirect("/app");
   const isLeader = ["admin", "principal"].includes(role);
   const visible = MODULES.filter(
     (m) => (!m.roles || m.roles.includes(role)) && !m.excludedRoles?.includes(role),

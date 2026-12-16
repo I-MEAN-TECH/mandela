@@ -98,7 +98,7 @@ export function TemplatePreview({
           </div>
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2 text-[12.5px] text-ink-900">
-              <input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} className="accent-pine-700" />
+              <input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} className="accent-primary" />
               Sample data
             </label>
             <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>

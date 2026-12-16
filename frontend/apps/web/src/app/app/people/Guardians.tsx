@@ -189,7 +189,7 @@ export function Guardians({ initial, learners }: { initial: GuardianDirectoryDat
                     }}
                     className={`min-h-[34px] rounded-full px-3 text-[12px] font-semibold transition-colors ${
                       waFilter === chip.id
-                        ? "bg-pine-700 text-white"
+                        ? "bg-primary text-white"
                         : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                     }`}
                   >
@@ -264,7 +264,7 @@ export function Guardians({ initial, learners }: { initial: GuardianDirectoryDat
                       <span className="flex items-center gap-1">
                         <Link
                           href={`/app/people/guardians/${g.id}`}
-                          className="inline-flex min-h-[36px] items-center rounded-pill px-3 text-[12.5px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4"
+                          className="inline-flex min-h-[36px] items-center rounded-pill px-3 text-[12.5px] font-semibold text-ok underline decoration-paper-300 underline-offset-4"
                         >
                           View
                         </Link>
@@ -317,7 +317,7 @@ export function Guardians({ initial, learners }: { initial: GuardianDirectoryDat
                           <span className="inline-flex items-center gap-1">
                             <Link
                               href={`/app/people/guardians/${g.id}`}
-                              className="inline-flex min-h-[32px] items-center rounded-pill px-2.5 text-[12.5px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4"
+                              className="inline-flex min-h-[32px] items-center rounded-pill px-2.5 text-[12.5px] font-semibold text-ok underline decoration-paper-300 underline-offset-4"
                             >
                               View
                             </Link>
@@ -493,7 +493,7 @@ function EditGuardianDialog({
                   onClick={() => setRelationship(v)}
                   className={`inline-flex min-h-[36px] items-center rounded-full px-4 text-[12.5px] font-semibold capitalize transition-colors ${
                     relationship === v
-                      ? "bg-pine-700 text-white"
+                      ? "bg-primary text-white"
                       : "border border-border bg-surface text-ink-600 hover:bg-paper-100"
                   }`}
                 >

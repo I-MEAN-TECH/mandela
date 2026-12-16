@@ -107,7 +107,7 @@ export function ArchiveClient({ data, canEdit, canDelete }: {
               type="button"
               onClick={() => setDept(d.key)}
               className={`rounded-pill px-4 py-2 text-[12.5px] font-semibold transition-colors ${
-                active ? "bg-pine-700 text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"
+                active ? "bg-primary text-white" : "border border-paper-300 text-ink-600 hover:bg-paper-100"
               }`}
             >
               {d.label}
@@ -152,7 +152,7 @@ export function ArchiveClient({ data, canEdit, canDelete }: {
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search name, barcode, author, location…"
                 aria-label="Search the register"
-                className="h-9 min-w-[220px] flex-1 rounded-sm border border-paper-300 bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-pine-400"
+                className="h-9 min-w-[220px] flex-1 rounded-sm border border-paper-300 bg-surface px-3 text-[13px] text-ink-950 outline-none focus:border-primary"
               />
               <select
                 aria-label="Filter by condition"
@@ -201,7 +201,7 @@ export function ArchiveClient({ data, canEdit, canDelete }: {
                       {canEdit ? (
                         <td className="py-2 text-right">
                           <span className="inline-flex gap-2">
-                            <button type="button" onClick={() => openEdit(r)} className="text-[12px] font-semibold text-pine-700 hover:underline">Edit</button>
+                            <button type="button" onClick={() => openEdit(r)} className="text-[12px] font-semibold text-ok hover:underline">Edit</button>
                             {del ? (
                               <button type="button" onClick={() => del(r)} className="text-[12px] font-semibold text-danger hover:underline">Delete</button>
                             ) : null}
@@ -233,7 +233,7 @@ export function ArchiveClient({ data, canEdit, canDelete }: {
 function ConditionPill({ v }: { v: string }) {
   const tone =
     v === "good" ? "bg-ok/10 text-ok"
-    : v === "worn" ? "bg-amber-100 text-amber-900"
+    : v === "worn" ? "bg-warn-bg text-warn"
     : v === "broken" ? "bg-orange-100 text-orange-900"
     : "bg-danger/10 text-danger";
   return <span className={`inline-block rounded-pill px-2 py-0.5 text-[11px] font-bold ${tone}`}>{v}</span>;
@@ -354,7 +354,7 @@ function AssetForm({ dept, row, scanRef, onClose, onSaved }: {
               autoFocus
               className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 font-mono text-[13.5px]"
             />
-            {scanMsg ? <p className="mt-1 text-[12px] font-semibold text-pine-700">{scanMsg}</p> : null}
+            {scanMsg ? <p className="mt-1 text-[12px] font-semibold text-ok">{scanMsg}</p> : null}
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="as-name">{isLibrary ? "Title *" : "Name *"}</label>

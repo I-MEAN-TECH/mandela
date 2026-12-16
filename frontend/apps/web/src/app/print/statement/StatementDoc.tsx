@@ -21,8 +21,8 @@ export function StatementDoc({ data }: { data: LearnerTermStatement }) {
 
   return (
     <div data-doc className="mx-auto max-w-[780px] bg-surface px-10 py-8">
-      <header className="border-b-2 border-pine-700 pb-4">
-        <p className="font-display text-[22px] font-bold tracking-tight text-pine-800">{school.name}</p>
+      <header className="border-b-2 border-primary pb-4">
+        <p className="font-display text-[22px] font-bold tracking-tight text-ok">{school.name}</p>
         {contacts ? <p className="mt-1 text-[11.5px] text-ink-500">{contacts}</p> : null}
       </header>
 
@@ -61,7 +61,7 @@ export function StatementDoc({ data }: { data: LearnerTermStatement }) {
           ))}
         </tbody>
         <tfoot>
-          <tr className="border-t-2 border-pine-700">
+          <tr className="border-t-2 border-primary">
             <td className="py-2 font-semibold text-ink-950">Total</td>
             <td className="numeral py-2 text-right font-semibold text-ink-950"><Money cents={data.billed_cents} /></td>
             <td className="numeral py-2 text-right font-semibold text-ink-950"><Money cents={data.paid_cents} /></td>
@@ -111,7 +111,7 @@ export function StatementDoc({ data }: { data: LearnerTermStatement }) {
         <button
           type="button"
           onClick={() => window.print()}
-          className="h-10 rounded-pill bg-pine-700 px-5 text-[13px] font-semibold text-white hover:opacity-90"
+          className="h-10 rounded-pill bg-primary px-5 text-[13px] font-semibold text-white hover:opacity-90"
         >
           Print / Save as PDF
         </button>

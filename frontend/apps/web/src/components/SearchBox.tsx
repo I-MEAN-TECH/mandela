@@ -14,8 +14,8 @@ import { ArrowRight } from "lucide-react";
  */
 
 const KIND_STYLE: Record<SearchHit["kind"], string> = {
-  learner: "bg-pine-100 text-pine-800",
-  staff: "bg-lime-100 text-pine-800",
+  learner: "bg-primary-soft text-ok",
+  staff: "bg-primary-soft text-ok",
   guardian: "bg-paper-200 text-ink-700",
   receipt: "bg-ok-bg text-ok",
 };
@@ -77,13 +77,13 @@ export function SearchBox() {
           aria-expanded={showPanel}
           aria-controls="search-results"
           aria-autocomplete="list"
-          className="h-10 w-full rounded-pill border border-border bg-paper-50 pl-4 pr-10 text-[13px] text-text transition-[background-color,border-color,box-shadow] duration-150 placeholder:text-ink-400 hover:border-paper-400 focus:border-pine-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-pine-100"
+          className="h-10 w-full rounded-pill border border-border bg-paper-50 pl-4 pr-10 text-[13px] text-ink-950 transition-[background-color,border-color,box-shadow] duration-150 placeholder:text-ink-400 hover:border-paper-400 focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary"
         />
         <svg
           viewBox="0 0 24 24"
           className={cn(
             "pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2",
-            loading ? "animate-spin text-pine-600" : "text-ink-500",
+            loading ? "animate-spin text-primary" : "text-ink-500",
           )}
           fill="none"
           stroke="currentColor"

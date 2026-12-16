@@ -87,25 +87,14 @@ export function deriveAmbient(theme: ThemeInput | null | undefined): Record<stri
 
   // Accessory ramps (avatars, chips, chart bars, meters, focus rings, the
   // vivid button) — remapped so EVERYTHING wears the school's hue. Contrast
-  // pairs move together (lime-100 bg ↔ pine-800 text), so AA holds.
+  // pairs move together (accent bg ↔ primary text), so AA holds.
   const ramp: [string, string][] = [
-    ["lime-100", mix("#ffffff", p, 0.14)],
-    ["lime-300", mix("#ffffff", p, 0.55)],
-    ["lime-400", mix("#ffffff", p, 0.72)],
-    ["lime-500", p],
-    ["lime-600", mix(p, "#000000", 0.15)],
-    ["lime-700", mix(p, "#000000", 0.35)],
+    ["primary-soft", mix("#ffffff", p, 0.12)],
+    ["accent", mix("#ffffff", p, 0.72)],
+    ["accent-2", mix(p, "#000000", 0.15)],
+    ["accent-hover", mix("#ffffff", p, 0.55)],
+    ["accent-soft", mix("#ffffff", p, 0.14)],
     ["on-accent", "#ffffff"],
-    ["pine-100", mix("#ffffff", p, 0.12)],
-    ["pine-200", mix("#ffffff", p, 0.24)],
-    ["pine-300", mix("#ffffff", p, 0.45)],
-    ["pine-400", mix("#ffffff", p, 0.6)],
-    ["pine-500", mix("#ffffff", p, 0.35)],
-    ["pine-600", p],
-    ["pine-700", mix(p, "#000000", 0.15)],
-    ["pine-800", mix(p, "#000000", 0.3)],
-    ["pine-900", mix(p, "#000000", 0.45)],
-    ["pine-950", mix(p, "#000000", 0.6)],
   ];
   for (const [k, v] of ramp) if (!isHex6(theme[k])) out[k] = v;
   return out;

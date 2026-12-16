@@ -1,12 +1,14 @@
-import { requireSession, getLaundryCustody, recordLaundryMoveAction } from "@/lib/api";
+import { requireSession, getLaundryCustody, recordLaundryMoveAction, getLearners } from "@/lib/api";
 import { SerifHeader, Card, CardHead, EmptyState, StatusPill, Reveal } from "@mandela/ui";
 import { AppLiveBar } from "../LiveBar";
 import { LaundryMoveForm } from "@/app/app/laundry/LaundryMoveForm";
 
 export default async function LaundryPage() {
   await requireSession();
-  const res = await getLaundryCustody();
+  const [res, learnersRes] = await Promise.all([getLaundryCustody(), getLearners(5000)]);
   const rows = "rows" in res ? res.rows : [];
+  const learnerRows = "learners" in learnersRes ? learnersRes.learners : [];
+  const learnerOptions = learnerRows.map((x) => ({ id: x.id, name: x.name, class: x.class, stream: x.stream ?? null }));
 
   return (
     <div>
@@ -18,7 +20,7 @@ export default async function LaundryPage() {
       />
 
       <div className="mt-s7 grid gap-s5">
-        <LaundryMoveForm action={recordLaundryMoveAction} />
+        <LaundryMoveForm action={recordLaundryMoveAction} learners={learnerOptions} />
 
         <Reveal delay={60}>
           <Card>

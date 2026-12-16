@@ -98,7 +98,7 @@ export function RegisterClient() {
   }
 
   const inputCls =
-    "h-12 w-full rounded-sm border border-paper-300 bg-surface px-4 text-[14px] text-text outline-none transition-colors placeholder:text-ink-300 focus:border-primary";
+    "h-12 w-full rounded-sm border border-paper-300 bg-surface px-4 text-[14px] text-ink-950 outline-none transition-colors placeholder:text-ink-300 focus:border-primary";
 
   return (
     <div className="w-full max-w-md" data-testid="register-client">
@@ -135,7 +135,7 @@ export function RegisterClient() {
           </div>
           <p className="mt-s4 text-[12.5px] text-muted">
             Already have an account?{" "}
-            <a href="/login" className="font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4 hover:decoration-primary">Sign in</a>
+            <a href="/login" className="font-semibold text-ok underline decoration-paper-300 underline-offset-4 hover:decoration-primary">Sign in</a>
           </p>
         </>
       ) : null}
@@ -189,8 +189,8 @@ export function RegisterClient() {
                 <span className="microlabel">School name</span>
                 <input className={inputCls} value={schoolName} onChange={(e) => setSchoolName(e.target.value)} placeholder="e.g. Mandela Junior School" />
               </label>
-              <label className="flex min-h-[44px] items-center gap-3 text-[13.5px] text-text">
-                <input type="checkbox" className="h-5 w-5 accent-pine-700" checked={alsoPrincipal} onChange={(e) => setAlsoPrincipal(e.target.checked)} />
+              <label className="flex min-h-[44px] items-center gap-3 text-[13.5px] text-ink-950">
+                <input type="checkbox" className="h-5 w-5 accent-primary" checked={alsoPrincipal} onChange={(e) => setAlsoPrincipal(e.target.checked)} />
                 I am also the principal
               </label>
             </div>
@@ -207,7 +207,7 @@ export function RegisterClient() {
             >
               {door === "staff" ? "Continue" : busy ? "Working…" : "Set up the school"}
             </Button>
-            <button type="button" className="text-[12.5px] font-semibold text-muted underline underline-offset-4 hover:text-text" onClick={() => { setStep("door"); setError(null); }}>
+            <button type="button" className="text-[12.5px] font-semibold text-muted underline underline-offset-4 hover:text-ink-950" onClick={() => { setStep("door"); setError(null); }}>
               Back
             </button>
           </div>
@@ -248,7 +248,7 @@ export function RegisterClient() {
               <Button onClick={submitStaff} disabled={busy || code.trim().length < 6} data-testid="join-button">
                 {busy ? "Joining…" : "Join the school"}
               </Button>
-              <button type="button" className="text-[12.5px] font-semibold text-muted underline underline-offset-4 hover:text-text" onClick={() => { setStep("account"); setError(null); }}>
+              <button type="button" className="text-[12.5px] font-semibold text-muted underline underline-offset-4 hover:text-ink-950" onClick={() => { setStep("account"); setError(null); }}>
                 Back
               </button>
             </div>
@@ -271,7 +271,7 @@ export function RegisterClient() {
                 <span className="numeral text-[22px] font-semibold tracking-[0.08em] text-ink-950" data-testid="new-join-code">{newCode}</span>
                 <button
                   type="button"
-                  className="ml-auto text-[12px] font-semibold text-pine-700 underline decoration-paper-300 underline-offset-4 hover:decoration-primary"
+                  className="ml-auto text-[12px] font-semibold text-ok underline decoration-paper-300 underline-offset-4 hover:decoration-primary"
                   onClick={() => navigator.clipboard?.writeText(newCode).catch(() => undefined)}
                 >
                   Copy

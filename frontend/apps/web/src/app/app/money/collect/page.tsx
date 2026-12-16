@@ -18,7 +18,7 @@ export default async function CollectPaymentPage({ searchParams }: { searchParam
   const [payments, invoices, learners] = await Promise.all([
     getPayments({ page: 0, pageSize: 25 }),
     getInvoices(),
-    getLearners(),
+    getLearners(5000),
   ]);
   const learnerBalances = "error" in invoices
     ? {}

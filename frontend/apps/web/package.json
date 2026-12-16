@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test:navigation": "tsx src/app/app/navModules.test.ts",
     "test:filtered-learner-select": "tsx src/components/FilteredLearnerSelect.test.tsx",
+    "test:filtered-staff-select": "tsx src/components/FilteredStaffSelect.test.tsx",
     "test:care-conduct": "tsx src/app/app/care/conduct/ConductClient.test.tsx",
     "test:admin-overview": "tsx src/app/app/termCollections.test.ts",
     "test:api-errors": "tsx src/lib/apiErrors.test.ts",

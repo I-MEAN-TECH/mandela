@@ -88,7 +88,7 @@ export function AssessmentCapture({
             onClick={() => pickArea(a.code)}
             aria-pressed={areaCode === a.code}
             className={`h-9 rounded-pill px-3.5 text-[12.5px] font-semibold ${
-              areaCode === a.code ? "bg-primary text-on-primary" : "border border-border bg-surface text-text hover:bg-paper-100"
+              areaCode === a.code ? "bg-primary text-on-primary" : "border border-border bg-surface text-ink-950 hover:bg-paper-100"
             }`}
           >
             {a.name}

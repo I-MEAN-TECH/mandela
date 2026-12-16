@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, X } from "lucide-react";
 import { Button, Card, CardHead, DataTable, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import { notifyToast } from "@/components/ToastHost";
 import {
   upsertContractAction,
@@ -674,7 +675,7 @@ export function ContractsCard({
 }: {
   contracts: ContractRow[];
   tscSeconded: { id: string; name: string; role: string; tsc_no: string | null }[];
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -850,22 +851,16 @@ export function ContractsCard({
           }}
         >
           <div>
-            <label htmlFor="ctr-staff" className={labelCx}>
+            <span className={labelCx}>
               {editingName ? `Editing contract (${editingName})` : "Staff *"}
-            </label>
-            <select
-              id="ctr-staff"
+            </span>
+            <FilteredStaffSelect
+              staff={staff}
               value={staffId}
-              onChange={(e) => setStaffId(e.target.value)}
-              required
+              onChange={setStaffId}
+              placeholder="Choose staff…"
               disabled={Boolean(editingName)}
-              className={inputCx}
-            >
-              <option value="">Choose staff…</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
+            />
           </div>
           <div>
             <label htmlFor="ctr-pop" className={labelCx}>Population</label>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, ChevronRight, Menu, X } from "lucide-react";
-import { iconForTab, NAV_CHILDREN, tabToHref } from "./navModules";
+import { childrenForRole, iconForTab, tabToHref } from "./navModules";
 
 function isCurrentPath(href: string, pathname: string): boolean {
   return (href.split(/[?#]/, 1)[0] ?? "") === pathname;
@@ -14,7 +14,7 @@ function destination(tabHref: string, childHref: string): string {
   return childHref.startsWith("#") ? `${tabHref}${childHref}` : childHref;
 }
 
-export function MobileNav({ tabs }: { tabs: string[] }) {
+export function MobileNav({ tabs, role }: { tabs: string[]; role: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
@@ -25,12 +25,12 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
   const activeTabName = useMemo(() => {
     const found = tabs.find((tab) => {
       const href = tabToHref(tab);
-      return isCurrentPath(href, pathname) || (NAV_CHILDREN[tab] ?? []).some((child) =>
+      return isCurrentPath(href, pathname) || childrenForRole(tab, role).some((child) =>
         isCurrentPath(destination(href, child.href), pathname),
       );
     });
     return found ?? null;
-  }, [pathname, tabs]);
+  }, [pathname, tabs, role]);
 
   useEffect(() => {
     setOpen(false);
@@ -62,13 +62,13 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
   const moreCurrent = useMemo(() => tabs.some((tab, index) => {
     if (index < 4) return false;
     const href = tabToHref(tab);
-    return isCurrentPath(href, pathname) || (NAV_CHILDREN[tab] ?? []).some((child) =>
+    return isCurrentPath(href, pathname) || childrenForRole(tab, role).some((child) =>
       isCurrentPath(destination(href, child.href), pathname),
     );
-  }), [pathname, tabs]);
+  }), [pathname, tabs, role]);
 
   const selectedHref = selectedTab ? tabToHref(selectedTab) : null;
-  const selectedChildren = selectedTab ? (NAV_CHILDREN[selectedTab] ?? []) : [];
+  const selectedChildren = selectedTab ? childrenForRole(selectedTab, role) : [];
 
   return (
     <>
@@ -93,7 +93,7 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
         <ul className="grid grid-cols-5 gap-1">
           {quickTabs.map((tab) => {
             const href = tabToHref(tab);
-            const active = isCurrentPath(href, pathname) || (NAV_CHILDREN[tab] ?? []).some((child) =>
+            const active = isCurrentPath(href, pathname) || childrenForRole(tab, role).some((child) =>
               isCurrentPath(destination(href, child.href), pathname),
             );
             return (
@@ -231,7 +231,7 @@ export function MobileNav({ tabs }: { tabs: string[] }) {
             <ul className="grid grid-cols-2 gap-2.5 overflow-y-auto p-3">
               {tabs.map((tab) => {
                 const href = tabToHref(tab);
-                const children = NAV_CHILDREN[tab] ?? [];
+                const children = childrenForRole(tab, role);
                 const active = activeTabName === tab;
 
                 if (children.length === 0) {

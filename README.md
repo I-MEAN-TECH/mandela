@@ -51,7 +51,7 @@ The API runs on `http://localhost:4000`. A quick check: `curl http://localhost:4
 Start the web app in a second terminal:
 
 ```bash
-cd frontend/apps/web && npx next dev -p 3000
+pnpm --filter @mandela/web dev
 ```
 
 Open `http://localhost:3000/login`. Use the local demo staff account created by `pnpm seed:demo`. Demo data and demo passwords are for local development only.

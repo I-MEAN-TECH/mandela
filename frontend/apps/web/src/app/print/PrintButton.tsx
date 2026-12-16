@@ -11,7 +11,7 @@ export function PrintButton({ label = "Print / Save as PDF" }: { label?: string 
       <button
         type="button"
         onClick={() => window.print()}
-        className="h-11 rounded-sm bg-pine-700 px-6 text-[13.5px] font-semibold text-white hover:bg-pine-800"
+        className="h-11 rounded-sm bg-primary px-6 text-[13.5px] font-semibold text-white hover:bg-primary"
       >
         {label}
       </button>

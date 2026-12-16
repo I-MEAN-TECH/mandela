@@ -31,7 +31,7 @@ export default async function InboxPage() {
   const doneTasks = "error" in tsk ? [] : tsk.done;
   const staffUnavailable = dir !== null && "error" in dir;
   const staff = dir && !("error" in dir)
-    ? (dir.staff ?? []).filter((s) => s.active).map((s) => ({ id: s.id, name: s.full_name }))
+    ? (dir.staff ?? []).filter((s) => s.active).map((s) => ({ id: s.id, name: s.full_name, role: s.role, department: s.department ?? null }))
     : [];
 
   const oldest = pending.length > 0 ? Math.max(...pending.map((p) => p.age_days)) : null;

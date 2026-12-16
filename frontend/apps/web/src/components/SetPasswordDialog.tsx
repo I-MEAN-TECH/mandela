@@ -55,7 +55,7 @@ export function SetPasswordDialog({ onClose }: { onClose: () => void }) {
                 value={a}
                 onChange={(e) => setA(e.target.value)}
                 autoComplete="new-password"
-                className="mt-1.5 w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-sm focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100"
+                className="mt-1.5 w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </label>
             <label className="mt-3 block text-[13px] font-semibold text-ink-900">
@@ -65,7 +65,7 @@ export function SetPasswordDialog({ onClose }: { onClose: () => void }) {
                 value={b}
                 onChange={(e) => setB(e.target.value)}
                 autoComplete="new-password"
-                className="mt-1.5 w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-sm focus:border-pine-300 focus:outline-none focus:ring-2 focus:ring-pine-100"
+                className="mt-1.5 w-full rounded-sm border border-border bg-surface px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </label>
             {err ? (

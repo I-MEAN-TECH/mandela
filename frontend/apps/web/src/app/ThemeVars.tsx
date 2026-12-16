@@ -15,13 +15,10 @@
 import { deriveAmbient } from "@/lib/schoolTheme";
 
 const ALLOWED = new Set([
-  "primary", "primary-hover", "on-primary", "accent", "accent-hover",
-  "accent-soft", "on-accent", "brand-deep", "brand-deep-contrast", "deep-line",
+  "primary", "primary-hover", "primary-soft", "on-primary",
+  "accent", "accent-2", "accent-hover", "accent-soft", "on-accent",
+  "brand-deep", "brand-deep-contrast", "deep-line",
   "ring", "bg", "surface", "ambient-panel", "ok", "ok-bg",
-  // Accessory ramps — remapped as a set by deriveAmbient so avatars, chips,
-  // charts and meters follow the school hue with their contrast partners.
-  ...["100", "200", "300", "400", "500", "600", "700", "800", "900", "950"].map((s) => `pine-${s}`),
-  ...["100", "300", "400", "500", "600", "700"].map((s) => `lime-${s}`),
 ]);
 
 export function themeToStyle(theme: Record<string, string> | null | undefined):

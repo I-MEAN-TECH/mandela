@@ -96,7 +96,7 @@ export function InfirmaryClient({
                   {data.records.slice(0, 12).map((r) => (
                     <div key={r.id} className="flex items-center gap-s2 py-2 text-sm">
                       <StatusPill tone={r.kind === "allergy" ? "danger" : r.kind === "chronic" ? "warn" : "neutral"}>{r.kind}</StatusPill>
-                      <span className="font-medium text-text">{r.learner}</span>
+                      <span className="font-medium text-ink-950">{r.learner}</span>
                       <span className="text-muted">· {r.detail}</span>
                       {r.parent_declared ? <span className="text-[11px] text-ok">parent-declared</span> : null}
                     </div>
@@ -126,7 +126,7 @@ export function InfirmaryClient({
                   {data.visits.slice(0, 10).map((v) => (
                     <div key={v.id} className="flex flex-wrap items-center gap-s2 py-2 text-sm">
                       <span className="w-24 font-mono text-[11px] text-muted">{v.visited_on}</span>
-                      <span className="font-medium text-text">{v.learner}</span>
+                      <span className="font-medium text-ink-950">{v.learner}</span>
                       <span className="text-muted">· {v.complaint}{v.action ? ` · ${v.action}` : ""}{v.medication ? ` · ${v.medication}` : ""}</span>
                       {v.parent_notified ? <span className="text-[11px] text-ok">parent notified</span> : null}
                     </div>

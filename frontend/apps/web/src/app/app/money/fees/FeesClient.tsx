@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
+import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
 import {
   upsertFeeStructureAction,
@@ -46,7 +47,7 @@ export function FeesWorkbench({
   classes: { id: number; name: string }[];
   structures: FeeStructureRow[];
   optionalStructures: { id: number; name: string }[];
-  learners: { id: string; name: string }[];
+  learners: LearnerOption[];
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<"all" | "active" | "ready">("all");
@@ -540,15 +541,15 @@ export function LevyConsentDesk({
   learners,
 }: {
   structures: { id: number; name: string }[];
-  learners: { id: string; name: string }[];
+  learners: LearnerOption[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [learnerId, setLearnerId] = useState("");
 
   function submit(fd: FormData) {
     const structureId = Number(fd.get("structureId"));
-    const learnerId = String(fd.get("learnerId") ?? "");
     const choice = String(fd.get("choice") ?? "") as "granted" | "declined";
     if (!structureId || !learnerId || !choice) {
       setMsg({ ok: false, text: "Pick the levy, the learner, and what the parent said." });
@@ -595,13 +596,13 @@ export function LevyConsentDesk({
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label className={labelCx} htmlFor="cd-learner">Learner</label>
-              <select id="cd-learner" name="learnerId" className={inputCx}>
-                <option value="">Choose learner…</option>
-                {learners.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
+              <span className={labelCx}>Learner</span>
+              <FilteredLearnerSelect
+                learners={learners}
+                value={learnerId}
+                onChange={setLearnerId}
+                placeholder="Choose learner…"
+              />
             </div>
             <div>
               <label className={labelCx} htmlFor="cd-choice">Decision</label>
@@ -739,14 +740,14 @@ export function DiscountForm({ classes }: { classes: { id: number; name: string 
   );
 }
 
-export function PlanForm({ learners }: { learners: { id: string; name: string }[] }) {
+export function PlanForm({ learners }: { learners: LearnerOption[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [nParts, setNParts] = useState(3);
+  const [learnerId, setLearnerId] = useState("");
 
   function submit(fd: FormData) {
-    const learnerId = String(fd.get("learnerId") ?? "");
     const name = String(fd.get("name") ?? "").trim() || "Term plan";
     if (!learnerId) return setErr("Pick the learner this plan is for.");
     const parts = Array.from({ length: nParts }, (_, i) => {
@@ -779,13 +780,13 @@ export function PlanForm({ learners }: { learners: { id: string; name: string }[
       <form action={submit} className="grid gap-2.5">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div>
-            <label className={labelCx} htmlFor="plan-learner">Learner</label>
-            <select id="plan-learner" name="learnerId" className={inputCx} defaultValue="">
-              <option value="">Choose learner…</option>
-              {learners.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
+            <span className={labelCx}>Learner</span>
+            <FilteredLearnerSelect
+              learners={learners}
+              value={learnerId}
+              onChange={setLearnerId}
+              placeholder="Choose learner…"
+            />
           </div>
           <div>
             <label className={labelCx} htmlFor="plan-name">Plan name</label>

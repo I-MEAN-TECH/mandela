@@ -16,7 +16,7 @@ function kePhone(raw: string): boolean {
   return /^(?:254|0)?[17]\d{8}$/.test(d);
 }
 
-type Child = { id: string; name: string; admission_no: string; class: string | null };
+type Child = { id: string; name: string; admission_no: string; class: string | null; stream?: string | null };
 
 type Form = {
   fullName: string;
@@ -73,6 +73,20 @@ export function GuardianEnrollWizard({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [streamFilter, setStreamFilter] = useState("");
+
+  const classNames = useMemo(
+    () => [...new Set(learners.map((l) => l.class).filter((c): c is string => Boolean(c)))].sort(),
+    [learners],
+  );
+  const streamNames = useMemo(
+    () => [...new Set(learners
+      .filter((l) => !classFilter || l.class === classFilter)
+      .map((l) => l.stream)
+      .filter((s): s is string => Boolean(s)))].sort(),
+    [learners, classFilter],
+  );
 
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setF((prev) => ({ ...prev, [key]: value }));
@@ -80,11 +94,13 @@ export function GuardianEnrollWizard({
 
   const matches = useMemo(() => {
     const term = q.trim().toLowerCase();
-    if (!term) return learners;
-    return learners.filter((l) =>
-      `${l.name} ${l.admission_no} ${l.class ?? ""}`.toLowerCase().includes(term),
-    );
-  }, [learners, q]);
+    return learners.filter((l) => {
+      if (classFilter && l.class !== classFilter) return false;
+      if (streamFilter && l.stream !== streamFilter) return false;
+      if (term && !`${l.name} ${l.admission_no} ${l.class ?? ""} ${l.stream ?? ""}`.toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }, [learners, q, classFilter, streamFilter]);
 
   function toggleChild(id: string) {
     setPicked((prev) => {
@@ -182,7 +198,7 @@ export function GuardianEnrollWizard({
                 setStep(s.n);
               }}
               className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-[9px] px-2 text-[11.5px] font-semibold transition-colors ${
-                step === s.n ? "bg-pine-700 text-white" : "text-ink-600 hover:bg-surface"
+                step === s.n ? "bg-primary text-white" : "text-ink-600 hover:bg-surface"
               }`}
             >
               {s.icon}
@@ -317,20 +333,39 @@ export function GuardianEnrollWizard({
                 <p className="text-[12.5px] text-muted">
                   {picked.size} selected · siblings share one family row. You can link more later from the profile.
                 </p>
-                <div className="relative w-full sm:w-56">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <input
                     type="search"
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="Search learner or adm no…"
                     aria-label="Search learners"
-                    className="h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-[12.5px] text-ink-950 outline-none focus:border-ink-950"
+                    className="h-9 min-w-[150px] flex-1 rounded-[10px] border border-border bg-surface px-3 text-[12.5px] text-ink-950 outline-none focus:border-ink-950"
                   />
+                  <select
+                    value={classFilter}
+                    onChange={(e) => { setClassFilter(e.target.value); setStreamFilter(""); }}
+                    aria-label="Filter by class"
+                    className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950"
+                  >
+                    <option value="">All classes</option>
+                    {classNames.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    value={streamFilter}
+                    onChange={(e) => setStreamFilter(e.target.value)}
+                    disabled={streamNames.length === 0}
+                    aria-label="Filter by stream"
+                    className="h-9 rounded-[10px] border border-border bg-surface px-2 text-[12px] text-ink-950 outline-none focus:border-ink-950 disabled:opacity-60"
+                  >
+                    <option value="">{streamNames.length ? "All streams" : "No streams"}</option>
+                    {streamNames.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
                 </div>
               </div>
               <div className="max-h-[46vh] overflow-y-auto rounded-[12px] border border-border">
                 {matches.length === 0 ? (
-                  <p className="p-4 text-[12.5px] text-muted">No learner matches that search.</p>
+                  <p className="p-4 text-[12.5px] text-muted">No learner matches these filters.</p>
                 ) : (
                   <ul className="divide-y divide-paper-200">
                     {matches.map((l) => {
@@ -342,12 +377,12 @@ export function GuardianEnrollWizard({
                               type="checkbox"
                               checked={on}
                               onChange={() => toggleChild(l.id)}
-                              className="h-4 w-4 accent-pine-600"
+                              className="h-4 w-4 accent-primary"
                             />
                             <span className="min-w-0">
                               <span className="block truncate text-[13px] font-semibold text-ink-950">{l.name}</span>
                               <span className="text-[11.5px] text-muted">
-                                <span className="font-mono">{l.admission_no}</span> · {l.class ?? "No class"}
+                                <span className="font-mono">{l.admission_no}</span> · {l.class ?? "No class"}{l.stream ? ` · ${l.stream}` : ""}
                               </span>
                             </span>
                           </label>
@@ -358,7 +393,7 @@ export function GuardianEnrollWizard({
                                 name="primary-child"
                                 checked={primaryId === l.id}
                                 onChange={() => setPrimaryId(l.id)}
-                                className="h-3.5 w-3.5 accent-pine-600"
+                                className="h-3.5 w-3.5 accent-primary"
                               />
                               primary
                             </label>
@@ -384,7 +419,7 @@ export function GuardianEnrollWizard({
                     type="checkbox"
                     checked={f.waOptIn}
                     onChange={(e) => set("waOptIn", e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-pine-600"
+                    className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>
                     Opted into WhatsApp announcements
@@ -398,7 +433,7 @@ export function GuardianEnrollWizard({
                     type="checkbox"
                     checked={f.smsFallback}
                     onChange={(e) => set("smsFallback", e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-pine-600"
+                    className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>
                     Send an SMS when WhatsApp fails
