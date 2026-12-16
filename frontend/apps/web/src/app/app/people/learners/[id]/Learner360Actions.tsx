@@ -166,53 +166,70 @@ export function ClassMoveForm({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [toClassId, setToClassId] = useState("");
+  const [kind, setKind] = useState("promotion");
+  const [reason, setReason] = useState("");
+  const [key, setKey] = useState(0);
 
-  function submit(fd: FormData) {
-    const toClassId = Number(fd.get("toClassId"));
-    const kind = String(fd.get("kind") ?? "promotion");
-    const reason = String(fd.get("reason") ?? "").trim();
-    if (!toClassId || toClassId === currentClassId) {
-      setMsg({ ok: false, text: "Pick a different class." });
-      return;
-    }
-    if (kind !== "correction" && !reason) {
-      setMsg({ ok: false, text: "Promotions and transfers need a reason — corrections don't." });
-      return;
-    }
-    start(async () => {
-      const r = await moveLearnerClassAction({ learnerId, toClassId, kind, reason: reason || undefined });
-      const d = r.ok && r.data && typeof r.data === "object" ? (r.data as { from?: string; to?: string }) : null;
-      setMsg(r.ok ? { ok: true, text: `Moved: ${d?.from ?? "none"} → ${d?.to ?? "done"}` } : { ok: false, text: r.error ?? "Failed" });
-      if (r.ok) router.refresh();
+  async function submit() {
+    const id = Number(toClassId);
+    if (!id || id === currentClassId) return { error: "Pick a different class." };
+    if (kind !== "correction" && !reason.trim()) return { error: "Promotions and transfers need a reason — corrections don't." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await moveLearnerClassAction({ learnerId, toClassId: id, kind, reason: reason.trim() || undefined });
+        const d = r.ok && r.data && typeof r.data === "object" ? (r.data as { from?: string; to?: string }) : null;
+        setMsg(r.ok ? { ok: true, text: `Moved: ${d?.from ?? "none"} → ${d?.to ?? "done"}` } : { ok: false, text: r.error ?? "Failed" });
+        if (r.ok) router.refresh();
+        if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+        resolve(`Moved: ${d?.from ?? "none"} → ${d?.to ?? "done"}`);
+      });
     });
   }
 
   return (
-    <form
-      className="grid gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit(new FormData(e.currentTarget));
-      }}
-    >
-      <div className="grid grid-cols-2 gap-2">
-        <select name="toClassId" required className={inputCx}>
-          <option value="">Move to class…</option>
-          {classes.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-        <select name="kind" defaultValue="promotion" className={inputCx}>
-          <option value="promotion">promotion</option>
-          <option value="transfer">transfer</option>
-          <option value="correction">correction</option>
-        </select>
-      </div>
-      <input name="reason" placeholder="Reason (required for promotions & transfers)" maxLength={200} className={inputCx} />
-      <div className="flex items-center gap-2">
-        <Button type="submit" variant="secondary" disabled={pending}>{pending ? "Moving…" : "Move class"}</Button>
-        {msg ? <span className={`text-[11.5px] ${msg.ok ? "text-ok" : "text-danger"}`} role="status">{msg.text}</span> : null}
-      </div>
-    </form>
+    <Wizard
+      key={key}
+      doneTitle="Class moved"
+      doneHint="The learner's class is updated."
+      renderDoneActions={() => <Button size="sm" onClick={() => { setToClassId(""); setReason(""); setKey((k) => k + 1); }}>Move another</Button>}
+      steps={[
+        {
+          title: "Destination",
+          hint: "Where is the learner going?",
+          content: (
+            <div className="grid gap-2">
+              <select value={toClassId} onChange={(e) => setToClassId(e.target.value)} required className={inputCx}>
+                <option value="">Move to class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputCx}>
+                <option value="promotion">promotion</option>
+                <option value="transfer">transfer</option>
+                <option value="correction">correction</option>
+              </select>
+            </div>
+          ),
+          validate: () => {
+            const id = Number(toClassId);
+            if (!id) return "Pick a destination class.";
+            if (id === currentClassId) return "Pick a different class.";
+            return null;
+          },
+          answers: [{ label: "To class", value: classes.find((c) => String(c.id) === toClassId)?.name ?? toClassId }, { label: "Kind", value: kind }],
+        },
+        {
+          title: "Reason",
+          hint: "Required for promotions and transfers.",
+          content: (
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required for promotions & transfers)" maxLength={200} className={inputCx} />
+          ),
+          answers: [{ label: "Reason", value: reason || "—" }],
+        },
+      ]}
+      onConfirm={submit}
+    />
   );
 }
