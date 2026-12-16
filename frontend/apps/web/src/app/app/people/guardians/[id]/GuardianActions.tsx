@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@mandela/ui";
+import { Button, Wizard } from "@mandela/ui";
 import { FilteredLearnerSelect } from "@/components/FilteredLearnerSelect";
 import { linkGuardianAction, setGuardianActiveAction, unlinkGuardianAction } from "@/lib/api";
 
@@ -55,20 +55,23 @@ export function LinkChildForm({
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [learnerId, setLearnerId] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [key, setKey] = useState(0);
 
-  function submit(fd: FormData) {
-    const relationship = String(fd.get("relationship") ?? "").trim() || "guardian";
-    if (!learnerId) {
-      setMsg("Pick a learner.");
-      return;
-    }
-    start(async () => {
-      const r = await linkGuardianAction({ learnerId, guardianId, relationship });
-      setMsg(r.ok ? "Child linked" : r.error ?? "Failed");
-      if (r.ok) {
-        setOpen(false);
-        router.refresh();
-      }
+  async function submit() {
+    const rel = relationship.trim() || "guardian";
+    if (!learnerId) return { error: "Pick a learner." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await linkGuardianAction({ learnerId, guardianId, relationship: rel });
+        setMsg(r.ok ? "Child linked" : r.error ?? "Failed");
+        if (r.ok) {
+          setOpen(false);
+          router.refresh();
+        }
+        if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+        resolve("Child linked.");
+      });
     });
   }
 
@@ -84,25 +87,38 @@ export function LinkChildForm({
   }
 
   return (
-    <form
-      className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit(new FormData(e.currentTarget));
-      }}
-    >
-      <div className="w-full">
-        <FilteredLearnerSelect learners={learners} value={learnerId} onChange={setLearnerId} placeholder="Learner…" />
-      </div>
-      <input name="relationship" placeholder="Relationship (mother, father…)" maxLength={40} className={inputCx} />
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? "Linking…" : "Link"}
-      </Button>
-      <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-        Cancel
-      </Button>
+    <div className="flex flex-col gap-2">
+      <Wizard
+        key={key}
+        doneTitle="Child linked"
+        doneHint="The family link is recorded."
+        renderDoneActions={() => <Button size="sm" onClick={() => { setLearnerId(""); setRelationship(""); setOpen(false); }}>Done</Button>}
+        steps={[
+          {
+            title: "Learner",
+            hint: "Which child?",
+            content: (
+              <div className="w-full">
+                <FilteredLearnerSelect learners={learners} value={learnerId} onChange={setLearnerId} placeholder="Learner…" />
+              </div>
+            ),
+            validate: () => (!learnerId ? "Pick a learner." : null),
+            answers: [{ label: "Learner", value: learners.find((l) => l.id === learnerId)?.name ?? learnerId }],
+          },
+          {
+            title: "Relationship",
+            hint: "How are they related?",
+            content: (
+              <input value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="Relationship (mother, father…)" maxLength={40} className={inputCx} />
+            ),
+            answers: [{ label: "Relationship", value: relationship.trim() || "guardian" }],
+          },
+        ]}
+        onConfirm={submit}
+      />
+      <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
       {msg ? <span className="text-[11.5px] text-ink-500">{msg}</span> : null}
-    </form>
+    </div>
   );
 }
 
