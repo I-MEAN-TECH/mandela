@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, StatusPill, Wizard } from "@mandela/ui";
 import { cancelEventAction, updateEventAction, type EventRow } from "@/lib/api";
 
 /**
@@ -92,16 +92,20 @@ function EditEventDialog({ event, onClose, onSaved }: {
   const [endsOn, setEndsOn] = useState(event.ends_on?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(event.notes ?? "");
 
-  const save = () => {
+  const [key, setKey] = useState(0);
+  async function submit() {
     setErr(null);
-    if (title.trim().length < 2) return setErr("Give the event a title (2+ letters).");
-    if (!startsOn) return setErr("Pick a start date.");
-    start(async () => {
-      const r = await updateEventAction({ id: event.id, title: title.trim(), kind, startsOn, endsOn: endsOn || null, notes: notes.trim() || null });
-      if (!r.ok) { setErr(r.error ?? "Could not save."); return; }
-      onSaved(`“${title.trim()}” updated.`);
+    if (title.trim().length < 2) { setErr("Give the event a title (2+ letters)."); return { error: "Give the event a title (2+ letters)." }; }
+    if (!startsOn) { setErr("Pick a start date."); return { error: "Pick a start date." }; }
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await updateEventAction({ id: event.id, title: title.trim(), kind, startsOn, endsOn: endsOn || null, notes: notes.trim() || null });
+        if (!r.ok) { setErr(r.error ?? "Could not save."); return resolve({ error: r.error ?? "Could not save." }); }
+        onSaved(`“${title.trim()}” updated.`);
+        resolve(`“${title.trim()}” updated.`);
+      });
     });
-  };
+  }
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${event.title}`}>
@@ -113,39 +117,53 @@ function EditEventDialog({ event, onClose, onSaved }: {
           </div>
           <Button variant="ghost" size="sm2" onClick={onClose}>Close</Button>
         </div>
-        <form className="mt-s4 grid gap-s3" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-title">Title *</label>
-            <input id="ev-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-kind">Kind</label>
-            <select id="ev-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
-              {["event", "exam-window", "open-day", "holiday", "meeting"].map((k) => (
-                <option key={k} value={k}>{k}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-3">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-start">Starts *</label>
-              <input id="ev-start" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
-            </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-end">Ends (optional)</label>
-              <input id="ev-end" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-notes">Notes (optional)</label>
-            <input id="ev-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
-          </div>
-          {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
-          <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          </div>
-        </form>
+        <Wizard
+          key={key}
+          doneTitle="Event updated"
+          doneHint="The calendar reflects the change."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Details",
+              hint: "Title, kind and dates.",
+              content: (
+                <div className="grid gap-3">
+                  <div>
+                    <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-title">Title *</label>
+                    <input id="ev-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-kind">Kind</label>
+                    <select id="ev-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]">
+                      {["event", "exam-window", "open-day", "holiday", "meeting"].map((k) => (
+                        <option key={k} value={k}>{k}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <div>
+                      <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-start">Starts *</label>
+                      <input id="ev-start" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-end">Ends (optional)</label>
+                      <input id="ev-end" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="ev-notes">Notes (optional)</label>
+                    <input id="ev-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
+                  </div>
+                  {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
+                </div>
+              ),
+              validate: () => (title.trim().length < 2 ? "Give the event a title (2+ letters)." : !startsOn ? "Pick a start date." : null),
+              answers: [{ label: "Title", value: title }, { label: "Kind", value: kind }, { label: "Starts", value: startsOn }, { label: "Ends", value: endsOn || "—" }],
+            },
+          ]}
+          onConfirm={submit}
+        />
+        <div className="mt-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button></div>
       </div>
     </div>
   );
