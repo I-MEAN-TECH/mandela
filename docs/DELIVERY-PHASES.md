@@ -75,7 +75,7 @@ Use one AI model to work through the active queue serially; do not split work am
 
 ## Owner-directed module finish pass — 16 December 2026
 
-- [ ] **Finish every main module and submodule to one standard:** remove old palette classes and dead UI; repair broken button actions (hostel roll-call, store, mess, transport, library, laundry, visitors, inbox, people, finance); convert multi-field entry forms to `@mandela/ui` step forms (`Wizard`) with validation, review and clear success/error states; improve missing school-workflow features found in the audit. Acceptance: web/API typecheck, theme check, navigation contract, picker tests, and production build pass; browser checks are deferred. Tradeoff: no theme change, no real data, no live providers, no new payment/communication logic; existing API and RLS role checks remain the security floor.
+- [x] **Finish every main module and submodule to one standard:** remove old palette classes and dead UI; repair broken button actions (hostel roll-call, store, mess, transport, library, laundry, visitors, inbox, people, finance); convert multi-field entry forms to `@mandela/ui` step forms (`Wizard`) with validation, review and clear success/error states; improve missing school-workflow features found in the audit. Acceptance: web/API typecheck, theme check, navigation contract, picker tests, and production build pass; browser checks are deferred. Tradeoff: no theme change, no real data, no live providers, no new payment/communication logic; existing API and RLS role checks remain the security floor.
 
 ## Phase 0 — Product and evidence lock
 

@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { Button, Card, CardHead, DataTable, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, StatusPill, Wizard } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
@@ -230,32 +230,34 @@ function LaundryOutDialog({
   const [bagRef, setBagRef] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function submit() {
     setErr(null);
-    if (!learnerId) return setErr("Choose a boarder.");
-    if (!items.trim()) return setErr("Describe what went out (e.g. 2 trousers, 3 shirts).");
-    start(async () => {
-      const r = await recordLaundryMoveAction({
-        learnerId,
-        direction: "out",
-        items: items.trim(),
-        bagRef: bagRef.trim() || null,
+    if (!learnerId) return { error: "Choose a boarder." };
+    if (!items.trim()) return { error: "Describe what went out (e.g. 2 trousers, 3 shirts)." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await recordLaundryMoveAction({
+          learnerId,
+          direction: "out",
+          items: items.trim(),
+          bagRef: bagRef.trim() || null,
+        });
+        if (!r.ok) {
+          const msg = r.error ?? "Failed to record laundry handover.";
+          setErr(msg);
+          notifyToast({ tone: "danger", title: "Laundry move failed", body: msg });
+          return resolve({ error: msg });
+        }
+        const bName = boarders.find((b) => b.id === learnerId)?.name ?? "Boarder";
+        notifyToast({
+          tone: "ok",
+          title: `Laundry sent out · ${bName}`,
+          body: items.trim(),
+        });
+        onClose();
+        router.refresh();
+        resolve(`Sent out · ${bName}`);
       });
-      if (!r.ok) {
-        const msg = r.error ?? "Failed to record laundry handover.";
-        setErr(msg);
-        notifyToast({ tone: "danger", title: "Laundry move failed", body: msg });
-        return;
-      }
-      const bName = boarders.find((b) => b.id === learnerId)?.name ?? "Boarder";
-      notifyToast({
-        tone: "ok",
-        title: `Laundry sent out · ${bName}`,
-        body: items.trim(),
-      });
-      onClose();
-      router.refresh();
     });
   }
 
@@ -267,10 +269,9 @@ function LaundryOutDialog({
       aria-label="Send laundry out"
       onClick={onClose}
     >
-      <form
+      <div
         className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
       >
         <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
           <div>
@@ -287,54 +288,71 @@ function LaundryOutDialog({
           </button>
         </div>
 
-        <div className="mt-3 grid gap-2.5">
-          <div>
-            <span className={labelCx}>Boarder *</span>
-            <FilteredLearnerSelect
-              learners={boarders}
-              value={learnerId}
-              onChange={setLearnerId}
-              placeholder="Choose boarder…"
-            />
-          </div>
-          <div>
-            <label htmlFor="ld-items" className={labelCx}>
-              Garments / items *
-            </label>
-            <input
-              id="ld-items"
-              value={items}
-              onChange={(e) => setItems(e.target.value)}
-              placeholder="e.g. 2 trousers, 3 shirts, 1 sweater"
-              className={inputCx}
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="ld-bag" className={labelCx}>
-              Bag tag (optional)
-            </label>
-            <input
-              id="ld-bag"
-              value={bagRef}
-              onChange={(e) => setBagRef(e.target.value)}
-              placeholder="e.g. BAG-14"
-              className={inputCx}
-            />
-          </div>
-        </div>
-
-        {err ? <p className="mt-2.5 text-[12.5px] font-semibold text-danger">{err}</p> : null}
-
-        <div className="mt-4 flex justify-end gap-2">
+        <Wizard
+          doneTitle="Laundry sent out"
+          doneHint="The boarder's bag is recorded as out."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Bag out",
+              hint: "Record what went out with this boarder.",
+              content: (
+                <div className="grid gap-2.5">
+                  <div>
+                    <span className={labelCx}>Boarder *</span>
+                    <FilteredLearnerSelect
+                      learners={boarders}
+                      value={learnerId}
+                      onChange={setLearnerId}
+                      placeholder="Choose boarder…"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="ld-items" className={labelCx}>
+                      Garments / items *
+                    </label>
+                    <input
+                      id="ld-items"
+                      value={items}
+                      onChange={(e) => setItems(e.target.value)}
+                      placeholder="e.g. 2 trousers, 3 shirts, 1 sweater"
+                      className={inputCx}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="ld-bag" className={labelCx}>
+                      Bag tag (optional)
+                    </label>
+                    <input
+                      id="ld-bag"
+                      value={bagRef}
+                      onChange={(e) => setBagRef(e.target.value)}
+                      placeholder="e.g. BAG-14"
+                      className={inputCx}
+                    />
+                  </div>
+                </div>
+              ),
+              validate: () => {
+                if (!learnerId) return "Choose a boarder.";
+                if (!items.trim()) return "Describe what went out (e.g. 2 trousers, 3 shirts).";
+                return null;
+              },
+              answers: [
+                { label: "Boarder", value: boarders.find((b) => b.id === learnerId)?.name ?? learnerId },
+                { label: "Items", value: items },
+                { label: "Bag tag", value: bagRef || "—" },
+              ],
+            },
+          ]}
+          onConfirm={submit}
+        />
+        <div className="mt-4 flex justify-end">
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" disabled={pending}>
-            {pending ? "Recording…" : "Confirm send out"}
-          </Button>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

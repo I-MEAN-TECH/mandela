@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Download, Plus, Search } from "lucide-react";
-import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, StatusPill, Wizard } from "@mandela/ui";
 import { upsertLearnerAction, type ClassRow, type LearnerRow } from "@/lib/api";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
@@ -432,31 +432,34 @@ function EditLearnerDialog({
   const [upi, setUpi] = useState("");
   const [birthCertNo, setBirthCertNo] = useState("");
 
-  const save = () => {
+  async function save() {
     setErr(null);
     if (firstName.trim().length < 2 || lastName.trim().length < 2) {
-      return setErr("First and last name are required (2+ letters each).");
+      return { error: "First and last name are required (2+ letters each)." };
     }
-    start(async () => {
-      const r = await upsertLearnerAction({
-        id: learner.id,
-        firstName: firstName.trim(),
-        middleName: middleName.trim() || null,
-        lastName: lastName.trim(),
-        gender: gender || null,
-        dob: dob || null,
-        classId: classId ? Number(classId) : null,
-        boarding: boarding || undefined,
-        upi: upi.trim() || null,
-        birthCertNo: birthCertNo.trim() || null,
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await upsertLearnerAction({
+          id: learner.id,
+          firstName: firstName.trim(),
+          middleName: middleName.trim() || null,
+          lastName: lastName.trim(),
+          gender: gender || null,
+          dob: dob || null,
+          classId: classId ? Number(classId) : null,
+          boarding: boarding || undefined,
+          upi: upi.trim() || null,
+          birthCertNo: birthCertNo.trim() || null,
+        });
+        if (!r.ok) {
+          setErr(r.error ?? "Could not save.");
+          return resolve({ error: r.error ?? "Could not save." });
+        }
+        onSaved(`${learner.name} updated — the change is on the audit trail.`);
+        resolve(`${learner.name} updated — the change is on the audit trail.`);
       });
-      if (!r.ok) {
-        setErr(r.error ?? "Could not save.");
-        return;
-      }
-      onSaved(`${learner.name} updated — the change is on the audit trail.`);
     });
-  };
+  }
 
   return (
     <div
@@ -477,14 +480,16 @@ function EditLearnerDialog({
           </Button>
         </div>
 
-        <form
-          className="mt-4 grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-          noValidate
-        >
+        <Wizard
+          doneTitle="Learner saved"
+          doneHint="The change is on the audit trail."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Details",
+              hint: "Update this learner.",
+              content: (
+                <div className="mt-4 grid gap-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="lf">
@@ -572,15 +577,22 @@ function EditLearnerDialog({
           </div>
 
           {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
-          <div className="flex items-center gap-2 pt-1">
-            <Button className="min-h-[38px]" type="submit" variant="primary" disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-            <Button className="min-h-[38px]" type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+                </div>
+              ),
+              validate: () => (firstName.trim().length < 2 || lastName.trim().length < 2 ? "First and last name are required (2+ letters each)." : null),
+              answers: [
+                { label: "Name", value: `${firstName} ${middleName} ${lastName}`.trim() },
+                { label: "Class", value: classes.find((c) => String(c.id) === classId)?.name ?? "—" },
+              ],
+            },
+          ]}
+          onConfirm={save}
+        />
+        <div className="mt-4 flex justify-end">
+          <Button className="min-h-[38px]" type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
       </div>
     </div>
   );

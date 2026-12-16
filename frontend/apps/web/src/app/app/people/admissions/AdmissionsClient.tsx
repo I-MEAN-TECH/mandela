@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Search } from "lucide-react";
-import { Button, Card, CardHead, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, StatusPill, Wizard } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import {
@@ -519,105 +519,135 @@ function EnrolDialog({
 export function NewInquiryForm({ packs }: { packs: { code: string; name: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [childFirst, setChildFirst] = useState("");
+  const [childLast, setChildLast] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [levelInterest, setLevelInterest] = useState("");
+  const [curriculumCode, setCurriculumCode] = useState("");
+  const [source, setSource] = useState("walk-in");
+  const [nextFollowupOn, setNextFollowupOn] = useState("");
+  const [notes, setNotes] = useState("");
+
+  async function submit() {
+    if (childFirst.trim().length < 2) return { error: "Child's first name is required (min 2 letters)." };
+    if (childLast.trim().length < 2) return { error: "Child's last name is required (min 2 letters)." };
+    if (parentName.trim().length < 3) return { error: "Parent / guardian name is required (min 3 letters)." };
+    if (!/^254\d{9}$/.test(phone.trim())) return { error: "Phone must start with 254 then 9 digits." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await createInquiryAction({
+          childFirst: childFirst.trim(),
+          childLast: childLast.trim(),
+          parentName: parentName.trim(),
+          phone: phone.trim(),
+          levelInterest: levelInterest.trim() || undefined,
+          curriculumCode: curriculumCode || undefined,
+          source,
+          notes: notes.trim() || undefined,
+          nextFollowupOn: nextFollowupOn || undefined,
+        });
+        if (r.ok) {
+          setChildFirst("");
+          setChildLast("");
+          setParentName("");
+          setPhone("");
+          setLevelInterest("");
+          setCurriculumCode("");
+          setSource("walk-in");
+          setNextFollowupOn("");
+          setNotes("");
+          notifyToast({ tone: "ok", title: "Inquiry logged", body: "Added to the admissions funnel." });
+          router.refresh();
+          resolve("Inquiry logged");
+        } else {
+          notifyToast({ tone: "danger", title: "Could not log inquiry", body: r.error ?? "Failed" });
+          resolve({ error: r.error ?? "Failed" });
+        }
+      });
+    });
+  }
 
   return (
     <Card className="self-start">
       <CardHead title="Log an inquiry" sub="Capture a phone call, walk-in, or referral in 30 seconds" />
-      <form
-        className="grid gap-3 sm:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          const fd = new FormData(f);
-          start(async () => {
-            const r = await createInquiryAction({
-              childFirst: String(fd.get("childFirst") ?? ""),
-              childLast: String(fd.get("childLast") ?? ""),
-              parentName: String(fd.get("parentName") ?? ""),
-              phone: String(fd.get("phone") ?? "").replace(/\s+/g, ""),
-              levelInterest: String(fd.get("levelInterest") ?? "") || undefined,
-              curriculumCode: String(fd.get("curriculumCode") ?? "") || undefined,
-              source: String(fd.get("source") ?? "walk-in"),
-              notes: String(fd.get("notes") ?? "") || undefined,
-              nextFollowupOn: String(fd.get("nextFollowupOn") ?? "") || undefined,
-            });
-            if (r.ok) {
-              f.reset();
-              notifyToast({ tone: "ok", title: "Inquiry logged", body: "Added to the admissions funnel." });
-              router.refresh();
-            } else {
-              notifyToast({ tone: "danger", title: "Could not log inquiry", body: r.error ?? "Failed" });
-            }
-          });
-        }}
-      >
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Child's first name *</span>
-          <input name="childFirst" required minLength={2} maxLength={50} className={INPUT_CLS} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Child's last name *</span>
-          <input name="childLast" required minLength={2} maxLength={50} className={INPUT_CLS} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Parent / guardian name *</span>
-          <input name="parentName" required minLength={3} maxLength={80} className={INPUT_CLS} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Phone * (2547XXXXXXXX)</span>
-          <input
-            name="phone"
-            required
-            inputMode="tel"
-            pattern="254[0-9]{9}"
-            title="Start with 254, then 9 digits — e.g. 254712345678"
-            placeholder="254712345678"
-            className={INPUT_CLS}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Level asked about</span>
-          <input name="levelInterest" maxLength={40} placeholder="e.g. Grade 7" className={INPUT_CLS} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Curriculum</span>
-          <select name="curriculumCode" className={INPUT_CLS}>
-            <option value="">Not sure yet</option>
-            {packs.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Source</span>
-          <select name="source" defaultValue="walk-in" className={INPUT_CLS}>
-            <option value="walk-in">Walk-in</option>
-            <option value="phone">Phone</option>
-            <option value="referral">Referral</option>
-            <option value="event">Event</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="microlabel">Next follow-up</span>
-          <input name="nextFollowupOn" type="date" className={INPUT_CLS} />
-        </label>
-        <label className="flex flex-col gap-1 sm:col-span-2">
-          <span className="microlabel">Notes</span>
-          <textarea
-            name="notes"
-            maxLength={500}
-            rows={2}
-            className="w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus:border-ink-950"
-          />
-        </label>
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="primary" className="min-h-[38px]" disabled={pending}>
-            {pending ? "Logging…" : "Log inquiry"}
-          </Button>
-        </div>
-      </form>
+      <Wizard
+        doneTitle="Inquiry logged"
+        doneHint="Added to the admissions funnel."
+        renderDoneActions={() => <Button size="sm" onClick={() => {}}>Log another</Button>}
+        steps={[
+          {
+            title: "Family",
+            hint: "Child and parent details.",
+            content: (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Child's first name *</span>
+                  <input value={childFirst} onChange={(e) => setChildFirst(e.target.value)} required minLength={2} maxLength={50} className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Child's last name *</span>
+                  <input value={childLast} onChange={(e) => setChildLast(e.target.value)} required minLength={2} maxLength={50} className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Parent / guardian name *</span>
+                  <input value={parentName} onChange={(e) => setParentName(e.target.value)} required minLength={3} maxLength={80} className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Phone * (2547XXXXXXXX)</span>
+                  <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/\s+/g, ""))} required inputMode="tel" pattern="254[0-9]{9}" placeholder="254712345678" className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Level asked about</span>
+                  <input value={levelInterest} onChange={(e) => setLevelInterest(e.target.value)} maxLength={40} placeholder="e.g. Grade 7" className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Curriculum</span>
+                  <select value={curriculumCode} onChange={(e) => setCurriculumCode(e.target.value)} className={INPUT_CLS}>
+                    <option value="">Not sure yet</option>
+                    {packs.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Source</span>
+                  <select value={source} onChange={(e) => setSource(e.target.value)} className={INPUT_CLS}>
+                    <option value="walk-in">Walk-in</option>
+                    <option value="phone">Phone</option>
+                    <option value="referral">Referral</option>
+                    <option value="event">Event</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="microlabel">Next follow-up</span>
+                  <input type="date" value={nextFollowupOn} onChange={(e) => setNextFollowupOn(e.target.value)} className={INPUT_CLS} />
+                </label>
+                <label className="flex flex-col gap-1 sm:col-span-2">
+                  <span className="microlabel">Notes</span>
+                  <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px] text-ink-950 outline-none focus:border-ink-950" />
+                </label>
+              </div>
+            ),
+            validate: () => {
+              if (childFirst.trim().length < 2) return "Child's first name is required (min 2 letters).";
+              if (childLast.trim().length < 2) return "Child's last name is required (min 2 letters).";
+              if (parentName.trim().length < 3) return "Parent / guardian name is required (min 3 letters).";
+              if (!/^254\d{9}$/.test(phone.trim())) return "Phone must start with 254 then 9 digits.";
+              return null;
+            },
+            answers: [
+              { label: "Child", value: `${childFirst} ${childLast}`.trim() || "—" },
+              { label: "Parent", value: parentName || "—" },
+              { label: "Phone", value: phone || "—" },
+              { label: "Source", value: source },
+            ],
+          },
+        ]}
+        onConfirm={submit}
+      />
     </Card>
   );
 }

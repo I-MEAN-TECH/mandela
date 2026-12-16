@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, X } from "lucide-react";
-import { Button, Card, CardHead, DataTable, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, StatusPill, Wizard } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { updateStaffAction, type StaffRow } from "@/lib/api";
@@ -337,8 +337,7 @@ function EditStaffDialog({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function submit() {
     setErr(null);
     setSaving(true);
     const res = await updateStaffAction({
@@ -379,10 +378,12 @@ function EditStaffDialog({
       const msg = res.error ?? "Could not update staff member.";
       setErr(msg);
       notifyToast({ tone: "danger", title: "Staff update failed", body: msg });
-      return;
+      setSaving(false);
+      return { error: msg };
     }
     notifyToast({ tone: "ok", title: `Updated · ${staff.full_name}`, body: "Changes saved to audit trail." });
-    onSaved();
+    setSaving(false);
+    return `Updated · ${staff.full_name}`;
   }
 
   return (
@@ -393,11 +394,20 @@ function EditStaffDialog({
       aria-label={`Edit ${staff.full_name}`}
       onClick={onClose}
     >
-      <form
+      <div
         className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius)] border border-border bg-surface p-5"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
       >
+        <Wizard
+          doneTitle="Staff updated"
+          doneHint="Changes saved to audit trail."
+          renderDoneActions={() => <Button size="sm" onClick={onSaved}>Close</Button>}
+          steps={[
+            {
+              title: "Details",
+              hint: "Edit this staff member.",
+              content: (
+                <div>
         <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Edit staff member</p>
@@ -592,16 +602,20 @@ function EditStaffDialog({
         </div>
 
         {err ? <p className="mt-2.5 text-[12.5px] font-semibold text-danger">{err}</p> : null}
-
-        <div className="mt-4 flex justify-end gap-2">
+                </div>
+              ),
+              validate: () => null,
+              answers: [{ label: "Name", value: staff.full_name }, { label: "Role", value: role }],
+            },
+          ]}
+          onConfirm={submit}
+        />
+        <div className="mt-4 flex justify-end">
           <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" disabled={saving}>
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

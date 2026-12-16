@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, EmptyState, StatusPill, Wizard } from "@mandela/ui";
 import {
   setCurriculumPackAction,
   attachClassLevelAction,
@@ -199,30 +199,37 @@ function CreateDialog({ packs, onClose, onDone }: {
   const [copyFrom, setCopyFrom] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  const submit = () => {
+  async function submit() {
     setErr(null);
     const clean = code.trim().toLowerCase();
-    if (!/^[a-z][a-z0-9-]{1,29}$/.test(clean)) {
-      setErr("Code must start with a letter and use only a-z, 0-9 and dashes (2-30 characters).");
-      return;
-    }
-    if (name.trim().length < 2) {
-      setErr("Give the curriculum a name.");
-      return;
-    }
-    start(async () => {
-      const r = await createCurriculumAction({ code: clean, name: name.trim(), copyFrom: copyFrom || null });
-      if (!r.ok) {
-        setErr(r.error ?? "Could not create the curriculum");
-        return;
-      }
-      onDone(`${name.trim()} created${copyFrom ? ` — copied from ${copyFrom}` : " — empty pack, add levels before using it"}.`, true);
+    if (!/^[a-z][a-z0-9-]{1,29}$/.test(clean)) return { error: "Code must start with a letter and use only a-z, 0-9 and dashes (2-30 characters)." };
+    if (name.trim().length < 2) return { error: "Give the curriculum a name." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await createCurriculumAction({ code: clean, name: name.trim(), copyFrom: copyFrom || null });
+        if (!r.ok) {
+          setErr(r.error ?? "Could not create the curriculum");
+          return resolve({ error: r.error ?? "Could not create the curriculum" });
+        }
+        const text = `${name.trim()} created${copyFrom ? ` — copied from ${copyFrom}` : " — empty pack, add levels before using it"}.`;
+        onDone(text, true);
+        resolve(text);
+      });
     });
-  };
+  }
 
   return (
     <Modal title="Add a curriculum" sub="Start blank, or copy an existing pack to keep its ladder, areas and grading scale." onClose={onClose}>
-      <form className="mt-4 grid gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
+      <Wizard
+        doneTitle="Curriculum created"
+        doneHint="Add levels before using it."
+        renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+        steps={[
+          {
+            title: "Details",
+            hint: "Create a new curriculum pack.",
+            content: (
+              <div className="mt-4 grid gap-3">
         <label className="grid gap-1">
           <span className={LABEL_CLS}>Code *</span>
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. cbe-sec" className={`${INPUT_CLS} font-mono`} />
@@ -243,11 +250,26 @@ function CreateDialog({ packs, onClose, onDone }: {
           <span className="text-[11.5px] text-muted">A copied pack keeps its grades, subjects and grading scale. You can edit it after.</span>
         </label>
         {err ? <p className="text-[12.5px] font-semibold text-danger" role="alert">{err}</p> : null}
-        <div className="flex items-center gap-2 pt-1">
-          <Button type="submit" variant="primary" disabled={pending}>{pending ? "Creating…" : "Create curriculum"}</Button>
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
+              </div>
+            ),
+            validate: () => {
+              const clean = code.trim().toLowerCase();
+              if (!/^[a-z][a-z0-9-]{1,29}$/.test(clean)) return "Code must start with a letter and use only a-z, 0-9 and dashes (2-30 characters).";
+              if (name.trim().length < 2) return "Give the curriculum a name.";
+              return null;
+            },
+            answers: [
+              { label: "Code", value: code || "�" },
+              { label: "Name", value: name || "�" },
+              { label: "Copy from", value: copyFrom || "blank" },
+            ],
+          },
+        ]}
+        onConfirm={submit}
+      />
+      <div className="mt-4 flex justify-end">
+        <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      </div>
     </Modal>
   );
 }
@@ -262,35 +284,45 @@ function EditDialog({ pack, onClose, onDone }: {
   const [vocab, setVocab] = useState(defaultsOf(pack.vocab));
   const [err, setErr] = useState<string | null>(null);
 
-  const submit = () => {
+  async function submit() {
     setErr(null);
-    if (name.trim().length < 2) {
-      setErr("Name must be at least 2 characters.");
-      return;
-    }
-    start(async () => {
-      const r = await updateCurriculumAction({
-        code: pack.code,
-        name: name.trim(),
-        vocab: {
-          learner_label: vocab.learner_label.trim() || "Learner",
-          level_label: vocab.level_label.trim() || "Grade",
-          area_label: vocab.area_label.trim() || "Learning Area",
-          unit_label: vocab.unit_label.trim() || null,
-          subunit_label: vocab.subunit_label.trim() || null,
-        },
+    if (name.trim().length < 2) return { error: "Name must be at least 2 characters." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await updateCurriculumAction({
+          code: pack.code,
+          name: name.trim(),
+          vocab: {
+            learner_label: vocab.learner_label.trim() || "Learner",
+            level_label: vocab.level_label.trim() || "Grade",
+            area_label: vocab.area_label.trim() || "Learning Area",
+            unit_label: vocab.unit_label.trim() || null,
+            subunit_label: vocab.subunit_label.trim() || null,
+          },
+        });
+        if (!r.ok) {
+          setErr(r.error ?? "Could not save the curriculum");
+          return resolve({ error: r.error ?? "Could not save the curriculum" });
+        }
+        const text = `${name.trim()} saved — forms now use its words.`;
+        onDone(text, true);
+        resolve(text);
       });
-      if (!r.ok) {
-        setErr(r.error ?? "Could not save the curriculum");
-        return;
-      }
-      onDone(`${name.trim()} saved — forms now use its words.`, true);
     });
-  };
+  }
 
   return (
     <Modal title={`Edit ${pack.name}`} sub="Rename the pack or change the words every form and report card uses." onClose={onClose}>
-      <form className="mt-4 grid gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
+      <Wizard
+        doneTitle="Curriculum saved"
+        doneHint="Forms now use its words."
+        renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+        steps={[
+          {
+            title: "Details",
+            hint: "Rename the pack or change its words.",
+            content: (
+              <div className="mt-4 grid gap-3">
         <label className="grid gap-1">
           <span className={LABEL_CLS}>Name *</span>
           <input value={name} onChange={(e) => setName(e.target.value)} className={INPUT_CLS} />
@@ -322,11 +354,17 @@ function EditDialog({ pack, onClose, onDone }: {
           </div>
         </div>
         {err ? <p className="text-[12.5px] font-semibold text-danger" role="alert">{err}</p> : null}
-        <div className="flex items-center gap-2 pt-1">
-          <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button>
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-        </div>
-      </form>
+              </div>
+            ),
+            validate: () => (name.trim().length < 2 ? "Name must be at least 2 characters." : null),
+            answers: [{ label: "Name", value: name || "-" }],
+          },
+        ]}
+        onConfirm={submit}
+      />
+      <div className="mt-4 flex justify-end">
+        <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      </div>
     </Modal>
   );
 }

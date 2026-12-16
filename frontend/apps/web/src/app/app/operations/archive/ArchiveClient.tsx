@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, EmptyState } from "@mandela/ui";
+import { Button, Card, CardHead, EmptyState, Wizard } from "@mandela/ui";
 import {
   deleteAssetAction, lookupAssetAction, upsertAssetAction,
   type AssetArchiveData, type AssetRow,
@@ -294,37 +294,42 @@ function AssetForm({ dept, row, scanRef, onClose, onSaved }: {
     }
   };
 
-  const save = () => {
+  async function save() {
     setErr(null);
-    start(async () => {
-      const priceCents = price.trim() ? Math.round(Number(price) * 100) : 0;
-      const r = await upsertAssetAction({
-        id: row?.id,
-        department: dept,
-        barcode: barcode.trim(),
-        name: name.trim(),
-        author: author.trim() || null,
-        isbn: isbn.trim() || null,
-        category: category.trim() || null,
-        source,
-        sourceRef: sourceRef.trim() || null,
-        priceCents: Number.isFinite(priceCents) ? priceCents : 0,
-        receivedOn: receivedOn || null,
-        condition,
-        location: location.trim() || null,
-        qty: Math.max(1, Number(qty) || 1),
-        note: note.trim() || null,
+    if (!barcode.trim()) return { error: "Barcode / accession no. is required." };
+    if (!name.trim()) return { error: isLibrary ? "Title is required." : "Name is required." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const priceCents = price.trim() ? Math.round(Number(price) * 100) : 0;
+        const r = await upsertAssetAction({
+          id: row?.id,
+          department: dept,
+          barcode: barcode.trim(),
+          name: name.trim(),
+          author: author.trim() || null,
+          isbn: isbn.trim() || null,
+          category: category.trim() || null,
+          source,
+          sourceRef: sourceRef.trim() || null,
+          priceCents: Number.isFinite(priceCents) ? priceCents : 0,
+          receivedOn: receivedOn || null,
+          condition,
+          location: location.trim() || null,
+          qty: Math.max(1, Number(qty) || 1),
+          note: note.trim() || null,
+        });
+        if (r && "error" in r && r.error) { setErr(r.error); return resolve({ error: r.error }); }
+        const text =
+          row
+            ? `${name.trim()} updated — audited.`
+            : scanMsg?.startsWith("Found")
+              ? `${name.trim()} (${barcode.trim()}) updated from a scan — audited.`
+              : `${name.trim()} recorded in the ${dept} register — audited.`;
+        onSaved(text);
+        resolve(text);
       });
-      if (r && "error" in r && r.error) { setErr(r.error); return; }
-      onSaved(
-        row
-          ? `${name.trim()} updated — audited.`
-          : scanMsg?.startsWith("Found")
-            ? `${name.trim()} (${barcode.trim()}) updated from a scan — audited.`
-            : `${name.trim()} recorded in the ${dept} register — audited.`,
-      );
     });
-  };
+  }
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-950/40 p-4" role="dialog" aria-modal="true" aria-label="Record asset">
@@ -341,7 +346,16 @@ function AssetForm({ dept, row, scanRef, onClose, onSaved }: {
           </div>
           <Button variant="ghost" size="sm2" onClick={onClose}>Close</Button>
         </div>
-        <form className="mt-s4 grid gap-s3" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
+        <Wizard
+          doneTitle="Asset saved"
+          doneHint="The register is updated."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Details",
+              hint: "Record this item in the register.",
+              content: (
+                <div className="mt-s4 grid gap-s3">
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="as-barcode">Barcode / accession no. *</label>
             <input
@@ -423,11 +437,25 @@ function AssetForm({ dept, row, scanRef, onClose, onSaved }: {
             <input id="as-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="anything worth remembering" className="h-11 w-full rounded-sm border border-paper-300 bg-surface px-3 text-[13.5px]" />
           </div>
           {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
-          <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : row ? "Save changes" : "Record in register"}</Button>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          </div>
-        </form>
+                </div>
+              ),
+              validate: () => {
+                if (!barcode.trim()) return "Barcode / accession no. is required.";
+                if (!name.trim()) return isLibrary ? "Title is required." : "Name is required.";
+                return null;
+              },
+              answers: [
+                { label: "Barcode", value: barcode || "—" },
+                { label: "Name", value: name || "—" },
+                { label: "Qty", value: qty || "1" },
+              ],
+            },
+          ]}
+          onConfirm={save}
+        />
+        <div className="mt-4 flex justify-end">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
       </div>
     </div>
   );

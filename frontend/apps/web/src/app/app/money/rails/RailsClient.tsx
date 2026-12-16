@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill, Wizard } from "@mandela/ui";
 import { CsvFilePicker } from "@/components/CsvFilePicker";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
@@ -343,13 +343,15 @@ export function CsvImportCard() {
 
         <details className="rounded-[12px] border border-border bg-paper-50 px-3 py-2.5">
           <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-950">Or paste rows instead</summary>
-          <form
-            className="mt-2.5 flex flex-col gap-2.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              importRows(parseBankRows(text), `paste-${new Date().toISOString().slice(0, 10)}`);
-            }}
-          >
+          <Wizard
+            doneTitle="Rows imported"
+            doneHint="Review matches on the left."
+            steps={[
+              {
+                title: "Paste rows",
+                hint: "One row per line: date, payer, reference, amount.",
+                content: (
+                  <div className="mt-2.5 flex flex-col gap-2.5">
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -357,12 +359,37 @@ export function CsvImportCard() {
               placeholder={"2026-09-10, Jane Wanjiku, PAYSLIP-8812 2005001, 4500\n2026-09-10, M-PESA BANK, 254733000001, 3000"}
               className="w-full rounded-[10px] border border-border bg-surface p-3 font-mono text-[12px] text-ink-950 focus:border-ink-950 focus:outline-none"
             />
-            <div>
-              <Button type="submit" variant="secondary" size="sm" disabled={pending || !text.trim()}>
-                {pending ? "Importing…" : "Import pasted rows"}
-              </Button>
-            </div>
-          </form>
+                  </div>
+                ),
+                validate: () => (text.trim() ? null : "Paste at least one row."),
+                answers: [{ label: "Rows", value: `${parseBankRows(text).length} valid` }],
+              },
+            ]}
+            onConfirm={async () => {
+              const rows = parseBankRows(text);
+              if (!rows.length) {
+                const msg = "No valid rows — need: date (YYYY-MM-DD), payer, reference, amount";
+                setErr(msg);
+                notifyToast({ tone: "danger", title: "Invalid CSV", body: msg });
+                return { error: msg };
+              }
+              return new Promise<string | null | { error: string }>((resolve) => {
+                start(async () => {
+                  const res = await importBankCsvAction({ fileName: `paste-${new Date().toISOString().slice(0, 10)}`, rows });
+                  if (!res.ok) {
+                    const msg = res.error ?? "Import failed.";
+                    setErr(msg);
+                    notifyToast({ tone: "danger", title: "Bank CSV import failed", body: msg });
+                    return resolve({ error: msg });
+                  }
+                  setText("");
+                  notifyToast({ tone: "ok", title: `Imported ${rows.length} ${rows.length === 1 ? "suggestion" : "suggestions"}`, body: "Review matches on the left and confirm each receipt." });
+                  router.refresh();
+                  resolve(`Imported ${rows.length} rows`);
+                });
+              });
+            }}
+          />
         </details>
 
         {err ? (

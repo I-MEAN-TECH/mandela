@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Download, Search, Upload } from "lucide-react";
 import Link from "next/link";
-import { Button, Card, CardHead, EmptyState, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, EmptyState, StatusPill, Wizard } from "@mandela/ui";
 
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
@@ -400,33 +400,36 @@ function EditGuardianDialog({
   const [postalAddress, setPostalAddress] = useState(guardian.postal_address ?? "");
   const [notes, setNotes] = useState(guardian.notes ?? "");
 
-  const save = () => {
+  async function save() {
     setErr(null);
-    if (fullName.trim().length < 3) return setErr("Full name needs at least 3 letters.");
+    if (fullName.trim().length < 3) return { error: "Full name needs at least 3 letters." };
     const d = phone.replace(/[^\d]/g, "");
-    if (!/^(?:254|0)?[17]\d{8}$/.test(d)) return setErr("Phone must be a Kenyan number — 07…, 01… or +2547…");
-    start(async () => {
-      const r = await upsertGuardianAction({
-        id: guardian.id,
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim() || undefined,
-        relationship,
-        waOptIn,
-        smsFallback,
-        nationalId: nationalId.trim() || undefined,
-        occupation: occupation.trim() || undefined,
-        town: town.trim() || undefined,
-        postalAddress: postalAddress.trim() || undefined,
-        notes: notes.trim() || undefined,
+    if (!/^(?:254|0)?[17]\d{8}$/.test(d)) return { error: "Phone must be a Kenyan number — 07…, 01… or +2547…" };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await upsertGuardianAction({
+          id: guardian.id,
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim() || undefined,
+          relationship,
+          waOptIn,
+          smsFallback,
+          nationalId: nationalId.trim() || undefined,
+          occupation: occupation.trim() || undefined,
+          town: town.trim() || undefined,
+          postalAddress: postalAddress.trim() || undefined,
+          notes: notes.trim() || undefined,
+        });
+        if (!r.ok) {
+          setErr(r.error ?? "Could not save.");
+          return resolve({ error: r.error ?? "Could not save." });
+        }
+        onSaved(`${fullName.trim()} updated — the change is on the audit trail.`);
+        resolve(`${fullName.trim()} updated — the change is on the audit trail.`);
       });
-      if (!r.ok) {
-        setErr(r.error ?? "Could not save.");
-        return;
-      }
-      onSaved(`${fullName.trim()} updated — the change is on the audit trail.`);
     });
-  };
+  }
 
   return (
     <div
@@ -445,14 +448,16 @@ function EditGuardianDialog({
             Close
           </Button>
         </div>
-        <form
-          className="mt-4 grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-          noValidate
-        >
+        <Wizard
+          doneTitle="Guardian saved"
+          doneHint="The change is on the audit trail."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Details",
+              hint: "Edit this guardian.",
+              content: (
+                <div className="mt-4 grid gap-3">
           <div>
             <label className="mb-1 block text-[12px] font-semibold text-ink-700" htmlFor="eg-name">
               Full name *
@@ -558,14 +563,18 @@ function EditGuardianDialog({
             </p>
           ) : null}
           <div className="flex items-center gap-2 pt-1">
-            <Button type="submit" variant="primary" className="min-h-[38px]" loading={pending}>
-              Save changes
-            </Button>
             <Button type="button" variant="ghost" className="min-h-[38px]" onClick={onClose}>
               Cancel
             </Button>
           </div>
-        </form>
+                </div>
+              ),
+              validate: () => null,
+              answers: [{ label: "Name", value: fullName || "-" }],
+            },
+          ]}
+          onConfirm={save}
+        />
       </div>
     </div>
   );

@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill, Wizard } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { recordPocketTxnAction, type PocketWallet } from "@/lib/api";
@@ -300,35 +300,37 @@ function PocketTxnDialog({
   const currentBalCents = Number(wallet.balance_cents);
   const notePresets = direction === "topup" ? TOPUP_NOTES : SPEND_NOTES;
 
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function submit() {
     setErr(null);
     const num = Number(amount.replace(/,/g, ""));
-    if (!Number.isFinite(num) || num <= 0) return setErr("Enter an amount in Ksh.");
+    if (!Number.isFinite(num) || num <= 0) return { error: "Enter an amount in Ksh." };
     const amountCents = Math.round(num * 100);
     if (direction === "spend" && amountCents > currentBalCents) {
-      return setErr(`Insufficient balance — wallet holds Ksh ${(currentBalCents / 100).toLocaleString("en-KE")}.`);
+      return { error: `Insufficient balance — wallet holds Ksh ${(currentBalCents / 100).toLocaleString("en-KE")}.` };
     }
-    start(async () => {
-      const r = await recordPocketTxnAction({
-        learnerId: wallet.learner_id,
-        direction,
-        amountCents,
-        note: note.trim() || null,
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await recordPocketTxnAction({
+          learnerId: wallet.learner_id,
+          direction,
+          amountCents,
+          note: note.trim() || null,
+        });
+        if (!r.ok) {
+          const msg = r.error ?? "Failed to record transaction.";
+          setErr(msg);
+          notifyToast({ tone: "danger", title: "Pocket transaction failed", body: msg });
+          return resolve({ error: msg });
+        }
+        notifyToast({
+          tone: "ok",
+          title: direction === "topup" ? `Topped up · ${wallet.learner}` : `Spend recorded · ${wallet.learner}`,
+          body: `${direction === "topup" ? "+" : "−"}Ksh ${num.toLocaleString("en-KE")}${note.trim() ? ` (${note.trim()})` : ""}`,
+        });
+        onClose();
+        router.refresh();
+        resolve(direction === "topup" ? `Topped up · ${wallet.learner}` : `Spend recorded · ${wallet.learner}`);
       });
-      if (!r.ok) {
-        const msg = r.error ?? "Failed to record transaction.";
-        setErr(msg);
-        notifyToast({ tone: "danger", title: "Pocket transaction failed", body: msg });
-        return;
-      }
-      notifyToast({
-        tone: "ok",
-        title: direction === "topup" ? `Topped up · ${wallet.learner}` : `Spend recorded · ${wallet.learner}`,
-        body: `${direction === "topup" ? "+" : "−"}Ksh ${num.toLocaleString("en-KE")}${note.trim() ? ` (${note.trim()})` : ""}`,
-      });
-      onClose();
-      router.refresh();
     });
   }
 
@@ -340,11 +342,20 @@ function PocketTxnDialog({
       aria-label={`Pocket transaction for ${wallet.learner}`}
       onClick={onClose}
     >
-      <form
+      <div
         className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
       >
+        <Wizard
+          doneTitle="Transaction recorded"
+          doneHint="The wallet is updated."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Transaction",
+              hint: "Record a top-up or spend.",
+              content: (
+                <div>
         <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Pocket wallet</p>
@@ -450,16 +461,30 @@ function PocketTxnDialog({
         </div>
 
         {err ? <p className="mt-2.5 text-[12.5px] font-semibold text-danger">{err}</p> : null}
-
-        <div className="mt-4 flex justify-end gap-2">
+                </div>
+              ),
+              validate: () => {
+                const num = Number(amount.replace(/,/g, ""));
+                if (!Number.isFinite(num) || num <= 0) return "Enter an amount in Ksh.";
+                const cents = Math.round(num * 100);
+                if (direction === "spend" && cents > currentBalCents) return `Insufficient balance — wallet holds Ksh ${(currentBalCents / 100).toLocaleString("en-KE")}.`;
+                return null;
+              },
+              answers: [
+                { label: "Direction", value: direction === "topup" ? "Top up" : "Spend" },
+                { label: "Amount (Ksh)", value: amount },
+                { label: "Note", value: note || "—" },
+              ],
+            },
+          ]}
+          onConfirm={submit}
+        />
+        <div className="mt-4 flex justify-end">
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" disabled={pending}>
-            {pending ? "Saving…" : direction === "topup" ? "Record top-up" : "Record spend"}
-          </Button>
         </div>
-      </form>
+      </div>
     </div>
   );
 }
