@@ -62,7 +62,7 @@ recursively; no whitespace; numbers as integers (cents) — matches the
 ## 4. Verification
 
 - **In-app:** the record re-verifies on every view (endpoint recomputes HMAC).
-- **Offline / third-party:** `node scripts/verify-record.mjs statement.mandela.json --key <school-key>`
+- **Offline / third-party:** `node backend/scripts/verify-record.mjs statement.mandela.json --key <school-key>`
   → prints `VALID` / `INVALID (reason)`. No DB, no network, no MANDELA install
   beyond Node.
 - **Key custody:** `school.channel_config.record_secret` (migration 033),
@@ -76,7 +76,7 @@ recursively; no whitespace; numbers as integers (cents) — matches the
 |---|---|
 | Endpoint `GET /web/records/:learnerId/:kind?termId=` | `web.controller.ts` → `records.ts` (staff or that learner's guardian only — RLS holds) |
 | Canonical + sign helpers | `backend/apps/api/src/records/canonical.ts` |
-| Offline verifier | `scripts/verify-record.mjs` (repo root scripts/) |
+| Offline verifier | `backend/scripts/verify-record.mjs` |
 | Chain storage | each export appends a row to `record_export(learner_id, kind, payload_hash, prev_hash, issued_at, issued_to)` — the export *is* audit-logged |
 
 ## 6. Deliberately out of scope for v1

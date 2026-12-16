@@ -154,7 +154,7 @@ docs/RECORD-FORMAT.md.
   that parents own and anyone can verify offline — **implemented** (✅):
   `GET /web/records/:learnerId/:kind` issues a `mandela.record.v1` envelope
   (HMAC-SHA256, chained via `prev_hash`, `record_export` ledger); verify any
-  record with `node scripts/verify-record.mjs <file> --key-file <key>`. Spec:
+  record with `node backend/scripts/verify-record.mjs <file> --key-file <key>`. Spec:
   docs/RECORD-FORMAT.md. Parent-facing download button + PDF rendering (⚪)
 - Attendance-vs-collection correlation per class (🟡 raw data present)
 - Fee-defaulter list with contact actions (⚪)

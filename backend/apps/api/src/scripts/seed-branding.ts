@@ -6,20 +6,20 @@ import { startEmbeddedPostgres, stopEmbeddedPostgres } from "../embedded-postgre
 import { getControlPool, getSchoolPool, closeAllPools } from "../db/pool.js";
 
 /**
- * seed:branding — load the traced logo (scripts/logo-traced.json) and the
+ * seed:branding — load the traced logo (frontend/scripts/logo-traced.json) and the
  * role navigation labels into school_settings. Branding is DATA: the mark
  * arrives from the DB to every surface, never bundled into the app.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
-// repoRoot/scripts/logo-traced.json (this file is at repoRoot/backend/apps/api/src/scripts)
-const tracedPath = path.resolve(here, "../../../../..", "scripts", "logo-traced.json");
+// repoRoot/frontend/scripts/logo-traced.json (this file is at repoRoot/backend/apps/api/src/scripts)
+const tracedPath = path.resolve(here, "../../../../..", "frontend", "scripts", "logo-traced.json");
 
 const TENANT = config.WEB_DEFAULT_TENANT;
 const DB = `mandela_${TENANT}`;
 
 async function main() {
   if (!fs.existsSync(tracedPath)) {
-    throw new Error(`missing ${tracedPath} — run: node scripts/trace-logo.mjs frontend/mandela.png`);
+    throw new Error(`missing ${tracedPath} — run: pnpm trace:logo`);
   }
   const traced = JSON.parse(fs.readFileSync(tracedPath, "utf8")) as {
     d: string; aspect: number;

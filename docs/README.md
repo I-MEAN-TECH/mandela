@@ -2,21 +2,24 @@
 
 ## Read these first
 
-1. [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md) — customer hypothesis, promise, initial sales/onboarding model, pilot success, explicit deferrals.
-2. [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md) — the only active work queue and its go/no-go gates.
-3. [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md) — cautious capability snapshot and evidence ledger; currently not a release certification.
-4. [`../AGENTS.md`](../AGENTS.md) — AI and contributor operating rules.
+1. [`../AGENTS.md`](../AGENTS.md) — rules for contributors and AI.
+2. [`../README.md`](../README.md) — project overview and quick start.
+3. [`DEVELOPMENT.md`](DEVELOPMENT.md) — repository structure, local setup, checks, and the Lewis/Alex/prod/main workflow.
+4. [`PRODUCT-TARGET.md`](PRODUCT-TARGET.md) — customer hypothesis, promise, pilot model, success measures, and explicit deferrals.
+5. [`DELIVERY-PHASES.md`](DELIVERY-PHASES.md) — the only active work queue and its go/no-go gates.
+6. [`PRODUCT-STATUS.md`](PRODUCT-STATUS.md) — cautious capability snapshot and evidence ledger. It is not a release certificate.
 
-## Supporting technical references
+## Technical references
 
-- [`SIMPLICITY.md`](SIMPLICITY.md) and [`FORM-NAV-STANDARDS.md`](FORM-NAV-STANDARDS.md): UX and form constraints.
-- [`MODULES.md`](MODULES.md), [`ADMIN-BLUEPRINT.md`](ADMIN-BLUEPRINT.md), [`ADMIN-DASHBOARD.md`](ADMIN-DASHBOARD.md): historical/module-level design and implementation context; status markers may be stale.
-- [`PLATFORM-PLAN.md`](PLATFORM-PLAN.md): platform design context; not the active roadmap.
-- [`ARCHITECTURE-MAP.md`](ARCHITECTURE-MAP.md), [`CURRICULUM-ARCHITECTURE.md`](CURRICULUM-ARCHITECTURE.md), [`OFFLINE-CONSTRAINTS.md`](OFFLINE-CONSTRAINTS.md), [`RECORD-FORMAT.md`](RECORD-FORMAT.md): technical design/evidence; verify implementation against current code.
-- [`DEPLOY-CHECKLIST.md`](DEPLOY-CHECKLIST.md), [`OPS-RUNBOOK.md`](OPS-RUNBOOK.md): operational reference; re-check every command and setting against the deployment being used.
-- `docs/superpowers/plans/`, `docs/superpowers/specs/`, and dated `.planning/` folders are prior task artifacts. They are historical unless the active delivery queue explicitly names one.
-- [`archive/2026-11-25-product-reset/`](archive/2026-11-25-product-reset/): retired delivery checklists preserved for history only.
+- [`ARCHITECTURE-MAP.md`](ARCHITECTURE-MAP.md) — system shape, request path, and isolation boundary.
+- [`MODULES.md`](MODULES.md) — module-level design and implementation context; check current code before trusting status markers.
+- [`SIMPLICITY.md`](SIMPLICITY.md) and [`FORM-NAV-STANDARDS.md`](FORM-NAV-STANDARDS.md) — UX and form constraints.
+- [`CURRICULUM-ARCHITECTURE.md`](CURRICULUM-ARCHITECTURE.md) — curriculum and assessment data model.
+- [`OFFLINE-CONSTRAINTS.md`](OFFLINE-CONSTRAINTS.md) — offline and connectivity limits.
+- [`RECORD-FORMAT.md`](RECORD-FORMAT.md) — portable signed record format (verifier script: `backend/scripts/verify-record.mjs`).
+- [`PILOT-ACCEPTANCE-CHECKLIST.md`](PILOT-ACCEPTANCE-CHECKLIST.md) — blank template for a pilot school agreement.
+- [`../backend/docs/PROVISIONER.md`](../backend/docs/PROVISIONER.md) — provisioning reference.
 
 ## Status discipline
 
-A document containing `[x]`, ✅, “live”, or “complete” is not by itself evidence that the current commit passes. Current claims belong in `PRODUCT-STATUS.md` and must cite a dated, scoped check. Old research and build logs are historical unless freshly repeated.
+A document with `[x]`, "live", or "complete" is not by itself proof about the current commit. Current claims belong in `PRODUCT-STATUS.md` and must cite a dated, scoped check. Old research, logs, and planning notes are historical unless freshly repeated.

@@ -4,5 +4,3 @@ packages:
   - "frontend/*"
   - "frontend/apps/*"
   - "frontend/packages/*"
-  - "mobile/*"
-  - "desktop/*"

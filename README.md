@@ -1,116 +1,89 @@
-# MANDELA — School work, made easier to trust
+# MANDELA
 
-> **Project state (25 November 2026):** Mandela is an actively developed product, not yet a generally available, production-certified school platform. This repository contains substantial working code and historical verification records; readiness must be checked against the current commit and `docs/PRODUCT-STATUS.md`. The January 2027 objective is a small, founder-assisted pilot only if the gates in `docs/DELIVERY-PHASES.md` pass.
+Mandela is school management software for Kenyan private primary and junior schools. It keeps learner, attendance, and fee records that school staff can trust, and makes everyday school work easier to complete.
 
-## Start here
+The project is in active development. It is not yet certified for general production use.
 
-- **Product target and customer hypothesis:** [docs/PRODUCT-TARGET.md](docs/PRODUCT-TARGET.md)
-- **Only active delivery queue:** [docs/DELIVERY-PHASES.md](docs/DELIVERY-PHASES.md)
-- **Current readiness and evidence:** [docs/PRODUCT-STATUS.md](docs/PRODUCT-STATUS.md)
-- **AI and contributor rules:** [AGENTS.md](AGENTS.md)
-- **Detailed module and architecture references:** see [docs/README.md](docs/README.md)
-
-*"Education is the most powerful weapon which you can use to change the world."*
-**Built for liberation. Designed for simplicity.**
-
-The product is being narrowed around dependable learner, attendance, and fee
-records and fast daily work for school staff. The first customer and pilot scope
-are hypotheses to test with schools, not market proof. See the product target.
-
----
-
-## Repository layout
+## What is in this repository
 
 ```
 mandela/
-├─ frontend/            # the web app (Vercel)
-│  └─ packages/
-│     └─ ui/            # @mandela/ui — the shared design system
-│        ├─ tokens.css          # single source of visual truth (light + dark)
-│        ├─ tailwind.preset.ts  # Tailwind v4 preset (web + NativeWind)
-│        └─ src/                # RoleShell, Button, Card/Money, Skeleton...
-│
-├─ backend/             # API source and database schema; production hosting is not certified
-│  ├─ db/
-│  │  ├─ school/        # per-school schema (001_schema.sql, 002_rls.sql)
-│  │  ├─ control/       # provisioner control-plane schema
-│  │  └─ powersync/     # offline sync rules (per-role scopes)
-│  └─ docs/
-│     └─ PROVISIONER.md # historical target spec; some steps are not implemented
-│
-├─ mobile/              # planned Expo app; currently README/spec only
-│  └─ README.md
-│
-├─ desktop/             # planned Tauri shell; currently README/spec only
-│  └─ README.md
-│
-└─ .agents/             # workspace skills (design, security, DB, Next.js...)
+├─ backend/                 # all server and database code
+│  ├─ apps/api/             # NestJS API and scripts
+│  ├─ db/                   # school, control, cluster and sync SQL
+│  ├─ docs/                 # provisioner reference
+│  └─ scripts/              # backup and record verification scripts
+├─ frontend/                # all client and web code
+│  ├─ apps/web/             # staff and school web app (Next.js)
+│  ├─ apps/site/            # public website (Next.js)
+│  ├─ packages/ui/          # @mandela/ui design system
+│  └─ scripts/              # theme check and logo trace tools
+└─ docs/                    # product and technical documentation
 ```
 
-## Intended deployment (not yet certified)
+- **Backend:** NestJS, PostgreSQL, row-level security, numbered SQL migrations.
+- **Frontend:** Next.js 15 App Router, React 19, Tailwind CSS 4, shared `@mandela/ui` tokens and components.
+- **Database:** one database per school, with row-level security inside each school database.
 
-| Surface | App | Hosted on |
-|---|---|---|
-| Web | Next.js App Router source exists | Hosting and production behavior require current verification |
-| API / backend | NestJS + PostgreSQL source exists | Deployment, provisioning, and optional infrastructure are not certified |
-| Mobile | Expo plan only; implementation deferred | No app build |
-| Desktop | Tauri plan only; implementation deferred | No app build |
+## Requirements
 
-## Product and engineering constraints
+- Node.js 20 or newer
+- pnpm 10.30.1 (pinned in `package.json`)
+- No Docker needed for local development; the API can start an embedded PostgreSQL server.
 
-1. **Short role-specific paths** — a product target to validate with staff, not a claim that every role already meets a tap limit.
-2. **Money is integer cents** (`bigint`) everywhere — DB, API, UI (`Money`
-   component). Never floats.
-3. **One gold primary action per screen** — `Button variant="primary"`.
-4. **Skeletons, never spinners** — optimistic updates on money/attendance.
-5. **Access is enforced server-side and in PostgreSQL** — verify every pilot role and data path before using real school data.
-6. **Consent, privacy, retention, and deletion** — product requirements that need legal review and current operational evidence; they are not asserted as compliant by this README.
-7. **Theme tokens** — keep shared visual tokens in the UI package and run `pnpm check:theme` when the toolchain is available.
-
-## Shared-token direction
-
-The current web UI imports the shared design tokens. The other surfaces are future work:
-
-- Web: `frontend/packages/ui/tokens.css` + `tailwind.preset.ts`
-- Mobile (NativeWind): planned; no app implementation yet
-- Desktop: planned web wrapper; no Tauri implementation yet
-
-## Implementation and readiness
-
-The repository contains a substantial web/API application, database migrations,
-and shared UI. Some historical records report successful demo and load gates;
-those results are not proof about the current commit or a production school.
-Native apps are not implemented. Authentication, integrations, imports,
-backups, and module readiness must be checked against the evidence ledger in
-[`docs/PRODUCT-STATUS.md`](docs/PRODUCT-STATUS.md).
-
-## Quick start (dev — no Docker needed)
+## Run locally
 
 ```bash
 pnpm install
-pnpm bootstrap:db        # starts embedded Postgres, sets up control plane
-pnpm provision:school    # creates + migrates + seeds the demo school
-pnpm --filter @mandela/api test:rls   # proves data isolation between roles
-pnpm dev                 # runs the API (PORT=4000)
-pnpm seed:demo           # staff, learners, fees, payments, attendance, homework
-pnpm trace:logo          # mandela.png -> scripts/logo-traced.json (SVG path)
-pnpm seed:branding       # loads the traced logo + role nav into school_settings
-
-# Then the web app (second terminal):
-pnpm --filter @mandela/web dev   # http://localhost:3000
-
-# Local demo credentials and accounts are development-only. Never reuse them
-# for a pilot or production school; see the seed scripts and runbook.
-
-# Provision a real school:
-pnpm provision:school '{"name":"St Mary''s","slug":"stmarys","admin":{"name":"J. Doe","email":"jd@stmarys.ac.ke","phone":"254712345678"}}'
+pnpm bootstrap:db        # start the embedded database and create the control database
+pnpm provision:school    # create, migrate and seed the demo school
+pnpm seed:demo           # add demo staff, learners, fees, payments and other school data
 ```
 
-The dev database is a user-space Postgres 17 (no admin rights, no service).
-On the VPS, `docker compose -f backend/docker-compose.yml up -d` replaces it.
-If port 54329 is taken, set `DEV_PG_PORT` (see `backend/.env.example`).
+Start the API in one terminal:
 
-These commands describe local development only. They do not provision a
-production school or authorize loading real learner data. Follow the active
-security, privacy, restore, and pilot gates in
-[`docs/DELIVERY-PHASES.md`](docs/DELIVERY-PHASES.md) first.
+```bash
+cd backend/apps/api && npx tsx watch src/main.ts
+```
+
+The API runs on `http://localhost:4000`. A quick check: `curl http://localhost:4000/web/whoami`.
+
+Start the web app in a second terminal:
+
+```bash
+cd frontend/apps/web && npx next dev -p 3000
+```
+
+Open `http://localhost:3000/login`. Use the local demo staff account created by `pnpm seed:demo`. Demo data and demo passwords are for local development only.
+
+### Database notes for local development
+
+- With an empty `POSTGRES_HOST`, the API starts its own embedded PostgreSQL on `127.0.0.1:54329` (database `mandela_demo`). It runs only while the API runs.
+- Copy `backend/.env.example` to `backend/.env` if you need to change defaults.
+- The data folder is `backend/.devpg` and is git-ignored.
+
+## Checks
+
+```bash
+pnpm check:theme                                 # no hardcoded colors outside the token allowlist
+pnpm --filter @mandela/api typecheck             # backend types
+pnpm --filter @mandela/web typecheck             # web app types
+pnpm --filter @mandela/site typecheck            # public site types
+pnpm --filter @mandela/web build                 # web production build
+```
+
+## Project rules
+
+- All frontend work goes in `frontend/`. All backend work goes in `backend/`.
+- The visual theme never changes. Use `@mandela/ui` tokens and components only.
+- Never commit secrets, `.env` files, or real learner data. Use synthetic data only.
+- Read [AGENTS.md](AGENTS.md) before contributing.
+- See [docs/README.md](docs/README.md) for the documentation index.
+
+## License and use
+
+This repository is publicly readable for reference and development. Do not load real school or learner data without the required privacy, access-control, backup, and school agreements.
+
+---
+
+*"Education is the most powerful weapon which you can use to change the world."*

@@ -6,17 +6,17 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "node scripts/check-theme-colors.mjs && turbo run build",
+    "build": "node frontend/scripts/check-theme-colors.mjs && turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
-    "check:theme": "node scripts/check-theme-colors.mjs",
+    "check:theme": "node frontend/scripts/check-theme-colors.mjs",
     "test:security-headers": "pnpm --filter @mandela/web exec tsx ../../securityHeaders.test.ts",
     "dev": "turbo run dev",
     "bootstrap:db": "pnpm --filter @mandela/api bootstrap:cluster",
     "provision:school": "pnpm --filter @mandela/api provision:school",
     "seed:demo": "pnpm --filter @mandela/api seed:demo",
     "seed:branding": "pnpm --filter @mandela/api seed:branding",
-    "trace:logo": "node scripts/trace-logo.mjs frontend/mandela.png scripts/logo-traced.json",
+    "trace:logo": "node frontend/scripts/trace-logo.mjs frontend/mandela.png frontend/scripts/logo-traced.json",
     "compose:up": "docker compose -f backend/docker-compose.yml up -d",
     "compose:down": "docker compose -f backend/docker-compose.yml down"
   },

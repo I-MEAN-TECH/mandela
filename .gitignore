@@ -12,20 +12,13 @@ next-env.d.ts
 # dev embedded postgres data dirs (any name)
 .devpg*
 
-# agent session scratch: logs, cookie jars, keys, certs — never commit
+# local agent and tool scratch: not part of the project
+.agents/
+.claude/
+.planning/
+.archify/
 .freebuff/
 backend/.freebuff/
 frontend/.freebuff/
 frontend/apps/web/.freebuff-cert/
-
-# local agent skills & verification/planning scratch — never push
-.agents/skills/
-.planning/**/mandela-*/
-.planning/**/*.log
-.planning/**/*.png
-.planning/**/start-synthetic-ui.ps1
-.planning/2026-11-30-branch-review/
-.planning/2026-11-30-main-integration/
-.planning/2026-12-01-finance/
-.planning/2026-12-02-finance-gap-audit/
-tmp-commit-msg.txt
+.cloud-attachments/
