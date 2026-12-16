@@ -2,7 +2,7 @@
 
 import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@mandela/ui";
+import { Button, Wizard } from "@mandela/ui";
 import {
   setGuardianRelationshipAction,
   unlinkGuardianAction,
@@ -85,21 +85,24 @@ export function LinkGuardianForm({ learnerId, guardians }: { learnerId: string; 
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [guardianId, setGuardianId] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [key, setKey] = useState(0);
 
-  function submit(fd: FormData) {
-    const guardianId = String(fd.get("guardianId") ?? "");
-    const relationship = String(fd.get("relationship") ?? "").trim() || "guardian";
-    if (!guardianId) {
-      setMsg("Pick a guardian.");
-      return;
-    }
-    start(async () => {
-      const r = await linkGuardianAction({ learnerId, guardianId, relationship });
-      setMsg(r.ok ? "Guardian linked" : r.error ?? "Failed");
-      if (r.ok) {
-        setOpen(false);
-        router.refresh();
-      }
+  async function submit() {
+    const rel = relationship.trim() || "guardian";
+    if (!guardianId) return { error: "Pick a guardian." };
+    return new Promise<string | null | { error: string }>((resolve) => {
+      start(async () => {
+        const r = await linkGuardianAction({ learnerId, guardianId, relationship: rel });
+        setMsg(r.ok ? "Guardian linked" : r.error ?? "Failed");
+        if (r.ok) {
+          setOpen(false);
+          router.refresh();
+        }
+        if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+        resolve("Guardian linked.");
+      });
     });
   }
 
@@ -113,24 +116,41 @@ export function LinkGuardianForm({ learnerId, guardians }: { learnerId: string; 
   }
 
   return (
-    <form
-      className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit(new FormData(e.currentTarget));
-      }}
-    >
-      <select name="guardianId" required className={inputCx}>
-        <option value="">Guardian…</option>
-        {guardians.map((g) => (
-          <option key={g.id} value={g.id}>{g.label}</option>
-        ))}
-      </select>
-      <input name="relationship" placeholder="Relationship (mother, father…)" maxLength={40} className={inputCx} />
-      <Button type="submit" variant="primary" disabled={pending}>{pending ? "Linking…" : "Link"}</Button>
+    <div className="flex flex-col gap-2">
+      <Wizard
+        key={key}
+        doneTitle="Guardian linked"
+        doneHint="The family link is recorded."
+        renderDoneActions={() => <Button size="sm" onClick={() => { setGuardianId(""); setRelationship(""); setOpen(false); }}>Done</Button>}
+        steps={[
+          {
+            title: "Guardian",
+            hint: "Which guardian?",
+            content: (
+              <select value={guardianId} onChange={(e) => setGuardianId(e.target.value)} required className={inputCx}>
+                <option value="">Guardian…</option>
+                {guardians.map((g) => (
+                  <option key={g.id} value={g.id}>{g.label}</option>
+                ))}
+              </select>
+            ),
+            validate: () => (!guardianId ? "Pick a guardian." : null),
+            answers: [{ label: "Guardian", value: guardians.find((g) => g.id === guardianId)?.label ?? guardianId }],
+          },
+          {
+            title: "Relationship",
+            hint: "How are they related?",
+            content: (
+              <input value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="Relationship (mother, father…)" maxLength={40} className={inputCx} />
+            ),
+            answers: [{ label: "Relationship", value: relationship.trim() || "guardian" }],
+          },
+        ]}
+        onConfirm={submit}
+      />
       <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
       {msg ? <span className="text-[11.5px] text-ink-500">{msg}</span> : null}
-    </form>
+    </div>
   );
 }
 
