@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill, Wizard } from "@mandela/ui";
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { getPayments, reversePaymentAction, updatePaymentAction, type PaymentLedgerData, type PaymentRow, type PaymentDetails } from "@/lib/api";
@@ -410,42 +410,57 @@ function ReverseDialog({ payment, onClose, onSaved }: {
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const [key, setKey] = useState(0);
+  async function submit() {
     setSaving(true);
     setError("");
     const result = await reversePaymentAction({ paymentId: payment.id, reason });
     setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "The receipt could not be reversed.");
-      return;
+      return { error: result.error ?? "The receipt could not be reversed." };
     }
     onSaved(`Receipt ${payment.receipt_no} reversed. Record a new receipt for the corrected amount if needed.`);
+    return `Receipt ${payment.receipt_no} reversed.`;
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/40 p-4" role="dialog" aria-modal aria-labelledby="reverse-payment-title" onClick={onClose}>
-      <form className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+      <div className="w-full max-w-md rounded-[var(--radius)] border border-border bg-surface p-5" onClick={(event) => event.stopPropagation()}>
         <h3 id="reverse-payment-title" className="font-display text-lg font-bold text-ink-950">Reverse receipt {payment.receipt_no}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">This marks the receipt as reversed and removes it from collected totals. It does not move money or issue a refund. Keep the reason in the audit trail.</p>
-        <label htmlFor="reverse-payment-reason" className="mt-s4 block text-sm font-semibold text-ink-800">Reason</label>
-        <textarea
-          id="reverse-payment-reason"
-          required
-          minLength={8}
-          maxLength={300}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          className="mt-1.5 min-h-24 w-full rounded-sm border border-border bg-surface p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          placeholder="For example: duplicate receipt entered against the wrong learner"
+        <Wizard
+          key={key}
+          doneTitle="Receipt reversed"
+          doneHint="Record a new receipt for the corrected amount if needed."
+          renderDoneActions={() => <Button size="sm" onClick={onClose}>Close</Button>}
+          steps={[
+            {
+              title: "Reason",
+              hint: "Why is this receipt being reversed?",
+              content: (
+                <>
+                  <label htmlFor="reverse-payment-reason" className="mt-s4 block text-sm font-semibold text-ink-800">Reason</label>
+                  <textarea
+                    id="reverse-payment-reason"
+                    required
+                    minLength={8}
+                    maxLength={300}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    className="mt-1.5 min-h-24 w-full rounded-sm border border-border bg-surface p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    placeholder="For example: duplicate receipt entered against the wrong learner"
+                  />
+                  {error ? <p className="mt-2 text-sm text-danger" role="alert">{error}</p> : null}
+                </>
+              ),
+              validate: () => (reason.trim().length < 8 ? "Reason must be at least 8 characters." : null),
+              answers: [{ label: "Reason", value: reason }],
+            },
+          ]}
+          onConfirm={submit}
         />
-        {error ? <p className="mt-2 text-sm text-danger" role="alert">{error}</p> : null}
-        <div className="mt-s4 flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={saving || reason.trim().length < 8}>
-            {saving ? "Reversing…" : "Reverse receipt"}
-          </Button>
-        </div>
-      </form>
+        <div className="mt-s4"><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button></div>
+      </div>
     </div>
   );
 }
