@@ -1,24 +1,24 @@
 # Mandela development guide
 
-This guide explains how the code is organized, how to run it on your machine, and how Lewis, Alex, and the shared `prod` repository work together.
+This guide explains how the code is organized, how to run it on your machine, and how Lewis, Alex, and the shared `prod` branch work together.
 
-## 1. Team workflow and repositories
+## 1. Team workflow and branches
 
-We use three repositories:
+We use branches in this one repository (`I-MEAN-TECH/mandela`):
 
-| Repository | Who uses it | Purpose |
+| Branch | Who uses it | Purpose |
 |---|---|---|
-| `lewis` | Lewis | Lewis's working repository |
-| `alex` | Alex | Alex's working repository |
-| `prod` | Shared | Merge both working repositories here. Resolve conflicts and test everything here. |
-| `main` | Shared stable line | Receives the tested result from `prod`. Both developers sync their working repositories from `main`. |
+| `lewis` | Lewis | Lewis's working branch |
+| `alex` | Alex | Alex's working branch (Alex creates it) |
+| `prod` | Shared | Merge both working branches here. Resolve conflicts and test everything here. |
+| `main` | Shared stable line | Receives the tested result from `prod`. Both developers sync their working branches from `main`. |
 
 Daily flow:
 
-1. Sync your working repository from `main`.
-2. Do your work in your own repository (`lewis` or `alex`). Keep backend changes in `backend/` and frontend changes in `frontend/`.
-3. Push your work to your working repository and tell the other developer.
-4. Merge both working repositories into `prod`. Resolve conflicts in `prod`.
+1. Sync your working branch from `main`.
+2. Do your work on your own branch (`lewis` or `alex`). Keep backend changes in `backend/` and frontend changes in `frontend/`.
+3. Push your work to your branch and tell the other developer.
+4. Merge both working branches into `prod`. Resolve conflicts in `prod`.
 5. Run the checks and test the app on `prod`.
 6. When `prod` is green, update `main` from `prod`.
 7. Sync `lewis` and `alex` from `main` before the next task.

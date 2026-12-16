@@ -1,6 +1,6 @@
 # AGENTS.md — Mandela contributor and AI rules
 
-Read this file first. Then read [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for setup, structure, and the three-repository workflow.
+Read this file first. Then read [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for setup, structure, and the three-branch workflow.
 
 ## Product authority and scope (read before a plan)
 
@@ -25,17 +25,17 @@ Do not add app code, mockups, templates, scripts, screenshots, or design assets 
 
 ## Team workflow: Lewis, Alex, prod, main
 
-The team works across three repositories:
+The team works on branches in this one repository:
 
-- `lewis` — Lewis's working repository.
-- `alex` — Alex's working repository.
-- `prod` — integration repository where both working repositories are merged and tested.
+- `lewis` — Lewis's working branch.
+- `alex` — Alex's working branch (Alex creates it).
+- `prod` — integration branch where both working branches are merged and tested.
 
-`main` is the stable line. After work on `prod` is merged, tested, and confirmed to run, move that result to `main`. Then sync `lewis` and `alex` from `main` before starting new work.
+`main` is the stable branch. After work on `prod` is merged, tested, and confirmed to run, move that result to `main`. Then sync `lewis` and `alex` from `main` before starting new work.
 
 Rules:
 
-- Do not treat untested work from a working repository as `main`.
+- Do not treat untested work from a working branch as `main`.
 - Do not force-push or rewrite `main` history.
 - Keep completed work small and explained. Say which files changed, what was checked, and what is still unverified.
 - Report blocker issues plainly.
