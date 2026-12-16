@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CardHead, SelectMenu, StatusPill } from "@mandela/ui";
+import { Button, Card, CardHead, SelectMenu, StatusPill, Wizard } from "@mandela/ui";
 import type { SelectOption } from "@mandela/ui";
 import { FilteredStaffSelect, type StaffOption } from "@/components/FilteredStaffSelect";
 import {
@@ -397,59 +397,77 @@ export function DutiesBoard({ rows, staff }: {
         </p>
       ) : null}
 
-      <form
-        className="mt-3 grid gap-3 border-t border-paper-200 pt-3 sm:grid-cols-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!staffId || !preset) return;
+      <Wizard
+        doneTitle="Hat appointed"
+        doneHint="The duty is recorded."
+        renderDoneActions={() => <Button size="sm" onClick={() => { setStaffId(""); setLabel(""); }}>Appoint another</Button>}
+        steps={[
+          {
+            title: "Staff & hat",
+            hint: "Choose the staff member and the hat.",
+            content: (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Staff *</span>
+                  <FilteredStaffSelect
+                    staff={staff}
+                    value={staffId}
+                    onChange={setStaffId}
+                    placeholder="Choose…"
+                    disabled={pending}
+                  />
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Hat *</span>
+                  <SelectMenu
+                    value={preset}
+                    onChange={setPreset}
+                    options={DUTY_PRESETS.map((p) => ({ value: p.key, label: p.label }))}
+                    ariaLabel="Hat"
+                    disabled={pending}
+                  />
+                </label>
+              </div>
+            ),
+            validate: () => (!staffId ? "Choose a staff member." : !preset ? "Choose a hat." : null),
+            answers: [{ label: "Staff", value: staff.find((s) => s.id === staffId)?.name ?? staffId }, { label: "Hat", value: DUTY_PRESETS.find((p) => p.key === preset)?.label ?? preset }],
+          },
+          {
+            title: "Detail",
+            hint: "Optional scope or label.",
+            content: (
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Detail / scope</span>
+                <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Science, Drama Club, Grade 7 Blue" className="h-11 rounded-sm border border-paper-300 bg-surface px-3 text-[13px] text-ink-950" />
+              </label>
+            ),
+            answers: [{ label: "Detail", value: label || "—" }],
+          },
+        ]}
+        onConfirm={async () => {
+          if (!staffId || !preset) return { error: "Choose staff and a hat." };
           const p = DUTY_PRESETS.find((x) => x.key === preset)!;
-          start(async () => {
-            const r = await assignDutyAction({
-              staffId,
-              dutyKey: preset,
-              label: label.trim() || p.label,
-              scopeId: preset.includes("of") ? label.trim() || undefined : undefined,
+          return new Promise<string | null | { error: string }>((resolve) => {
+            start(async () => {
+              const r = await assignDutyAction({
+                staffId,
+                dutyKey: preset,
+                label: label.trim() || p.label,
+                scopeId: preset.includes("of") ? label.trim() || undefined : undefined,
+              });
+              setMsg(r.ok ? { ok: true, text: "Hat appointed" } : { ok: false, text: r.error ?? "Failed" });
+              if (r.ok) {
+                router.refresh();
+              }
+              if (!r.ok) return resolve({ error: r.error ?? "Failed" });
+              resolve("Hat appointed.");
             });
-            setMsg(r.ok ? { ok: true, text: "Hat appointed" } : { ok: false, text: r.error ?? "Failed" });
-            if (r.ok) {
-              setStaffId("");
-              setLabel("");
-              router.refresh();
-            }
           });
         }}
-      >
-        <div className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Staff *</span>
-          <FilteredStaffSelect
-            staff={staff}
-            value={staffId}
-            onChange={setStaffId}
-            placeholder="Choose…"
-            disabled={pending}
-          />
-        </div>
-        <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Hat *</span>
-          <SelectMenu
-            value={preset}
-            onChange={setPreset}
-            options={DUTY_PRESETS.map((p) => ({ value: p.key, label: p.label }))}
-            ariaLabel="Hat"
-            disabled={pending}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">Detail / scope</span>
-          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Science, Drama Club, Grade 7 Blue" className="h-11 rounded-sm border border-paper-300 bg-surface px-3 text-[13px] text-ink-950" />
-        </label>
-        <div className="sm:col-span-3">
-          <Button type="submit" variant="secondary" disabled={pending || !staffId}>Appoint</Button>
-          {msg ? (
-            <span className={msg.ok ? "ml-3 text-[12.5px] text-ok" : "ml-3 text-[12.5px] text-danger"} role="status">{msg.text}</span>
-          ) : null}
-        </div>
-      </form>
+      />
+      {msg ? (
+        <span className={msg.ok ? "ml-3 text-[12.5px] text-ok" : "ml-3 text-[12.5px] text-danger"} role="status">{msg.text}</span>
+      ) : null}
     </Card>
   );
 }
