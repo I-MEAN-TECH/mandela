@@ -16,7 +16,8 @@
     "test:approval-access": "tsx src/web/approvalAccess.test.ts",
     "test:people-access": "tsx src/web/peopleAccess.test.ts",
     "test:navigation": "tsx src/scripts/test-navigation.ts",
-    "security:test": "tsx src/scripts/test-security.ts"
+    "security:test": "tsx src/scripts/test-security.ts",
+    "test:status-exceptions": "tsx src/status-exception.filter.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.18",

@@ -8,6 +8,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { cache } from "react";
 import { getMutationError } from "./apiErrors";
 
 const API_URL = process.env.MANDELA_API_URL ?? "http://localhost:4000";
@@ -47,12 +48,13 @@ export interface BootstrapPayload {
 
 async function apiFetch(path: string, init?: RequestInit & { tenantHeader?: string }): Promise<Response> {
   const h = await headers();
-  const tenant = (await cookies()).get("mandela_tenant")?.value ?? hostToTenant(h.get("host"));
+  const cookieStore = await cookies();
+  const tenant = cookieStore.get("mandela_tenant")?.value ?? hostToTenant(h.get("host"));
   return fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
       "content-type": "application/json",
-      cookie: `mandela_session=${(await cookies()).get(COOKIE)?.value ?? ""}`,
+      cookie: `mandela_session=${cookieStore.get(COOKIE)?.value ?? ""}`,
       ...(tenant ? { "x-mandela-host": `${tenant}.mandela.school` } : {}),
       ...(init?.headers ?? {}),
     },
@@ -66,7 +68,7 @@ function hostToTenant(host: string | null): string | undefined {
   return sub && sub !== "localhost" && sub !== "www" && !/^\d+\.\d+\.\d+\.\d+$/.test(sub) ? sub : undefined;
 }
 
-export async function whoami(): Promise<Whoami> {
+const readWhoami = cache(async (): Promise<Whoami> => {
   try {
     const r = await apiFetch("/web/whoami");
     if (!r.ok) return { authenticated: false, tenant: "?" };
@@ -74,9 +76,13 @@ export async function whoami(): Promise<Whoami> {
   } catch {
     return { authenticated: false, tenant: "?" };
   }
+});
+
+export async function whoami(): Promise<Whoami> {
+  return readWhoami();
 }
 
-export async function getBootstrap(): Promise<BootstrapPayload | null> {
+const readBootstrap = cache(async (): Promise<BootstrapPayload | null> => {
   try {
     const r = await apiFetch("/web/bootstrap");
     if (!r.ok) return null;
@@ -84,6 +90,10 @@ export async function getBootstrap(): Promise<BootstrapPayload | null> {
   } catch {
     return null;
   }
+});
+
+export async function getBootstrap(): Promise<BootstrapPayload | null> {
+  return readBootstrap();
 }
 
 export async function requireSession(): Promise<Whoami & { principal: NonNullable<Whoami["principal"]> }> {
