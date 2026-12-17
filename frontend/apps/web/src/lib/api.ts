@@ -725,6 +725,7 @@ export interface InvoicesData {
   term: string;
   termId?: number;
   terms?: InvoiceTermOption[];
+  paymentMethods?: { method: string; amount_cents: string; receipts: number }[];
 }
 export async function getInvoices(termId?: number) {
   const qs = termId ? `?termId=${termId}` : "";

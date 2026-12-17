@@ -940,6 +940,57 @@ async function main() {
       });
     }
 
+    // P3-FIN-08: The report method mix is complete, selected-term and confirmed-only.
+    {
+      const t0 = Date.now();
+      const totals = (rows: { method: string; amount_cents: string; receipts: number }[], method: string) =>
+        rows.find((row) => row.method === method) ?? { method, amount_cents: "0", receipts: 0 };
+      const before = await listInvoices(DB, bursarP, f.termId);
+      const cashBefore = totals(before.paymentMethods, "cash");
+      const bankBefore = totals(before.paymentMethods, "bank");
+      await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId, amountCents: 1300, method: "cash", reference: "SYNTH-REPORT-CASH",
+      });
+      await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId, amountCents: 2400, method: "bank", reference: "SYNTH-REPORT-PENDING",
+        details: { slip_no: "SYNTH-REPORT-PENDING" }, state: "pending",
+      });
+      await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId, amountCents: 3600, method: "cash", reference: "SYNTH-REPORT-OUTSIDE-TERM",
+        paidAt: "2027-01-15T09:00:00.000Z", idempotencyKey: randomUUID(),
+      });
+      const reversed = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId, amountCents: 4800, method: "cash", reference: "SYNTH-REPORT-REVERSED",
+      });
+      await reversePayment(DB, bursarP, { paymentId: reversed.id, reason: "Synthetic report exclusion" });
+      const after = await listInvoices(DB, bursarP, f.termId);
+      const cashAfter = totals(after.paymentMethods, "cash");
+      const bankAfter = totals(after.paymentMethods, "bank");
+      const cashDelta = Number(cashAfter.amount_cents) - Number(cashBefore.amount_cents);
+      const cashReceiptDelta = cashAfter.receipts - cashBefore.receipts;
+      const bankDelta = Number(bankAfter.amount_cents) - Number(bankBefore.amount_cents);
+      const bankReceiptDelta = bankAfter.receipts - bankBefore.receipts;
+      const ok = cashDelta === 1300 && cashReceiptDelta === 1 && bankDelta === 0 && bankReceiptDelta === 0;
+      results.push({
+        id: "P3-FIN-08",
+        role: "bursar",
+        title: "Report all confirmed receipts by method for selected term",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Bursar with a selected term and baseline method totals",
+        steps: ["Record a same-term confirmed cash receipt", "Record a same-term pending bank slip", "Record a confirmed cash receipt outside the term", "Reverse another same-term receipt", "Compare selected-term method totals"],
+        expected: "Only the confirmed same-term cash receipt changes total by 1300 cents and count by one",
+        observed: `cashDelta=${cashDelta}; cashReceiptDelta=${cashReceiptDelta}; bankDelta=${bankDelta}; bankReceiptDelta=${bankReceiptDelta}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record", "payment.reverse"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "main-api (Finance report method aggregation)",
+        limitation: "Synthetic aggregate only; UI selection and report exports remain separately reviewed",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();

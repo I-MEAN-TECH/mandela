@@ -3,7 +3,6 @@ import {
   requireBootstrap,
   getCollections,
   getInvoices,
-  getPayments,
   getPayrollDashboard,
   getPettyOverview,
   getPurchasesOverview,
@@ -39,9 +38,8 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
   const resolved = searchParams ? await searchParams : {};
   const requestedTermId = resolved?.termId && /^\d+$/.test(resolved.termId) ? Number(resolved.termId) : undefined;
 
-  const [collections, payments, invoices, petty, purchases, payrollDash] = await Promise.all([
+  const [collections, invoices, petty, purchases, payrollDash] = await Promise.all([
     getCollections(),
-    getPayments({ page: 0, pageSize: 100 }),
     getInvoices(requestedTermId),
     getPettyOverview(),
     getPurchasesOverview(),
@@ -51,6 +49,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
   const invoiceRows = "error" in invoices ? [] : invoices.rows;
   const terms = "error" in invoices ? [] : (invoices.terms ?? []);
   const activeTermId = "error" in invoices ? undefined : invoices.termId;
+  const methodTotals = "error" in invoices ? [] : (invoices.paymentMethods ?? []);
   const termLabel = "error" in invoices ? "Current term" : invoices.term;
 
   // When viewing a specific past term, derive class totals from that term's invoice ledger; otherwise use collections.
@@ -186,7 +185,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
                     </span>
                   </div>
                 </div>
-                <MethodMix payments={payments.payments} />
+                <MethodMix payments={methodTotals} />
               </Card>
             </div>
           </div>
@@ -206,22 +205,18 @@ const METHOD_LABELS: Record<string, string> = {
   cheque: "Cheque",
 };
 
-function MethodMix({ payments }: { payments: { method: string; amount_cents: string }[] }) {
-  const byMethod = new Map<string, number>();
-  for (const p of payments) {
-    byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + Number(p.amount_cents));
-  }
-  const rows = [...byMethod.entries()].sort((a, b) => b[1] - a[1]);
-  const total = rows.reduce((s, [, v]) => s + v, 0);
+function MethodMix({ payments }: { payments: { method: string; amount_cents: string; receipts: number }[] }) {
+  const rows = payments.map((p) => [p.method, Number(p.amount_cents), p.receipts] as const);
+  const total = rows.reduce((s, [, amount]) => s + amount, 0);
   if (rows.length === 0) return <p className="text-[13px] text-muted">No receipts yet.</p>;
   return (
     <div className="grid gap-2">
-      {rows.map(([method, cents]) => {
+      {rows.map(([method, cents, receipts]) => {
         const pct = total > 0 ? Math.round((cents / total) * 100) : 0;
         return (
           <div key={method} className="grid gap-1 text-[12px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-ink-950">{METHOD_LABELS[method] ?? method}</span>
+              <span className="font-semibold text-ink-950">{METHOD_LABELS[method] ?? method} <span className="font-normal text-muted">· {receipts} receipts</span></span>
               <span className="inline-flex items-center gap-1.5 tabular-nums text-muted">
                 <Money cents={cents} />
                 <StatusPill tone="neutral">{pct}%</StatusPill>

@@ -2634,7 +2634,13 @@ export async function listInvoices(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
   requestedTermId?: number,
-): Promise<{ rows: InvoiceListRow[]; term: string; termId: number; terms: InvoiceTermOption[] }> {
+): Promise<{
+  rows: InvoiceListRow[];
+  term: string;
+  termId: number;
+  terms: InvoiceTermOption[];
+  paymentMethods: { method: string; amount_cents: string; receipts: number }[];
+}> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const allTerms = await c.query<{
       id: number; label: string; year: number; starts_on: string; ends_on: string; is_active: boolean;
@@ -2709,6 +2715,15 @@ export async function listInvoices(
                 l.first_name, l.last_name`,
       [termId, picked.starts_on, picked.ends_on],
     );
+    const paymentMethods = await c.query<{ method: string; amount_cents: string; receipts: number }>(
+      `SELECT method::text, COALESCE(SUM(amount), 0)::text AS amount_cents, COUNT(*)::int AS receipts
+       FROM payments
+       WHERE state = 'confirmed'
+         AND paid_at >= ($1::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND paid_at < (($2::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+       GROUP BY method ORDER BY SUM(amount) DESC, method`,
+      [picked.starts_on, picked.ends_on],
+    );
     return {
       rows: r.rows,
       term: `${picked.label} (${picked.year})`,
@@ -2719,6 +2734,7 @@ export async function listInvoices(
         year: t.year,
         active: t.is_active,
       })),
+      paymentMethods: paymentMethods.rows,
     };
   });
 }
