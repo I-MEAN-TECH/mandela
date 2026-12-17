@@ -1,8 +1,7 @@
-import { requireSession, requireBootstrap, getGuardianHome, recordPaymentAction, type GuardianHomeData } from "@/lib/api";
+import { requireSession, requireBootstrap, getGuardianHome, type GuardianHomeData } from "@/lib/api";
 import { Card, CardHead, Money, StatusPill, Meter, EmptyState, SerifHeader } from "@mandela/ui";
-import { PayButtons } from "./PayButtons";
 
-/** Pay — the guardian's one screen: what do I owe, pay it, done. */
+/** Guardian balances and receipts. Online payment stays unavailable until a provider is verified. */
 export default async function PayPage() {
   const me = await requireSession();
   const boot = await requireBootstrap();
@@ -21,9 +20,9 @@ export default async function PayPage() {
   return (
     <div>
       <SerifHeader
-        crumb="Pay"
-        title={<>What do I owe, and when?</>}
-        sub="Pay the full balance or half now — receipts land on your phone instantly."
+        crumb="Finances / Family balances"
+        title={<>See what is due.</>}
+        sub="Review each learner’s school balance and payment progress."
       />
 
       <div className="mt-s7 grid gap-s3h lg:grid-cols-2">
@@ -62,7 +61,9 @@ export default async function PayPage() {
                   <Meter value={pct} ok={pct >= 100} />
                 </div>
                 {balance > 0 ? (
-                  <PayButtons learnerId={l.id} balanceCents={balance} action={recordPaymentAction} />
+                  <div className="mt-s4 rounded-sm border border-border bg-surface p-s3 text-sm text-muted" role="note">
+                    Online payment is not available here yet. Use the payment channel approved by your school, then ask the bursar to confirm your receipt in Mandela.
+                  </div>
                 ) : null}
               </Card>
             );
