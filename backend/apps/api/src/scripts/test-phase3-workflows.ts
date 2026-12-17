@@ -27,6 +27,7 @@ import {
   upsertDiscount,
   markAttendance,
   paymentReceipt,
+  payrollDashboard,
   recordPayment,
   reversePayment,
   rosterForToday,
@@ -532,6 +533,75 @@ async function main() {
         durationMs: Date.now() - t0,
         outcome: ok ? "pass" : "fail",
         limitation: "No live M-Pesa rail; bursar UI retry/uncertain-response remains browser-gated",
+      });
+    }
+
+    // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const periods = await pool.query<{ current: string; previous: string; current_start: string; previous_start: string }>(
+        `SELECT to_char(now() AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM') AS current,
+                to_char((now() AT TIME ZONE 'Africa/Nairobi') - interval '1 month', 'YYYY-MM') AS previous,
+                (date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') AT TIME ZONE 'Africa/Nairobi')::text AS current_start,
+                ((date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') - interval '1 month') AT TIME ZONE 'Africa/Nairobi')::text AS previous_start`,
+      );
+      const currentPeriod = periods.rows[0]!.current;
+      const previousPeriod = periods.rows[0]!.previous;
+      const before = await payrollDashboard(DB, bursarP);
+      const contract = await pool.query<{ id: string }>(
+        `INSERT INTO staff_contract (staff_id, population, basic_cents, effective_from)
+         VALUES ($1, 'bom', 98765, ($2 || '-01')::date) RETURNING id::text`,
+        [f.bursarId, previousPeriod],
+      );
+      const run = await pool.query<{ id: string }>(
+        `INSERT INTO payroll_run (period, state, created_at)
+         VALUES ($1, 'computed', now()) RETURNING id::text`, [previousPeriod],
+      );
+      await pool.query(
+        `INSERT INTO payslip (run_id, staff_id, contract_id, basic_cents, gross_cents, taxable_cents,
+           paye_cents, shif_cents, housing_cents, nssf_cents, net_cents)
+         VALUES ($1, $2, $3, 98765, 98765, 98765, 0, 0, 0, 0, 98765)`,
+        [run.rows[0]!.id, f.bursarId, contract.rows[0]!.id],
+      );
+      await pool.query(
+        `INSERT INTO payments (learner_id, amount, method, state, receipt_no, paid_at, recorded_by)
+         VALUES
+           ($1, 32100, 'cash', 'confirmed', 'SYNTH-PAYROLL-PREV-CONFIRMED', ($2::timestamptz + interval '1 day'), $3),
+           ($1, 70000, 'cash', 'reversed', 'SYNTH-PAYROLL-PREV-REVERSED', ($2::timestamptz + interval '2 days'), $3),
+           ($1, 1111, 'cash', 'confirmed', 'SYNTH-PAYROLL-PREV-BOUNDARY', ($4::timestamptz - interval '1 microsecond'), $3),
+           ($1, 2222, 'cash', 'confirmed', 'SYNTH-PAYROLL-CURRENT-BOUNDARY', $4::timestamptz, $3),
+           ($1, 54300, 'cash', 'confirmed', 'SYNTH-PAYROLL-CURRENT-CONFIRMED', ($4::timestamptz + interval '1 day'), $3)`,
+        [f.learnerAId, periods.rows[0]!.previous_start, f.bursarId, periods.rows[0]!.current_start],
+      );
+      const after = await payrollDashboard(DB, bursarP);
+      const beforeChart = before.ok ? before.chart : [];
+      const afterChart = after.ok ? after.chart : [];
+      const previousBefore = beforeChart.find((row) => row.month === previousPeriod);
+      const previousAfter = afterChart.find((row) => row.month === previousPeriod);
+      const currentBefore = beforeChart.find((row) => row.month === currentPeriod);
+      const currentAfter = afterChart.find((row) => row.month === currentPeriod);
+      const ok = before.ok && after.ok
+        && previousAfter?.payroll === (previousBefore?.payroll ?? 0) + 98765
+        && currentAfter?.payroll === (currentBefore?.payroll ?? 0)
+        && previousAfter?.collections === (previousBefore?.collections ?? 0) + 33211
+        && currentAfter?.collections === (currentBefore?.collections ?? 0) + 56522;
+      results.push({
+        id: "P3-FIN-01",
+        role: "bursar",
+        title: "Group payroll by pay period and receipts by Nairobi month",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Synthetic payroll dashboard with an empty prior-period chart bucket",
+        steps: ["Capture chart baseline", "Create a payroll run now for the previous month", "Add confirmed/reversed receipts and receipts immediately before and at Nairobi month boundary", "Re-read chart"],
+        expected: "Payroll follows payroll_run.period; confirmed receipts follow Nairobi month boundaries; reversed receipts are excluded",
+        observed: `payroll=${previousBefore?.payroll ?? 0}->${previousAfter?.payroll ?? "missing"} for ${previousPeriod}; current=${currentBefore?.payroll ?? 0}->${currentAfter?.payroll ?? "missing"}; collections=${previousBefore?.collections ?? 0}->${previousAfter?.collections ?? "missing"} prior, ${currentBefore?.collections ?? 0}->${currentAfter?.collections ?? "missing"} current`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Synthetic API/DB evidence only; payroll chart browser and pay-run approval/disbursement workflows remain separately unverified",
       });
     }
 

@@ -182,12 +182,12 @@ export function StatutoryAndChartCard({ dash }: { dash: PayrollDashData }) {
 
   return (
     <Card className="min-w-0">
-      <CardHead title="Affordability & statutory checks" sub="Payroll vs fee collections + monthly filing calendar" />
+      <CardHead title="Payroll and statutory checks" sub="Monthly payroll and confirmed fee collections by Nairobi month; filing reminders below" />
 
       {dash.chart.length > 0 ? (
         <div className="grid gap-2">
           <div className="flex items-center justify-between text-[11.5px] text-muted">
-            <span>Monthly payroll vs collections</span>
+            <span>Monthly totals</span>
             <span className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-ink-950" /> Collections</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-accent" /> Payroll</span>
@@ -202,7 +202,7 @@ export function StatutoryAndChartCard({ dash }: { dash: PayrollDashData }) {
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-semibold text-ink-950">{m.month}</span>
                     <span className="tabular-nums text-muted">
-                      Ksh {(Number(m.payroll ?? 0) / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })} /{" "}
+                      Payroll Ksh {(Number(m.payroll ?? 0) / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })} · Collections Ksh{" "}
                       {(Number(m.collections ?? 0) / 100).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
                     </span>
                   </div>

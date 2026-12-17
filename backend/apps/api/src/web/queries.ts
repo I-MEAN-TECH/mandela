@@ -10007,7 +10007,7 @@ export async function payrollDashboard(
     const chart = await c.query<{ m: string; payroll: string; collections: string }>(
       `SELECT to_char(months.bucket, 'YYYY-MM') AS m,
               COALESCE((SELECT SUM(gross_cents) FROM payslip ps JOIN payroll_run pr ON pr.id = ps.run_id
-                        WHERE date_trunc('month', pr.created_at) = months.bucket), 0)::bigint::text AS payroll,
+                        WHERE pr.period = to_char(months.bucket, 'YYYY-MM')), 0)::bigint::text AS payroll,
               COALESCE((SELECT SUM(amount) FROM payments p
                         WHERE p.state = 'confirmed'
                           AND p.paid_at >= (months.bucket AT TIME ZONE 'Africa/Nairobi')
