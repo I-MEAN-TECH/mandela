@@ -991,6 +991,54 @@ async function main() {
       });
     }
 
+    // P3-FIN-09: reject cent amounts that JS cannot represent exactly before any write.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const paymentCountBefore = await countTable(DB, "payments");
+      const auditBefore = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM audit_log WHERE action = 'payment.record'`,
+      );
+      const invalidAmounts = [Number.MAX_SAFE_INTEGER + 1, 12.5, 0];
+      const errors: string[] = [];
+      for (const amountCents of invalidAmounts) {
+        try {
+          await recordPayment(DB, bursarP, {
+            learnerId: f.learnerAId, amountCents, method: "cash", reference: "SYNTH-INVALID-AMOUNT",
+          });
+          errors.push("accepted");
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : "rejected");
+        }
+      }
+      const paymentCountAfter = await countTable(DB, "payments");
+      const auditAfter = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM audit_log WHERE action = 'payment.record'`,
+      );
+      const ok = errors.length === invalidAmounts.length
+        && errors.every((error) => error !== "accepted")
+        && paymentCountAfter === paymentCountBefore
+        && auditAfter.rows[0]?.count === auditBefore.rows[0]?.count;
+      results.push({
+        id: "P3-FIN-09",
+        role: "bursar",
+        title: "Reject invalid cent amounts without writing payment or audit rows",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Bursar session and synthetic learner",
+        steps: ["Attempt an unsafe integer amount", "Attempt a decimal amount", "Attempt a zero amount", "Compare payment and payment.record audit counts"],
+        expected: "All three requests reject and neither payments nor payment.record audit counts change",
+        observed: `rejections=${errors.filter((error) => error !== "accepted").length}/3; paymentDelta=${paymentCountAfter - paymentCountBefore}; auditDelta=${Number(auditAfter.rows[0]?.count ?? 0) - Number(auditBefore.rows[0]?.count ?? 0)}`,
+        rowCountsBefore: { payments: paymentCountBefore },
+        rowCountsAfter: { payments: paymentCountAfter },
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "main-api (Finance cent validation)",
+        limitation: "Covers direct payment service writes; other financial inputs are also bounded at request schemas",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();

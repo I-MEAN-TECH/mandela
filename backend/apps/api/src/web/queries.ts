@@ -1135,6 +1135,9 @@ export async function recordPayment(
   principal: Principal,
   input: { learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed"; idempotencyKey?: string },
 ) {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new Error("Payment amount must be a positive, safely representable cent value");
+  }
   const staff = principal.kind === "staff";
   const session = staff
     ? { userId: principal.userId, role: principal.role }
@@ -1228,6 +1231,9 @@ export async function updatePayment(
   paymentId: string,
   input: { amountCents?: number; method?: string; reference?: string | null; details?: PaymentDetails; paidAt?: string | null },
 ) {
+  if (input.amountCents !== undefined && (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0)) {
+    return { ok: false as const, error: "Payment amount must be a positive, safely representable cent value" };
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const cur = await c.query<{
       id: string; amount: string; method: string; reference: string | null; details: PaymentDetails | null; paid_at: string; state: string;
@@ -2246,6 +2252,9 @@ export async function upsertFeeStructure(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { id?: string; name: string; classId: number | null; amountCents: number; isOptional: boolean },
 ): Promise<{ ok: true; id: string }> {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents < 0) {
+    throw new Error("Fee amount must be a non-negative, safely representable cent value");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const term = await c.query<{ id: number }>(
       `SELECT id FROM term
@@ -3023,6 +3032,9 @@ export async function createInvoiceItem(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { learnerId: string; name: string; amountCents: number },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    return { ok: false, error: "Amount must be a positive, safely representable cent value." };
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const term = await c.query<{ id: number }>(
       `SELECT id FROM term
@@ -3061,6 +3073,9 @@ export async function bulkCreateInvoiceItem(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { classId: number; name: string; amountCents: number },
 ): Promise<{ ok: true; created: number; skipped: number; className: string } | { ok: false; error: string }> {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    return { ok: false, error: "Amount must be a positive, safely representable cent value." };
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const term = await c.query<{ id: number }>(
       `SELECT id FROM term
@@ -5691,6 +5706,9 @@ export async function importBankCsv(
 ): Promise<{ ok: true; importId: string; rowCt: number }> {
   if (principal.role !== "admin" && principal.role !== "bursar") {
     throw new Error("money rails is admin/bursar");
+  }
+  if (input.rows.some((row) => !Number.isSafeInteger(row.amountCents) || row.amountCents <= 0 || !row.paidOn)) {
+    throw new Error("Every imported bank row needs a positive, safely representable cent amount and paid date");
   }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const learners = await c.query<{ id: string; name: string; admission_no: string }>(
@@ -9738,7 +9756,9 @@ export async function recordPetty(
   input: { direction: "topup" | "spend"; amountCents: number; costCenter: string; description: string; spentOn?: string },
 ): Promise<{ ok: true; needsApproval: boolean } | { ok: false; error: string }> {
   if (!["admin", "bursar"].includes(principal.role)) throw new Error("money roles only");
-  if (input.amountCents <= 0) return { ok: false, error: "Amount must be more than zero" };
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    return { ok: false, error: "Amount must be a positive, safely representable cent value" };
+  }
   const NEEDS_APPROVAL_ABOVE = 200_00; // Ksh 200 default threshold
   const needsApproval = input.direction === "spend" && input.amountCents > NEEDS_APPROVAL_ABOVE;
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
@@ -11549,7 +11569,9 @@ export async function recordPocketTxn(
   input: { learnerId: string; direction: string; amountCents: number; note?: string | null },
 ): Promise<{ ok: true }> {
   if (!["admin", "bursar", "counter"].includes(principal.role ?? "")) throw new Error("money roles run wallets");
-  if (input.amountCents <= 0) throw new Error("amount must be positive");
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new Error("amount must be a positive, safely representable cent value");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     // Never let a wallet go negative on a spend/laundry draw.
     if (input.direction === "spend" || input.direction === "laundry") {

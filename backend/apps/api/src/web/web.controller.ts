@@ -431,7 +431,7 @@ export class WebController {
         id: z.string().optional(),
         name: z.string().trim().min(2).max(80),
         classId: z.coerce.number().int().nullable(),
-        amountCents: z.coerce.number().int().min(0),
+        amountCents: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         isOptional: z.boolean(),
       })
       .parse(body);
@@ -550,7 +550,7 @@ export class WebController {
             z.object({
               label: z.string().trim().min(1).max(60),
               dueOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
-              amountCents: z.coerce.number().int().min(1),
+              amountCents: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
             }),
           )
           .min(2)
@@ -662,7 +662,7 @@ export class WebController {
       .object({
         learnerId: z.string().uuid(),
         name: z.string().trim().min(2).max(80),
-        amountCents: z.coerce.number().int().min(1),
+        amountCents: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
@@ -699,7 +699,7 @@ export class WebController {
       .object({
         classId: z.coerce.number().int().positive(),
         name: z.string().trim().min(2).max(80),
-        amountCents: z.coerce.number().int().min(1),
+        amountCents: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
       })
       .strict()
       .parse(body);
@@ -987,7 +987,7 @@ export class WebController {
         requestType: z.enum(["fee-waiver", "purchase", "leave", "route-add", "write-off", "other"]),
         about: z.string().trim().max(200).optional(),
         note: z.string().trim().max(500).optional(),
-        amountCents: z.coerce.number().int().min(1).optional(),
+        amountCents: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);
@@ -1077,7 +1077,7 @@ export class WebController {
       .object({
         staffId: z.string().uuid(),
         population: z.enum(["bom", "term"]),
-        basicCents: z.coerce.number().int().min(0),
+        basicCents: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         frequency: z.enum(["monthly", "termly"]),
         allowances: z.record(z.number()).optional(),
         effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -1363,7 +1363,7 @@ export class WebController {
     const input = z
       .object({
         learnerId: z.string().uuid(),
-        amountCents: z.number().int().positive(),
+        amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
         method: z.enum(["mpesa", "bank", "cash", "cheque"]),
         reference: z.string().max(80).optional(),
         details: detailsShape,
@@ -1400,7 +1400,7 @@ export class WebController {
     const input = z
       .object({
         paymentId: z.string().uuid(),
-        amountCents: z.number().int().positive().optional(),
+        amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
         method: z.enum(["mpesa", "bank", "cash", "cheque"]).optional(),
         reference: z.string().max(80).nullable().optional(),
         details: detailsShape,
@@ -1784,7 +1784,7 @@ export class WebController {
         rows: z.array(z.object({
           payerName: z.string().max(120).optional(),
           payerRef: z.string().max(120).optional(),
-          amountCents: z.coerce.number().int().positive(),
+          amountCents: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
           paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         })).min(1).max(500),
       })
@@ -2461,7 +2461,7 @@ export class WebController {
   @Post("admin/transport/route")
   @HttpCode(200)
   async transportRoute(@Req() req: Request, @Body() body: unknown) {
-    const input = z.object({ id: z.string().uuid().optional(), name: z.string().min(2).max(60), feeTermCents: z.number().int().min(0) }).parse(body);
+    const input = z.object({ id: z.string().uuid().optional(), name: z.string().min(2).max(60), feeTermCents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { error: "staff session required" };
@@ -3060,7 +3060,7 @@ export class WebController {
     const input = z
       .object({
         direction: z.enum(["topup", "spend"]),
-        amountCents: z.coerce.number().int().positive(),
+        amountCents: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
         costCenter: z.string().default("general"),
         description: z.string().default(""),
         spentOn: z.string().optional(),
@@ -3088,7 +3088,7 @@ export class WebController {
   @HttpCode(200)
   async pettyBudget(@Req() req: Request, @Body() body: unknown) {
     const input = z
-      .object({ costCenter: z.string().min(1), budgetCents: z.coerce.number().int().min(0), note: z.string().optional() })
+      .object({ costCenter: z.string().min(1), budgetCents: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER), note: z.string().optional() })
       .parse(body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
@@ -3493,7 +3493,7 @@ export class WebController {
   @Post("admin/cocurricular/fee")
   @HttpCode(200)
   async cocurricularFee(@Req() req: Request, @Body() body: unknown) {
-    const input = parseInput(z.object({ sectionId: z.string().min(1), termId: z.number().int(), name: z.string().min(1), amountCents: z.number().int().min(0) }), body);
+    const input = parseInput(z.object({ sectionId: z.string().min(1), termId: z.number().int(), name: z.string().min(1), amountCents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }), body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
@@ -3689,7 +3689,7 @@ export class WebController {
   @Post("admin/pocket/txn")
   @HttpCode(200)
   async pocketTxn(@Req() req: Request, @Body() body: unknown) {
-    const input = parseInput(z.object({ learnerId: z.string().min(1), direction: z.enum(["topup", "spend"]), amountCents: z.number().int().min(1), note: z.string().optional().nullable() }), body);
+    const input = parseInput(z.object({ learnerId: z.string().min(1), direction: z.enum(["topup", "spend"]), amountCents: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), note: z.string().optional().nullable() }), body);
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff") return { ok: false, error: "staff session required" };
