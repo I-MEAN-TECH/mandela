@@ -747,6 +747,81 @@ async function main() {
       });
     }
 
+    // P3-FIN-05: A guardian may read their allocation but cannot rewrite it.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const feeItems = await pool.query<{ id: string; name: string }>(
+        `INSERT INTO fee_item (learner_id, term_id, name, amount, is_optional, source)
+         VALUES ($1, $2, 'SYNTH-ALLOC-STAFF', 700, false, 'manual'),
+                ($1, $2, 'SYNTH-ALLOC-GUARDIAN', 300, false, 'manual')
+         RETURNING id::text, name`,
+        [f.learnerAId, f.termId],
+      );
+      const payment = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerAId, amountCents: 1000, method: "cash", reference: "SYNTH-ALLOC-RLS",
+      });
+      const bursarClient = await pool.connect();
+      let allocated = false;
+      try {
+        await withRlsSession(bursarClient, { userId: f.bursarId, role: "bursar" }, async (c) => {
+          await c.query(
+            `INSERT INTO payment_allocation (payment_id, fee_item_id, amount) VALUES ($1, $2, 700)`,
+            [payment.id, feeItems.rows.find((item) => item.name === "SYNTH-ALLOC-STAFF")!.id],
+          );
+        });
+        allocated = true;
+      } finally {
+        bursarClient.release();
+      }
+      const client = await pool.connect();
+      let guardianReadCount = 0;
+      let guardianWriteDenied = false;
+      try {
+        await withRlsSession(client, { userId: f.guardianAId, role: "guardian", guardianId: f.guardianAId }, async (c) => {
+          const visible = await c.query<{ count: string }>(
+            `SELECT COUNT(*)::text AS count FROM payment_allocation WHERE payment_id = $1`, [payment.id],
+          );
+          guardianReadCount = Number(visible.rows[0]?.count ?? 0);
+          try {
+            await c.query(
+              `INSERT INTO payment_allocation (payment_id, fee_item_id, amount) VALUES ($1, $2, 300)`,
+              [payment.id, feeItems.rows.find((item) => item.name === "SYNTH-ALLOC-GUARDIAN")!.id],
+            );
+          } catch {
+            guardianWriteDenied = true;
+            throw new Error("expected guardian allocation denial");
+          }
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "expected guardian allocation denial") throw error;
+      } finally {
+        client.release();
+      }
+      const count = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM payment_allocation WHERE payment_id = $1`, [payment.id],
+      );
+      const ok = allocated && guardianReadCount === 1 && guardianWriteDenied && count.rows[0]?.count === "1";
+      results.push({
+        id: "P3-FIN-05",
+        role: "guardian",
+        title: "Guardian payment-allocation write denial",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Guardian linked to learner; bursar allocated a synthetic receipt to one fee item",
+        steps: ["Allocate 700 cents as bursar", "Read the allocation as linked guardian", "Attempt to allocate another 300 cents as guardian", "Check allocation row count"],
+        expected: "Guardian sees the existing allocation but cannot add a financial allocation; one row remains",
+        observed: `bursarAllocated=${allocated}; guardianVisible=${guardianReadCount}; guardianWriteDenied=${guardianWriteDenied}; allocationRows=${count.rows[0]?.count}`,
+        rowCountsBefore: {},
+        rowCountsAfter: { paymentAllocations: Number(count.rows[0]?.count ?? 0) },
+        auditRefs: [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "main-api (payment allocation RLS)",
+        limitation: "Synthetic RLS test only; no real payment data or school allocation policy was changed",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();

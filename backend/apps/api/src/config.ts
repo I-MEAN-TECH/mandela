@@ -87,6 +87,7 @@ export const SQL_PATHS = {
   schoolLibraryDesk: path.join(BACKEND_ROOT, "db", "school", "072_library_desk.sql"),
   schoolAccessControl: path.join(BACKEND_ROOT, "db", "school", "073_access_control.sql"),
   schoolPaymentIdempotency: path.join(BACKEND_ROOT, "db", "school", "074_payment_idempotency.sql"),
+  schoolFinanceAllocationStaffOnly: path.join(BACKEND_ROOT, "db", "school", "075_finance_allocation_staff_only.sql"),
 } as const;
 
 const envSchema = z.object({
