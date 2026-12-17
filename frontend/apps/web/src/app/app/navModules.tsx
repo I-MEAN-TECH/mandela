@@ -16,6 +16,7 @@ import {
   House, FileCheck2, PanelsTopLeft,
   Hammer, BookMarked, Boxes, Award, HandHeart, ShieldAlert,
   BadgeDollarSign,
+  Sun, Building,
 } from "lucide-react";
 
 /**
@@ -41,8 +42,8 @@ export interface NavChild {
  * visual fallback only for malformed tenant configuration, never for known UI.
  */
 export const TOP_LEVEL_ICONS: Record<string, ReactNode> = {
-  Today: <LayoutDashboard size={18} strokeWidth={1.75} aria-hidden />,
-  Overview: <PanelsTopLeft size={18} strokeWidth={1.75} aria-hidden />,
+  Today: <Sun size={18} strokeWidth={1.75} aria-hidden />,
+  Overview: <LayoutDashboard size={18} strokeWidth={1.75} aria-hidden />,
   Home: <House size={18} strokeWidth={1.75} aria-hidden />,
   Finances: <CircleDollarSign size={18} strokeWidth={1.75} aria-hidden />,
   Money: <Landmark size={18} strokeWidth={1.75} aria-hidden />,
@@ -51,10 +52,10 @@ export const TOP_LEVEL_ICONS: Record<string, ReactNode> = {
   Inbox: <Inbox size={18} strokeWidth={1.75} aria-hidden />,
   Store: <Store size={18} strokeWidth={1.75} aria-hidden />,
   Academics: <GraduationCap size={18} strokeWidth={1.75} aria-hidden />,
-  Operations: <CalendarCheck size={18} strokeWidth={1.75} aria-hidden />,
+  Operations: <Building size={18} strokeWidth={1.75} aria-hidden />,
   People: <Users size={18} strokeWidth={1.75} aria-hidden />,
   Insights: <ChartLine size={18} strokeWidth={1.75} aria-hidden />,
-  Settings: <Puzzle size={18} strokeWidth={1.75} aria-hidden />,
+  Settings: <Settings size={18} strokeWidth={1.75} aria-hidden />,
   Collect: <Banknote size={18} strokeWidth={1.75} aria-hidden />,
   Approve: <ClipboardCheck size={18} strokeWidth={1.75} aria-hidden />,
   Reports: <FileText size={18} strokeWidth={1.75} aria-hidden />,

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, ChevronRight, Menu, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Ellipsis, X } from "lucide-react";
 import { childrenForRole, iconForTab, tabToHref } from "./navModules";
 
 function isCurrentPath(href: string, pathname: string): boolean {
@@ -125,7 +125,7 @@ export function MobileNav({ tabs, role }: { tabs: string[]; role: string }) {
               }}
               className={`flex h-12 w-full items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${open || moreCurrent ? "bg-white/15 text-accent" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
             >
-              {open ? <X aria-hidden size={20} strokeWidth={1.9} /> : <Menu aria-hidden size={20} strokeWidth={1.9} />}
+              {open ? <X aria-hidden size={20} strokeWidth={1.9} /> : <Ellipsis aria-hidden size={20} strokeWidth={1.9} />}
             </button>
           </li>
         </ul>

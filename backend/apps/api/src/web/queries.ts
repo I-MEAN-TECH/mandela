@@ -220,7 +220,19 @@ export const NAV_MODULE_TABS: Record<string, string> = {
   operations: "Operations", care: "Care", inbox: "Inbox", insights: "Insights", settings: "Settings",
 };
 const MAIN_MODULE_TABS = new Set(Object.values(NAV_MODULE_TABS));
-const MAIN_TAB_ORDER = ["Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights", "Settings"];
+const LANDING_TABS = new Set(["Overview", "Today", "Home"]);
+const MAIN_TAB_ORDER = ["Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights"];
+
+/** Keep each role's landing destination first, common work areas in a stable
+ * school-task order, role-specific destinations after them, and Settings last. */
+function orderNavigationTabs(tabs: readonly string[]): string[] {
+  const landing = tabs.find((tab) => LANDING_TABS.has(tab));
+  const rest = tabs.filter((tab) => tab !== landing);
+  const main = MAIN_TAB_ORDER.filter((tab) => rest.includes(tab));
+  const tasks = rest.filter((tab) => !MAIN_MODULE_TABS.has(tab) && tab !== "Settings");
+  const settings = rest.includes("Settings") ? ["Settings"] : [];
+  return [...(landing ? [landing] : []), ...main, ...tasks, ...settings];
+}
 
 export type NavigationGrant = { role: string; module_key: string; sees?: boolean };
 
@@ -232,19 +244,19 @@ export type NavigationGrant = { role: string; module_key: string; sees?: boolean
 export function buildRoleNavigation(grants: readonly NavigationGrant[]): Record<string, string[]> {
   return Object.fromEntries(
     Object.entries(DEFAULT_NAV).map(([role, defaults]) => {
-      if (role === "admin") return [role, [...defaults]];
+      if (role === "admin") return [role, orderNavigationTabs(defaults)];
       const roleGrants = grants.filter((g) => g.role === role);
-      if (roleGrants.length === 0) return [role, [...defaults]];
+      if (roleGrants.length === 0) return [role, orderNavigationTabs(defaults)];
       const sees = new Map(roleGrants.map((g) => [g.module_key, g.sees !== false]));
       const allowed = new Set<string>();
       for (const [key, tab] of Object.entries(NAV_MODULE_TABS)) {
         if (sees.get(key)) allowed.add(tab);
       }
       const tabs = defaults.filter((tab) => !MAIN_MODULE_TABS.has(tab) || allowed.has(tab));
-      for (const tab of MAIN_TAB_ORDER) {
+      for (const tab of [...MAIN_TAB_ORDER, "Settings"]) {
         if (allowed.has(tab) && !tabs.includes(tab)) tabs.push(tab);
       }
-      return [role, tabs.length > 0 ? tabs : [defaults[0] ?? "Today"]];
+      return [role, orderNavigationTabs(tabs.length > 0 ? tabs : [defaults[0] ?? "Today"])];
     }),
   );
 }

@@ -1,6 +1,6 @@
 # Mandela Product Status and Evidence
 
-> **Status date:** 2 December 2026 · **Current release verification:** partial local Phase 0/1 checks run against `ed0236e` plus current mainline evidence; this is not release approval and does not pass either phase gate.
+> **Status date:** 17 December 2026 · **Current release verification:** partial local Phase 0/1 checks plus the dated module audit below; this is not release approval and does not pass either phase gate.
 >
 > **Rule:** capability status must point to a current code path and a fresh test or observed run. Schemas, mocks, demos, design docs, old browser sessions, and phase checkboxes alone are not proof.
 
@@ -38,7 +38,36 @@ Never use “production-ready”, “complete”, “fully working”, “secure
 
 This table is a cautious audit snapshot, not a full source-code audit. Phase 1 must replace each row with current, scoped evidence.
 
+## Shared dashboard and module readiness map — 17 December 2026
+
+This is a source-and-evidence audit, not an end-to-end completion claim. A route existing or returning HTTP 200 does not mean its buttons, authorization, records, or school workflow are finished. **No entire module is verified end-to-end for a live school.** Several synthetic slices have passed; the current evidence and remaining work are summarized here.
+
+| Shared module | Current state | What exists | What still blocks a “done” claim | Next priority |
+|---|---|---|---|---|
+| Overview | Partial | One `/app` route and shared shell; synthetic Admin pulse and role-scoped staff/parent panels exist. | `/app` still renders different role-specific panels and may redirect staff to role-specific landing routes. The common Overview content and a consolidated module launcher are not finished. | P0 — finish one shared Overview structure without exposing another role’s records. |
+| Finances | Partial; highest workflow priority | Overview, cashier, fees, invoices/statements, payment confirmation, payroll, petty cash, purchases, pocket accounts, rails and reports have routes and API paths. Synthetic payment and ledger UI helpers pass. | Agree and prove class/stream fee rules, term totals, payment allocation, correction/audit history, and bursar-to-statement reconciliation on synthetic cases. Live M-Pesa remains unverified. | P1 — complete the finance ledger and fee-change/reconciliation evidence. |
+| People | Partial; high priority | Learner, guardian, staff, admissions, HR/leave, alumni and payroll records have screens and API paths. | Learner CSV can directly write records; safe staged import/preview/commit/reconciliation is not integrated and verified. Role-scoped create/edit and duplicate handling need end-to-end evidence. | P1 — make learner/staff onboarding safe and repeatable. |
+| Academics and classroom | Partial; high priority | Attendance, class, homework, curriculum, marking, timetable, exams and report-card routes exist. Attendance has a synthetic mark/replay slice and RLS coverage. | Retryable network failure, class correction, exam-to-report-card-to-parent flow, and target curriculum acceptance remain open. Existing CBC/report-card status is inconsistent and should be treated as unverified. | P1 — finish attendance recovery and one complete assessment/report-card path. |
+| Operations | Partial | Routes exist for transport, library, hostel, mess, store, facilities, events, sections, rosters, houses, security and records/archive. | Module-by-module actions and role boundaries have not been exercised as a full school workflow; a route smoke is not button-flow evidence. | P2 — verify the desks a pilot school needs, then fix real broken actions. |
+| Care | Partial and sensitive | Conduct/welfare, consent, infirmary and hostel-related screens exist. | Counselling and conduct visibility, correction/audit behavior and role-specific access need dedicated synthetic acceptance. | P2 — complete privacy and authorization checks before school records are used. |
+| Inbox and communication | Partial | Approval/task inbox, messages, directory and broadcast routes exist; approval access has helper/RLS tests. | Parent and staff message delivery, consent, provider failure/retry, and real-recipient behavior are not verified. | P1 — verify the parent communication path without live sends until its provider gate is approved. |
+| Insights and records | Partial | Compliance, reports, report builder, document vault and audit views have routes. | Report numbers need reconciliation against source modules; encrypted backup, isolated restore, export and deletion are not release-verified. | P1 — prove restore/export and the core reports before pilot reliance. |
+| Settings | Partial | School profile, terms, users/roles, permissions, health, board, flags, integrations and switching-import screens exist. The role navigation now places Settings last wherever granted. | Provisioning, recovery, permissions, integrations and import are not all verified as complete workflows. Settings being last in the menu does not postpone access-control or backup work. | P2 — finish configuration after core workflows, while security gates stay high priority. |
+
+### Work order
+
+1. Finish common Overview content and a module launcher. This pass only clarified icons and retained the existing navigation layout; Overview content remains role-specific.
+2. Finance correctness and audited fee/payment changes.
+3. Safe People data entry/import and reconciliation.
+4. Attendance recovery and assessment/report-card flow.
+5. Export/backup/restore, access boundaries, and parent communication proof before live school data.
+6. Pilot-relevant Operations and Care desks; then reporting and lower-frequency configuration polish.
+
+The product target is one shared module vocabulary and dashboard structure, while data and actions remain permission-bound. The icon pass changed only unclear icons and preserved the existing navigation structure and labels. The follow-up order pass changed module sequence only: landing first, common work areas in school-task order, role-specific tasks after those, and Settings last. Role-specific access remains unchanged. The Admin account retains the complete module set; parent accounts remain limited to parent-safe views.
+
 ## Fresh verification ledger
+
+| 17 Dec 2026 | Current working tree on `main` | Local workspace; Next production server restarted on port 3001 | API navigation contract (`pnpm --filter @mandela/api exec tsx src/scripts/test-navigation.ts`); API typecheck/build; web navigation contract, typecheck and production build; theme check; `git diff --check`; unauthenticated `GET /app` smoke | Role-order assertions passed for every default role, grant-added common modules, and Settings-last; API and web checks/builds passed; theme scan passed across 299 files; diff check produced only line-ending warning. Web route answered with expected 307 to `/login`. | CUA helper could not start in this environment, so no authenticated visual/menu click smoke was possible. No permission grants, labels, destinations, API/RLS rules, sidebar layout, or workflows were changed. |
 
 Append entries here or link to a dated pilot report. Do not overwrite failed runs.
 
