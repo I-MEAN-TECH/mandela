@@ -26,7 +26,9 @@ export default async function BroadcastPage() {
 
         <Card>
           <CardHead title="Sent" sub="Newest first" />
-          {announcements.announcements.length === 0 ? (
+          {announcements.error ? (
+            <EmptyState title="Could not load announcements" body="Try again shortly. Your sent announcements have not been changed." />
+          ) : announcements.announcements.length === 0 ? (
             <EmptyState title="Nothing sent yet" body="Announcements you post reach parents on WhatsApp instantly." />
           ) : (
             <div>

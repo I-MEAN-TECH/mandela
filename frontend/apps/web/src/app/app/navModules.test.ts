@@ -108,8 +108,10 @@ async function main() {
     assert(Object.hasOwn(TAB_HREFS, tab), `${tab} has an explicit route owner`);
   }
   assertThrows(() => tabToHref("Unknown tenant module"), "unknown tabs cannot create a guessed, broken route");
-  assert(labelForRoleTab("Today", "admin") === "Overview", "legacy Today tab is presented as Overview to Admin");
-  assert(labelForRoleTab("Today", "teacher") === "Today", "teacher Today tab keeps its role-specific name");
+  for (const role of ["admin", "principal", "bursar", "teacher", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"]) {
+    assert(labelForRoleTab("Today", role) === "Overview", `${role} sees the shared Overview label`);
+  }
+  assert(labelForRoleTab("Today", "parent") === "Today", "guardian labels are not rewritten as staff Overview");
   assert(labelForRoleTab("Overview", "admin") === "Overview", "new Overview tab keeps its name");
   assert(tabToHref("Overview") === "/app", "Overview keeps the existing app landing route");
   assert(Boolean(iconForTab("Overview")), "Overview has an explicit navigation icon");

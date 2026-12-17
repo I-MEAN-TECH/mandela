@@ -201,22 +201,22 @@ export interface Bootstrap {
  */
 export const DEFAULT_NAV: Record<string, string[]> = {
   admin: ["Overview", "Finances", "People", "Academics", "Operations", "Care", "Inbox", "Insights", "Settings", "Homework", "Class"],
-  bursar: ["Today", "Finances"],
-  driver: ["Today", "Transport"],
+  bursar: ["Overview", "Finances"],
+  driver: ["Overview", "Transport"],
   parent: ["Home", "Pay", "Homework", "Messages", "Profile"],
-  counter: ["Today", "Finances", "Visitors", "Inquiries", "Directory"],
-  teacher: ["Today", "Mark", "Homework", "Messages", "Class"],
-  principal: ["Today", "Finances", "Operations", "Approve", "Broadcast", "Directory", "Academics"],
-  dorm_parent: ["Today", "Hostel", "Laundry"],
-  janitor: ["Today", "Facilities", "Store"],
-  librarian: ["Today", "Library", "Directory"],
-  patron: ["Today", "Sections", "Houses", "Events"],
-  hod: ["Today", "Academics", "Exams", "People", "Insights"],
+  counter: ["Overview", "Finances", "Visitors", "Inquiries", "Directory"],
+  teacher: ["Overview", "Mark", "Homework", "Messages", "Class"],
+  principal: ["Overview", "Finances", "Operations", "Approve", "Broadcast", "Directory", "Academics"],
+  dorm_parent: ["Overview", "Hostel", "Laundry"],
+  janitor: ["Overview", "Facilities", "Store"],
+  librarian: ["Overview", "Library", "Directory"],
+  patron: ["Overview", "Sections", "Houses", "Events"],
+  hod: ["Overview", "Academics", "Exams", "People", "Insights"],
 };
 
 /** perm_matrix module_key → the sidebar tab it unlocks. */
 export const NAV_MODULE_TABS: Record<string, string> = {
-  today: "Today", money: "Finances", people: "People", academics: "Academics",
+  today: "Overview", money: "Finances", people: "People", academics: "Academics",
   operations: "Operations", care: "Care", inbox: "Inbox", insights: "Insights", settings: "Settings",
 };
 const MAIN_MODULE_TABS = new Set(Object.values(NAV_MODULE_TABS));

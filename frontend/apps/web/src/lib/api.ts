@@ -1355,8 +1355,15 @@ export async function getCollections() {
 }
 
 export interface AnnouncementRow { id: string; title: string; body: string; urgency: string; created_at: string }
-export async function getAnnouncements() {
-  return read<{ announcements: AnnouncementRow[] }>("/web/announcements", { announcements: [] });
+export async function getAnnouncements(): Promise<{ announcements: AnnouncementRow[]; error?: string }> {
+  try {
+    const response = await apiFetch("/web/announcements");
+    if (!response.ok) return { announcements: [], error: "unavailable" };
+    const body = (await response.json()) as { announcements?: AnnouncementRow[] };
+    return Array.isArray(body.announcements) ? { announcements: body.announcements } : { announcements: [], error: "unavailable" };
+  } catch {
+    return { announcements: [], error: "unavailable" };
+  }
 }
 
 export interface InsightsData {

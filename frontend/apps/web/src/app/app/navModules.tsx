@@ -106,9 +106,9 @@ export function iconForTab(tab: string): ReactNode {
   return icon;
 }
 
-/** Keep legacy tenant configuration readable while renaming Admin's home tab. */
+/** Keep legacy tenant navigation values while presenting one staff Overview label. */
 export function labelForRoleTab(tab: string, role: string): string {
-  return role === "admin" && tab === "Today" ? "Overview" : tab;
+  return role !== "parent" && tab === "Today" ? "Overview" : tab;
 }
 
 export const TAB_HREFS: Record<string, string> = {

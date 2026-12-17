@@ -224,25 +224,6 @@ export function PrincipalToday({ p }: { p: PrincipalPulseData }) {
       </div>
 
       <Card>
-        <CardHead title="Pending approvals" sub="Oldest first — sign or decline" />
-        {p.approvals_feed.length === 0 ? (
-          <EmptyState title="Nothing to sign" body="The tray is empty." />
-        ) : (
-          <ul className="grid gap-s2">
-            {p.approvals_feed.map((a) => (
-              <li key={a.id} className="flex items-center justify-between rounded-sm border border-border bg-paper-50 px-s3 py-s2">
-                <span className="min-w-0 truncate text-[13px] font-medium text-ink-950">{a.request_type.replace(/-/g, " ")} <span className="text-muted">· {a.requester}</span></span>
-                <StatusPill tone="warn">waiting</StatusPill>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-s3 border-t border-border pt-s3">
-          <Link href="/app/approve" className="text-[12.5px] font-semibold underline underline-offset-4">Review approvals</Link>
-        </div>
-      </Card>
-
-      <Card>
         <CardHead title="Attendance trend — 14 days" sub="School-wide present %, per day" />
         <SparklineStrip points={p.attendance_trend.map((t) => ({ label: t.day.slice(8), value: t.pct, of: t.pct / 100 }))} />
       </Card>

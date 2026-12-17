@@ -1,4 +1,5 @@
-import { requireSession, requireBootstrap, getStartState, getPrincipalHat, getStaffHome, getGuardianHome, getAnnouncements, getCollections, getPayments, getAdminPulse, getPulseActions, getOnboardingState, getClasses, getRoster, getTeacherPulse, getBursarPulse, getPrincipalPulse, getCounterPulse, getDriverPulse, getDormParentPulse, getJanitorPulse, getLibrarianPulse, getPatronPulse, getHodPulse, type StaffHomeData, type GuardianHomeData, type AdminPulseData, type OnboardingState, type TeacherPulseData, type BursarPulseData, type PrincipalPulseData, type CounterPulseData, type DriverPulseData, type DormParentPulseData, type JanitorPulseData, type LibrarianPulseData, type PatronPulseData, type HodPulseData } from "@/lib/api";
+import type { ReactNode } from "react";
+import { requireSession, requireBootstrap, getStartState, getPrincipalHat, getStaffHome, getGuardianHome, getAnnouncements, getCollections, getPayments, getAdminPulse, getPulseActions, getOnboardingState, getTeacherPulse, getBursarPulse, getPrincipalPulse, getCounterPulse, getDriverPulse, getDormParentPulse, getJanitorPulse, getLibrarianPulse, getPatronPulse, getHodPulse, type StaffHomeData, type GuardianHomeData, type AdminPulseData, type TeacherPulseData, type BursarPulseData, type PrincipalPulseData, type CounterPulseData, type DriverPulseData, type DormParentPulseData, type JanitorPulseData, type LibrarianPulseData, type PatronPulseData, type HodPulseData, type AnnouncementRow } from "@/lib/api";
 import { BursarToday, PrincipalToday, CounterToday, DriverToday, TeacherToday, DormParentToday, JanitorToday, LibrarianToday, PatronToday, HodToday } from "./RolePulses";
 import { ArrowRight } from "lucide-react";
 import { Card, CardHead, KpiCard, Meter, Delta, Money, StatusPill, EmptyState, SerifHeader, Reveal, CountUpMoney, CountUp } from "@mandela/ui";
@@ -12,104 +13,49 @@ import { OnboardingWizard } from "./OnboardingWizard";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ButtonLink";
+import { OverviewModules } from "./OverviewModules";
 
 /**
- * /app — the role's world, in comp 02's bento — now alive: numbers count
- * up, the header polls for school changes and refreshes RSC content,
- * rows reveal in a stagger. The shell (tabs, prime question) is resolved
- * from the session role + bootstrap payload; every number from the DB.
+ * /app is the shared staff Overview. Role-scoped pulse sections supply the
+ * work data; the page frame, school updates, and module shortcuts stay common.
  */
 export default async function AppHome() {
   const me = await requireSession();
   const boot = await requireBootstrap();
   const roleKey = me.principal.kind === "guardian" ? "parent" : me.principal.role ?? "admin";
   const prime = boot.prime_questions[roleKey] ?? "";
-
-  // Phase 3: un-landed staff confirm their role on /app/start first; landed
-  // staff land on their perm_matrix.landing route (Settings-editable, as
-  // data). Guardians and admin/principal stay on /app (Parent home / Pulse).
-  if (me.principal.kind === "staff") {
-    const start = await getStartState();
-    if (start && !start.error) {
-      if (!start.landed) redirect("/app/start");
-      const target = start.landing ?? "/app";
-      const isLeader = ["admin", "principal"].includes(me.principal.role ?? "");
-      if (!isLeader && target !== "/app") redirect(target);
-    }
-  }
-  const hasHat = me.principal.kind === "staff" && ["admin", "principal"].includes(me.principal.role ?? "")
-    ? await getPrincipalHat().catch(() => false)
-    : false;
-
   const isGuardian = me.principal.kind === "guardian";
-  const hour = new Date().getHours();
+  const isStaffLeader = me.principal.kind === "staff" && ["admin", "principal"].includes(me.principal.role ?? "");
+
+  // First-run staff confirm their role on /app/start. Established staff always
+  // return to the shared Overview; their tasks remain available as modules.
+  const [start, hasHat] = await Promise.all([
+    me.principal.kind === "staff" ? getStartState() : Promise.resolve(null),
+    isStaffLeader ? getPrincipalHat().catch(() => false) : Promise.resolve(false),
+  ]);
+  if (me.principal.kind === "staff" && start && !start.error && !start.landed) redirect("/app/start");
+
+  const hour = Number(new Intl.DateTimeFormat("en-KE", { hour: "numeric", hourCycle: "h23", timeZone: "Africa/Nairobi" }).format(new Date()));
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = me.principal.full_name.split(/\s+/)[0] ?? me.principal.full_name;
-  const today = new Date().toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long" });
+  const today = new Intl.DateTimeFormat("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Nairobi" }).format(new Date());
 
   const canSeeMoney = !isGuardian && ["bursar", "principal", "admin"].includes(me.principal.role ?? "");
-  // The Admin lands on the governance pulse, not the generic staff home.
-  const isAdmin = !isGuardian && ["admin", "principal"].includes(me.principal.role ?? "");
-  // Phase 5 + 6 — every staff role gets their own Today (§6.2–6.11).
+  const isSchoolLeader = !isGuardian && ["admin", "principal"].includes(me.principal.role ?? "");
+  const isAdmin = !isGuardian && me.principal.role === "admin";
   const role = me.principal.kind === "guardian" ? null : me.principal.role ?? null;
-  const isWave1 = !isGuardian &&
-    ["teacher", "bursar", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"].includes(role ?? "");
-  const isPrincipalRole = !isGuardian && role === "principal";
-
-  // Teacher first-run (§6.3): marking leads — the roster IS the first thing
-  // on the page — but the day's dashboard renders beneath it, so the KPIs and
-  // charts are visible before the roll is marked too (never a blank screen).
-  if (role === "teacher") {
-    const tp = await getTeacherPulse();
-    if ("error" in (tp as { error?: string })) {
-      // fall through to the generic staff home on error
-    } else if (!(tp as TeacherPulseData).marked_today) {
-      const classes = await getClasses();
-      const first = (tp as TeacherPulseData).class_id ?? classes.classes[0]?.id;
-      const roster = first ? (await getRoster(first)).roster : [];
-      const cls = classes.classes.find((c) => c.id === first);
-      return (
-        <div>
-          <SerifHeader
-            crumb={`Today · ${today}`}
-            title={<>Who's here, who's not.</>}
-            sub={cls ? `Mark ${cls.name} — two taps per learner, saved to the roll.` : "Two taps per learner — the roster and today's marks come straight from the school database."}
-            actions={<AppLiveBar />}
-          />
-          <div className="mt-4 grid gap-3.5">
-            <Card>
-              <CardHead
-                title="Today's roll"
-                sub="Classroom marking lives in Academics now — one desk for the roll and the register."
-              />
-              <div className="flex flex-wrap items-center gap-3 py-1">
-                <p className="text-[13px] text-muted">
-                  {roster.length === 0
-                    ? "This class has no active learners yet."
-                    : `${cls?.name ?? "Your class"}: ${roster.length} learner${roster.length === 1 ? "" : "s"} to mark.`}
-                </p>
-                <ButtonLink href="/app/academics/marking" variant="primary" size="sm">
-                  Take the roll
-                </ButtonLink>
-              </div>
-            </Card>
-            <Reveal delay={60}>
-              <TeacherToday p={tp as TeacherPulseData} />
-            </Reveal>
-          </div>
-        </div>
-      );
-    }
-  }
+  const isPrincipalRole = role === "principal";
+  const isWave1 = !isGuardian && ["teacher", "bursar", "counter", "driver", "dorm_parent", "janitor", "librarian", "patron", "hod"].includes(role ?? "");
+  const hasGenericStaffHome = !isGuardian && !isSchoolLeader && !isWave1;
 
   const [home, announcements, collections, payments, pulse, onboarding, actions, rolePulse] = await Promise.all([
-    isGuardian ? getGuardianHome() : isAdmin || isWave1 || isPrincipalRole ? Promise.resolve(null) : getStaffHome(),
+    isGuardian ? getGuardianHome() : hasGenericStaffHome ? getStaffHome() : Promise.resolve(null),
     getAnnouncements(),
-    isGuardian || isAdmin ? Promise.resolve({ collections: [] }) : getCollections(),
-    isGuardian || isAdmin ? Promise.resolve({ payments: [] }) : getPayments(),
+    !hasGenericStaffHome || !canSeeMoney ? Promise.resolve({ collections: [] }) : getCollections(),
+    !hasGenericStaffHome || !canSeeMoney ? Promise.resolve({ payments: [] }) : getPayments(),
     isAdmin ? getAdminPulse() : Promise.resolve(null),
     isAdmin ? getOnboardingState() : Promise.resolve(null),
-    isAdmin ? getPulseActions() : Promise.resolve(null),
+    isSchoolLeader ? getPulseActions() : Promise.resolve(null),
     role === "teacher" ? getTeacherPulse()
       : role === "bursar" ? getBursarPulse()
       : isPrincipalRole ? getPrincipalPulse()
@@ -123,107 +69,100 @@ export default async function AppHome() {
       : Promise.resolve(null),
   ]);
 
-  // Phase 4 — the setup wizard rides the admin Pulse until 5/5 (then dismissible).
+  // Phase 4 — the setup wizard is visible to Admin until all steps are done.
   const wizard = onboarding && onboarding.steps_done < 5 ? <OnboardingWizard state={onboarding} /> : null;
+  const rolePulseUnavailable = rolePulse !== null && "error" in (rolePulse as { error?: string });
+  const roleHasPulse = rolePulse !== null && !rolePulseUnavailable;
+  let roleOverview: ReactNode;
+  switch (role) {
+    case "teacher":
+      roleOverview = roleHasPulse ? <TeacherToday p={rolePulse as TeacherPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "bursar":
+      roleOverview = roleHasPulse ? <BursarToday p={rolePulse as BursarPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "principal":
+      roleOverview = roleHasPulse ? <PrincipalToday p={rolePulse as PrincipalPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "counter":
+      roleOverview = roleHasPulse ? <CounterToday p={rolePulse as CounterPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "driver":
+      roleOverview = roleHasPulse ? <DriverToday p={rolePulse as DriverPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "dorm_parent":
+      roleOverview = roleHasPulse ? <DormParentToday p={rolePulse as DormParentPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "janitor":
+      roleOverview = roleHasPulse ? <JanitorToday p={rolePulse as JanitorPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "librarian":
+      roleOverview = roleHasPulse ? <LibrarianToday p={rolePulse as LibrarianPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "patron":
+      roleOverview = roleHasPulse ? <PatronToday p={rolePulse as PatronPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "hod":
+      roleOverview = roleHasPulse ? <HodToday p={rolePulse as HodPulseData} /> : <OverviewUnavailable />;
+      break;
+    case "admin":
+      roleOverview = <AdminPulse pulse={pulse as AdminPulseData | { error: string }} />;
+      break;
+    default:
+      roleOverview = home && !isGuardian && !("error" in home)
+        ? <StaffHome
+            data={home as StaffHomeData}
+            canSeeMoney={canSeeMoney}
+            collections={(collections as { collections: CollectionRow[] }).collections}
+            payments={(payments as { payments: PaymentRow[] }).payments}
+          />
+        : <OverviewUnavailable />;
+  }
+  const canBroadcast = (boot.nav[roleKey] ?? []).some((tab) => ["Inbox", "Broadcast"].includes(tab));
 
   return (
     <>
       <SerifHeader
-        crumb={`${role === "admin" ? "Overview" : "Today"} · ${today}`}
+        crumb={`${isGuardian ? "Home" : "Overview"} · ${today}`}
         title={<>{greet}, {firstName}.</>}
         sub={prime}
         actions={<AppLiveBar />}
       />
 
-      <div className="mt-4 grid gap-3.5">
+      <div className="mt-4 grid gap-4">
         {isGuardian ? (
-          <GuardianHome data={home as GuardianHomeData} />
-        ) : role === "bursar" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><BursarToday p={rolePulse as BursarPulseData} /></Reveal>
-        ) : isPrincipalRole && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><PrincipalToday p={rolePulse as PrincipalPulseData} /></Reveal>
-        ) : role === "counter" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><CounterToday p={rolePulse as CounterPulseData} /></Reveal>
-        ) : role === "driver" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><DriverToday p={rolePulse as DriverPulseData} /></Reveal>
-        ) : role === "teacher" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><TeacherToday p={rolePulse as TeacherPulseData} /></Reveal>
-        ) : role === "dorm_parent" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><DormParentToday p={rolePulse as DormParentPulseData} /></Reveal>
-        ) : role === "janitor" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><JanitorToday p={rolePulse as JanitorPulseData} /></Reveal>
-        ) : role === "librarian" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><LibrarianToday p={rolePulse as LibrarianPulseData} /></Reveal>
-        ) : role === "patron" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><PatronToday p={rolePulse as PatronPulseData} /></Reveal>
-        ) : role === "hod" && rolePulse && !("error" in (rolePulse as { error?: string })) ? (
-          <Reveal><HodToday p={rolePulse as HodPulseData} /></Reveal>
-        ) : isAdmin ? (
           <>
-            <AdminPulse
-              pulse={pulse as AdminPulseData | { error: string }}
-            />
-            {/* Compact 2-col row: Needs you today + Latest from the school */}
-            <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-2">
-              {actions && !("error" in (actions as { error?: string })) ? (
-                <PulseActions approvals={(actions as { approvals: PulseApproval[] }).approvals} tasks={(actions as { tasks: PulseTask[] }).tasks} />
-              ) : null}
-              <Card className="min-w-0">
-                <CardHead
-                  title="Latest from the school"
-                  sub="Announcements to guardians"
-                  action={!isGuardian ? <ButtonLink href="/app/broadcast" variant="ghost">Broadcast <ArrowRight aria-hidden size={14} /></ButtonLink> : undefined}
-                />
-                {announcements.announcements.length === 0 ? (
-                  <EmptyState title="No announcements yet" body="Messages from the school will appear here." />
-                ) : (
-                  <FeedRows
-                    rows={announcements.announcements.slice(0, 3).map((a) => ({
-                      title: a.title,
-                      meta: new Date(a.created_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }),
-                      pill: a.urgency === "alert" ? { tone: "warn" as const, label: "Alert" } : { tone: "ok" as const, label: "Sent" },
-                    }))}
-                  />
-                )}
-              </Card>
-            </div>
-            {hasHat ? (
-              <PrincipalSections pulse={pulse as AdminPulseData} />
-            ) : null}
-            {wizard ? wizard : null}
+            <section aria-labelledby="overview-family-heading" className="grid gap-3.5">
+              <div>
+                <h2 id="overview-family-heading" className="text-base font-bold text-ink-950">Your family</h2>
+                <p className="mt-0.5 text-sm text-muted">Learner and balance details linked to your account.</p>
+              </div>
+              <GuardianHome data={home as GuardianHomeData} />
+            </section>
+            <SchoolUpdates announcements={announcements.announcements} error={announcements.error} canBroadcast={false} />
           </>
         ) : (
-          <StaffHome
-            data={home as StaffHomeData}
-            role={me.principal.role ?? "admin"}
-            canSeeMoney={canSeeMoney}
-            collections={(collections as { collections: { class: string; billed_cents: string; paid_cents: string }[] }).collections}
-            payments={(payments as { payments: { receipt_no: string; learner: string; amount_cents: string; method: string; state: string; paid_at: string }[] }).payments}
-          />
+          <>
+            <section aria-labelledby="overview-work-heading" className="grid gap-3.5">
+              <div>
+                <h2 id="overview-work-heading" className="text-base font-bold text-ink-950">Your work at a glance</h2>
+                <p className="mt-0.5 text-sm text-muted">The summary and work queue use the records available to your role.</p>
+              </div>
+              {roleOverview}
+            </section>
+            {isSchoolLeader ? (
+              actions && !("error" in (actions as { error?: string }))
+                ? <PulseActions approvals={(actions as { approvals: PulseApproval[] }).approvals} tasks={(actions as { tasks: PulseTask[] }).tasks} />
+                : <OverviewUnavailable title="Your action list is unavailable" />
+            ) : null}
+            {isAdmin && hasHat && pulse && !("error" in (pulse as { error?: string }))
+              ? <PrincipalSections pulse={pulse as AdminPulseData} />
+              : null}
+            {isAdmin ? wizard : null}
+            <SchoolUpdates announcements={announcements.announcements} error={announcements.error} canBroadcast={canBroadcast} />
+            <OverviewModules tabs={boot.nav[roleKey] ?? []} role={roleKey} />
+          </>
         )}
-
-        {!isAdmin ? (
-          <Reveal delay={200}>
-            <Card>
-              <CardHead
-                title="Latest from the school"
-                sub="Announcements to guardians"
-                action={!isGuardian ? <ButtonLink href="/app/broadcast" variant="ghost">Broadcast <ArrowRight aria-hidden size={14} /></ButtonLink> : undefined}
-              />
-              {announcements.announcements.length === 0 ? (
-                <EmptyState title="No announcements yet" body="Messages from the school will appear here." />
-              ) : (
-                <FeedRows
-                  rows={announcements.announcements.slice(0, 3).map((a) => ({
-                    title: a.title,
-                    meta: new Date(a.created_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" }),
-                    pill: a.urgency === "alert" ? { tone: "warn" as const, label: "Alert" } : { tone: "ok" as const, label: "Sent" },
-                  }))}
-                />
-              )}
-            </Card>
-          </Reveal>
-        ) : null}
       </div>
     </>
   );
@@ -252,15 +191,42 @@ function FeedRows({ rows }: { rows: { title: string; meta: string; pill: { tone:
   );
 }
 
+function OverviewUnavailable({ title = "Overview data is unavailable" }: { title?: string }) {
+  return <EmptyState title={title} body="Try again shortly. School records have not been changed." />;
+}
+
+function SchoolUpdates({ announcements, error, canBroadcast }: { announcements: AnnouncementRow[]; error?: string; canBroadcast: boolean }) {
+  return (
+    <Card>
+      <CardHead
+        title="Updates from school"
+        sub="Recent announcements"
+        action={canBroadcast ? <ButtonLink href="/app/broadcast" variant="ghost">Create update <ArrowRight aria-hidden size={14} /></ButtonLink> : undefined}
+      />
+      {error ? (
+        <EmptyState title="Updates are unavailable" body="Try again shortly. The rest of your school records are unchanged." />
+      ) : announcements.length === 0 ? (
+        <EmptyState title="No updates yet" body="School announcements will appear here when shared." />
+      ) : (
+        <FeedRows
+          rows={announcements.slice(0, 3).map((item) => ({
+            title: item.title,
+            meta: new Date(item.created_at).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }),
+            pill: item.urgency === "alert" ? { tone: "warn" as const, label: "Alert" } : { tone: "neutral" as const, label: "Update" },
+          }))}
+        />
+      )}
+    </Card>
+  );
+}
+
 function StaffHome({
   data,
-  role,
   canSeeMoney,
   collections,
   payments,
 }: {
   data: StaffHomeData;
-  role: string;
   canSeeMoney: boolean;
   collections: CollectionRow[];
   payments: PaymentRow[];
@@ -274,7 +240,9 @@ function StaffHome({
   const billedTerm = Number(data.money.expected_term_cents);
   const outstanding = Math.max(billedTerm - collectedTerm, 0);
   const collectRate = billedTerm > 0 ? Math.round((collectedTerm / billedTerm) * 100) : 0;
-  const max7 = Math.max(...data.last7.map((d) => Number(d.total)), 1);
+  const weekPresent = data.last7.reduce((sum, day) => sum + Number(day.present), 0);
+  const weekTotal = data.last7.reduce((sum, day) => sum + Number(day.total), 0);
+  const weekRate = weekTotal > 0 ? Math.round((weekPresent / weekTotal) * 100) : null;
 
   return (
     <div className="grid gap-s5">
@@ -282,27 +250,35 @@ function StaffHome({
       <Reveal>
         <div className="grid gap-s4 sm:grid-cols-2 xl:grid-cols-3">
           <KpiCard
-            ink
-            label="Collected this term"
-            value={<CountUpMoney cents={collectedTerm} />}
-            note={`of ${new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(billedTerm / 100)} billed`}
+            ink={canSeeMoney}
+            label={canSeeMoney ? "Collected this term" : "Attendance · last 7 days"}
+            value={canSeeMoney
+              ? <CountUpMoney cents={collectedTerm} />
+              : weekRate === null ? "—" : <><CountUp value={weekRate} /><span className="text-xl font-medium text-ink-500">%</span></>}
+            note={canSeeMoney
+              ? `of ${new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(billedTerm / 100)} billed`
+              : weekRate === null ? "No marks in this period" : `${weekPresent} present marks across 7 days`}
           >
-            <div className="flex h-16 items-end gap-2.5">
-              {data.last7.map((d, i) => {
-                const pct = Math.round((Number(d.present) / max7) * 100);
-                const empty = Number(d.total) === 0;
-                return (
-                  <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-                    <div
-                      aria-hidden
-                      className={`w-full rounded-md rounded-b-sm transition-[height] duration-700 ease-[cubic-bezier(.22,1,.36,1)] ${empty ? "bg-deep-line" : "bg-white"}`}
-                      style={{ height: `${Math.max(pct, 6)}%` }}
-                    />
-                    <span className="font-mono text-[9.5px] text-ink-400">{d.day}</span>
-                  </div>
-                );
-              })}
-            </div>
+            {canSeeMoney ? <Meter value={collectRate} /> : (
+              <div role="img" aria-label="Daily attendance percentages for the last seven days" className="flex h-16 items-end gap-2.5">
+                {data.last7.map((d, i) => {
+                  const present = Number(d.present);
+                  const total = Number(d.total);
+                  const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+                  const empty = total === 0;
+                  return (
+                    <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+                      <div
+                        aria-hidden
+                        className={`w-full rounded-md rounded-b-sm transition-[height] duration-700 ease-[cubic-bezier(.22,1,.36,1)] ${empty ? "bg-deep-line" : "bg-white"}`}
+                        style={{ height: `${Math.max(pct, 6)}%` }}
+                      />
+                      <span className="font-mono text-[9.5px] text-ink-400">{d.day}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </KpiCard>
 
           {canSeeMoney ? (
@@ -337,19 +313,17 @@ function StaffHome({
       </Reveal>
 
       {/* Row 2 — ledger + quick actions */}
-      <Reveal delay={80}>
-        <div className="grid gap-s5 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+      {canSeeMoney ? (
+        <Reveal delay={80}>
+          <Card>
             <CardHead
               title="Recent payments"
-              sub={canSeeMoney ? "Receipts issued this week" : "Money rows are hidden for your role"}
+              sub="Receipts issued this week"
               action={
-                canSeeMoney ? (
-                  <Link href="/app/money" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
-                    View ledger
-                    <ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" />
-                  </Link>
-                ) : undefined
+                <Link href="/app/money" className="inline-flex h-11 items-center text-[12.5px] font-semibold underline decoration-paper-300 underline-offset-4 hover:decoration-primary">
+                  View ledger
+                  <ArrowRight aria-hidden size={14} strokeWidth={2} className="inline align-[-2px]" />
+                </Link>
               }
             />
             {payments.length === 0 ? (
@@ -365,7 +339,7 @@ function StaffHome({
                       <span className="min-w-0">
                         <span className="block truncate text-[13.5px] font-semibold">{p.learner}</span>
                         <span className="block truncate font-mono text-[11.5px] text-muted">
-                          {p.receipt_no} · {p.method} · {new Date(p.paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}
+                          {p.receipt_no} · {p.method} · {new Date(p.paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" })}
                         </span>
                       </span>
                     </div>
@@ -377,43 +351,8 @@ function StaffHome({
               </div>
             )}
           </Card>
-
-          <Card>
-            <CardHead title="Quick actions" />
-            <div className="grid gap-2.5">
-              {(role === "teacher"
-                ? [
-                    { href: "/app/academics/marking", label: "Mark attendance" },
-                    { href: "/app/homework", label: "Assign homework" },
-                    { href: "/app/class", label: "My class" },
-                  ]
-                : canSeeMoney
-                  ? [
-                      { href: "/app/money", label: "Record a payment" },
-                      { href: "/app/academics/marking", label: "Mark attendance" },
-                      { href: "/app/broadcast", label: "Send announcement" },
-                    ]
-                  : [
-                      { href: "/app/broadcast", label: "Send announcement" },
-                      { href: "/app/people", label: "Open the directory" },
-                      { href: "/app/insights", label: "See insights" },
-                    ]
-              ).map((a) => (
-                <Link
-                  key={a.href}
-                  href={a.href}
-                  className="flex min-h-[48px] items-center justify-between rounded-sm border border-paper-200 px-4 py-3 text-[13.5px] font-semibold text-ink-950 transition-all hover:-translate-y-px hover:bg-paper-50 hover:shadow-1"
-                >
-                  {a.label}
-                  <span aria-hidden>
-                    <ArrowRight size={14} strokeWidth={2} />
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </Card>
-        </div>
-      </Reveal>
+        </Reveal>
+      ) : null}
 
       {/* Row 3 — collections */}
       {canSeeMoney ? (

@@ -44,7 +44,7 @@ function main() {
     { role: "teacher", module_key: "money", sees: true },
   ]).teacher ?? [];
   assert(withSettings.at(-1) === "Settings", "Settings is last when granted to a role");
-  assert(withSettings[0] === "Today", "Grant changes preserve the role landing destination");
+  assert(withSettings[0] === "Overview", "Grant changes preserve the shared Overview destination");
   assert(
     withSettings.indexOf("Finances") < withSettings.indexOf("People"),
     "Newly granted common modules are inserted in canonical order",
@@ -60,7 +60,7 @@ function main() {
 
   for (const [role, tabs] of Object.entries(nav)) {
     assert(tabs.length === new Set(tabs).size, `${role} navigation has no duplicate tabs`);
-    const expectedLanding = role === "admin" ? "Overview" : role === "parent" ? "Home" : "Today";
+    const expectedLanding = role === "parent" ? "Home" : "Overview";
     assert(tabs[0] === expectedLanding, `${role} starts at its dashboard overview`);
     assert(!tabs.includes("Settings") || tabs.at(-1) === "Settings", `${role} keeps Settings last`);
   }
