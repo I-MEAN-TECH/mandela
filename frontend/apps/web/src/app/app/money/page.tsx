@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, ClipboardList, Landmark, Wallet } from "lucide-react";
+import { ArrowRight, ClipboardList, Wallet } from "lucide-react";
 import {
   getCollections,
   getPayrollDashboard,
@@ -16,9 +16,7 @@ import {
   DataTable,
   DonutLegend,
   EmptyState,
-  Meter,
   Money,
-  RadialGauge,
   SerifHeader,
   StatisticDonut,
   StatusPill,
@@ -26,6 +24,7 @@ import {
 } from "@mandela/ui";
 import { AppLiveBar } from "../LiveBar";
 import { ClassCollectionsCard } from "./ClassCollectionsCard";
+import { billedCollectionSplit, formatPayrollMonth, pendingPaymentSnapshot } from "./financeOverview";
 
 const moneyRoles = ["admin", "principal", "bursar", "counter"];
 
@@ -50,27 +49,24 @@ export default async function FinanceOverviewPage() {
   const rows = hasCollectionsError ? [] : collections.collections;
   const billed = rows.reduce((sum, row) => sum + Number(row.billed_cents), 0);
   const confirmed = rows.reduce((sum, row) => sum + Number(row.paid_cents), 0);
-  const awaitingValue = rows.reduce((sum, row) => sum + Number(row.pending_cents), 0);
-  const outstanding = Math.max(0, billed - confirmed);
-  const collectionRate = billed > 0 ? Math.round((confirmed / billed) * 100) : 0;
-  const pendingRate = billed > 0 ? Math.min(100, Math.round((awaitingValue / billed) * 100)) : 0;
-  const pendingPaymentCount = payments.error ? null : payments.summary.count;
+  const split = billedCollectionSplit(billed, confirmed);
+  const outstanding = split.outstandingCents;
+  const collectionRate = split.collectionRate;
+  const pendingTotals = pendingPaymentSnapshot(payments.error ? null : payments.summary);
+  const pendingPaymentCount = pendingTotals?.count ?? null;
+  const unconfirmedPaymentCents = pendingTotals?.amountCents ?? null;
   const pendingPetty = "error" in petty ? [] : petty.pending;
   const purchaseRequests = "error" in purchases ? [] : purchases.requests;
   const pendingPurchaseApprovals = purchaseRequests.filter((request) => request.state === "submitted").length;
-  const termLabel = rows.find((row) => row.term_label)?.term_label ?? "Current term";
+  const hasActiveTerm = !hasCollectionsError && rows.some((row) => Boolean(row.term_label));
+  const termLabel = hasCollectionsError ? "Term totals unavailable" : rows.find((row) => row.term_label)?.term_label ?? "No active term";
   const pettySpent = "error" in petty ? null : Number(petty.spentTermCents);
   const payrollDue = "error" in payroll ? null : Number(payroll.grossDueCents);
+  const payrollPeriod = "error" in payroll ? "Payroll period unavailable" : formatPayrollMonth(payroll.month);
   const openPurchaseCommitments = "error" in purchases ? null : Number(purchases.openTotalCents);
-  const commitmentsTotal = (pettySpent ?? 0) + (openPurchaseCommitments ?? 0);
-  const commitmentsPct = billed > 0 ? Math.min(100, Math.round((commitmentsTotal / billed) * 100)) : 0;
-  const payrollPct = billed > 0 && payrollDue !== null ? Math.min(100, Math.round((payrollDue / billed) * 100)) : 0;
-
-  const uncollectedAfterPending = Math.max(0, outstanding - awaitingValue);
   const donutSlices = [
-    { label: "Confirmed", value: confirmed },
-    { label: "Pending", value: awaitingValue },
-    { label: "Uncollected", value: uncollectedAfterPending },
+    { label: "Confirmed against billed", value: split.confirmedAppliedCents },
+    { label: "Outstanding", value: outstanding },
   ];
   const donutTotal = donutSlices.reduce((s, x) => s + x.value, 0);
 
@@ -79,7 +75,7 @@ export default async function FinanceOverviewPage() {
       <SerifHeader
         crumb={`Finances · ${termLabel}`}
         title="Finances, at a glance."
-        sub={`${termLabel} — live collections, fee split, outflows, and queues.`}
+        sub={hasCollectionsError ? "Term collection figures could not be loaded." : hasActiveTerm ? `${termLabel} — confirmed collections and finance work awaiting action.` : "No active term covers today's date."}
         actions={<AppLiveBar />}
       />
 
@@ -99,7 +95,7 @@ export default async function FinanceOverviewPage() {
             </p>
             <div className="mt-1.5">
               <span className="inline-flex items-center rounded-pill bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok">
-                {billed > 0 ? `${collectionRate}% of billed` : "No fees billed yet"}
+                {!hasActiveTerm ? "No active term" : billed > 0 ? `${collectionRate}% of billed` : "No fees billed yet"}
               </span>
             </div>
 
@@ -132,9 +128,9 @@ export default async function FinanceOverviewPage() {
                   </b>
                 </div>
                 <div className="rounded-[12px] bg-surface p-2.5">
-                  <span className="block text-[11px] text-muted">Pending</span>
+                  <span className="block text-[11px] text-muted">Pending · all dates</span>
                   <b className="numeral mt-1 block truncate text-[13px] font-bold text-warn">
-                    {compactKes(awaitingValue)}
+                    {unconfirmedPaymentCents === null ? "Unavailable" : compactKes(unconfirmedPaymentCents)}
                   </b>
                 </div>
                 <div className="rounded-[12px] bg-surface p-2.5">
@@ -147,52 +143,28 @@ export default async function FinanceOverviewPage() {
             </div>
           </Card>
 
-          {/* Col 2: 2x2 Pie / Radial Health Rings */}
+          {/* Col 2: amounts shown with their own period and state */}
           <Card className="flex min-w-0 flex-col">
-            <CardHead title="Finance rings" sub="Live ratios across inflows & outflows" />
+            <CardHead title="Finance activity" sub="Amounts keep their own period and status" />
             <div className="grid flex-1 grid-cols-2 gap-2.5">
-              <RadialGauge
-                label="Collected"
-                value={billed > 0 ? `${collectionRate}%` : "—"}
-                sub={`${compactKes(confirmed)} paid`}
-                pct={collectionRate}
-                tone={collectionRate >= 80 ? "ok" : "accent"}
-              />
-              <RadialGauge
-                label="Pending"
-                value={pendingPaymentCount === null ? "—" : String(pendingPaymentCount)}
-                sub={`${compactKes(awaitingValue)} waiting`}
-                pct={pendingPaymentCount ? Math.max(12, pendingRate) : 0}
-                tone={pendingPaymentCount ? "warn" : "ok"}
-              />
-              <RadialGauge
-                label="Payroll · mo"
-                value={payrollDue === null ? "—" : compactKes(payrollDue)}
-                sub="Monthly due"
-                pct={payrollPct}
-                tone="ink"
-              />
-              <RadialGauge
-                label="Outflows"
-                value={compactKes(commitmentsTotal)}
-                sub="Petty + open POs"
-                pct={commitmentsPct}
-                tone="accent"
-              />
+              <FinanceValue label="Awaiting confirmation" value={unconfirmedPaymentCents === null ? "Unavailable" : compactKes(unconfirmedPaymentCents)} detail={pendingPaymentCount === null ? "Payment queue unavailable" : `${pendingPaymentCount} pending · all dates`} />
+              <FinanceValue href="/app/money/payroll" label="Payroll due" value={payrollDue === null ? "Unavailable" : compactKes(payrollDue)} detail={payrollPeriod} />
+              <FinanceValue label="Petty cash spent" value={pettySpent === null ? "Unavailable" : compactKes(pettySpent)} detail={termLabel} />
+              <FinanceValue label="Open purchase orders" value={openPurchaseCommitments === null ? "Unavailable" : compactKes(openPurchaseCommitments)} detail={`${pendingPurchaseApprovals} awaiting approval`} />
             </div>
           </Card>
 
           {/* Col 3: Compact Fee Split Donut (side-by-side with legend) + Term Target */}
           <Card className="flex min-w-0 flex-col justify-between gap-3 md:col-span-2 xl:col-span-1">
-            <CardHead title="Fee breakdown" sub={billed > 0 ? `${compactKes(billed)} total billed` : termLabel} />
+            <CardHead title="Billed fee position" sub={billed > 0 ? `${compactKes(billed)} total billed · ${termLabel}` : termLabel} />
             {billed > 0 ? (
               <div className="grid items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
                 <StatisticDonut
                   slices={donutSlices}
                   size={112}
                   thickness={14}
-                  centerLabel="Collected"
-                  centerValue={`${collectionRate}%`}
+                  centerLabel="Billed"
+                  centerValue={compactKes(billed)}
                 />
                 <DonutLegend slices={donutSlices} total={donutTotal} />
               </div>
@@ -210,10 +182,19 @@ export default async function FinanceOverviewPage() {
             )}
             <div className="rounded-[12px] bg-paper-50 px-3 py-2.5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="font-semibold text-ink-950">Term collection target</span>
+                <span className="font-semibold text-ink-950">Collected against billed</span>
                 <span className="numeral font-semibold text-muted">{collectionRate}%</span>
               </div>
-              <Meter value={collectionRate} className="mt-2" />
+              <div
+                className="mt-2 h-2 overflow-hidden rounded-pill bg-paper-200"
+                role="progressbar"
+                aria-label="Collected against billed"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(collectionRate, 100)}
+              >
+                <div className="h-full rounded-pill bg-ink-950" style={{ width: `${Math.min(collectionRate, 100)}%` }} />
+              </div>
             </div>
           </Card>
         </div>
@@ -223,13 +204,13 @@ export default async function FinanceOverviewPage() {
       <div className="grid min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)]">
         <div className="flex min-w-0 flex-col gap-3.5">
           <Card>
-            <CardHead title="Queues & outflows" sub="Needs review or sign-off" />
+            <CardHead title="Queues & approvals" sub="Needs review or sign-off" />
             <div className="grid gap-2">
               <QueueRow
                 href={canConfirmPayments ? "/app/reconcile" : undefined}
                 icon={<Wallet size={15} aria-hidden />}
                 label="Payments to confirm"
-                meta={payments.error ? "Unavailable" : pendingPaymentCount ? `${compactKes(awaitingValue)} waiting` : "All clear"}
+                meta={payments.error ? "Unavailable" : pendingPaymentCount ? `${compactKes(unconfirmedPaymentCents ?? 0)} · all dates` : "All clear"}
                 count={pendingPaymentCount ?? 0}
                 error={payments.error}
               />
@@ -248,13 +229,6 @@ export default async function FinanceOverviewPage() {
                 meta={openPurchaseCommitments === null ? "Unavailable" : `${compactKes(openPurchaseCommitments)} open`}
                 count={pendingPurchaseApprovals}
                 error={"error" in purchases ? purchases.error : undefined}
-              />
-              <QueueRow
-                href="/app/money/payroll"
-                icon={<Landmark size={15} aria-hidden />}
-                label="Payroll"
-                meta={payrollDue === null ? "Unavailable" : `${compactKes(payrollDue)} due this month`}
-                count={0}
               />
             </div>
 
@@ -284,6 +258,24 @@ export default async function FinanceOverviewPage() {
         />
       </div>
     </div>
+  );
+}
+
+function FinanceValue({ href, label, value, detail }: { href?: string; label: string; value: string; detail: string }) {
+  const content = (
+    <>
+      <p className="text-[11px] font-medium text-muted">{label}</p>
+      <p className="numeral mt-1 truncate text-[16px] font-bold text-ink-950">{value}</p>
+      <p className="mt-1 truncate text-[11px] text-muted">{detail}</p>
+    </>
+  );
+  const className = "block min-w-0 rounded-[12px] bg-paper-50 p-3";
+  return href ? (
+    <Link href={href} className={`${className} transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-2`}>
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
