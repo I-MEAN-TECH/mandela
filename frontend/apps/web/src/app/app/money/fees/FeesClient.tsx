@@ -31,6 +31,17 @@ function formatMoneyField(raw: string): string {
   return rest.length > 0 ? `${formattedWhole}.${rest.join("").slice(0, 2)}` : formattedWhole;
 }
 
+function formatAuditTime(value: string | null): string {
+  if (!value) return "Time unavailable";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Time unavailable";
+  return date.toLocaleString("en-KE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Nairobi",
+  });
+}
+
 /**
  * FeesWorkbench — unified Schoolhouse table + create/edit/apply/delete desk.
  * Shows how many structures exist, which are active in the term vs ready,
@@ -83,7 +94,7 @@ export function FeesWorkbench({
   const visible = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const selectedRow = structures.find((item) => item.id === selectedId);
-  const isLocked = Boolean(selectedRow?.used_in_term);
+  const isApplied = Boolean(selectedRow?.used_in_term);
 
   function startCreate() {
     setSelectedId("");
@@ -108,7 +119,6 @@ export function FeesWorkbench({
   }
 
   function submit() {
-    if (isLocked) return setErr("This structure is in use this term and cannot be edited.");
     const cleanName = name.trim();
     if (cleanName.length < 2) return setErr("Give the fee item a name (min 2 letters).");
     const shillings = Number(amount.replace(/,/g, ""));
@@ -129,8 +139,11 @@ export function FeesWorkbench({
         return setErr(msg);
       }
       const title = selectedId ? "Fee structure updated" : "Fee structure created";
+      const detail = selectedRow?.used_in_term
+        ? "Existing learner bills were not changed. Apply the revised rule for eligible learners who are not billed yet; use an audited invoice adjustment to correct an issued bill."
+        : cleanName;
       setOk(title);
-      notifyToast({ tone: "ok", title, body: cleanName });
+      notifyToast({ tone: "ok", title, body: detail });
       if (!selectedId) {
         setName("");
         setClassId("");
@@ -274,7 +287,16 @@ export function FeesWorkbench({
                     <span>·</span>
                     <span>{r.is_optional ? "Consent" : "Auto"}</span>
                     <span>·</span>
-                    <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
+                    {r.used_in_term ? (
+                      <span className="text-[11.5px]">Edit to change billing mode</span>
+                    ) : (
+                      <ConsentToggle structureId={r.id} isOptional={r.is_optional} />
+                    )}
+                  </span>
+                  <span className="mt-1 block break-words text-[11px] text-muted">
+                    {r.last_changed_at
+                      ? `Latest rule change by ${r.last_changed_by ?? "unknown account"}${r.last_changed_account ? ` (${r.last_changed_account})` : ""} · ${formatAuditTime(r.last_changed_at)}`
+                      : "No fee change audit entry available"}
                   </span>
                 </div>
               ),
@@ -287,6 +309,14 @@ export function FeesWorkbench({
               actions: (
                 <div className="inline-flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">
                   <ApplyButton structureId={r.id} name={r.name} />
+                  <button
+                    type="button"
+                    onClick={() => startEdit(r)}
+                    title="Edit fee structure"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
+                  >
+                    <Pencil size={11} aria-hidden /> Edit
+                  </button>
                   {!r.used_in_term ? (
                     confirmDeleteId === r.id ? (
                       <span className="inline-flex items-center gap-1">
@@ -307,24 +337,14 @@ export function FeesWorkbench({
                         </button>
                       </span>
                     ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(r)}
-                          title="Edit fee structure"
-                          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-ink-950 hover:bg-paper-100"
-                        >
-                          <Pencil size={11} aria-hidden /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(r.id)}
-                          title="Delete unused fee structure"
-                          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
-                        >
-                          <Trash2 size={11} aria-hidden /> Delete
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(r.id)}
+                        title="Delete unused fee structure"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-border bg-paper-50 px-2.5 text-[11.5px] font-semibold text-danger hover:bg-danger-bg"
+                      >
+                        <Trash2 size={11} aria-hidden /> Delete
+                      </button>
                     )
                   ) : null}
                 </div>
@@ -352,7 +372,7 @@ export function FeesWorkbench({
               </h2>
               <p className="mt-0.5 text-[12px] text-muted">
                 {selectedId
-                  ? "Update details, or switch back to create a new structure."
+                  ? "Update the fee rule. Existing learner bills keep their issued amounts."
                   : "Add a fee line for the active term, then click Apply to class."}
               </p>
             </div>
@@ -385,7 +405,7 @@ export function FeesWorkbench({
                   <option value="">+ Create a new fee structure</option>
                   {structures.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {row.name} · {row.class_name ?? "All classes"}{row.used_in_term ? " (active — locked)" : ""}
+                      {row.name} · {row.class_name ?? "All classes"}{row.used_in_term ? " (applied — existing bills stay unchanged)" : ""}
                     </option>
                   ))}
                 </select>
@@ -407,7 +427,7 @@ export function FeesWorkbench({
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div>
-                <label className={labelCx} htmlFor="fee-class">Class or stream</label>
+                <label className={labelCx} htmlFor="fee-class">Class / stream</label>
                 <select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)} className={inputCx}>
                   <option value="">All classes</option>
                   {classes.map((c) => (
@@ -439,15 +459,15 @@ export function FeesWorkbench({
               Optional levy — bills only after guardian consent
             </label>
 
-            {isLocked ? (
+            {isApplied ? (
               <p className="rounded-[10px] bg-warn-bg px-3 py-2 text-[12px] font-medium text-warn">
-                Active in this term — editing and deleting are locked to protect issued bills.
+                This rule has been applied. Saving changes affects eligible future bills only; existing learner bills stay unchanged. Apply the revised rule to bill eligible learners who are not billed yet. Use an audited invoice adjustment for an issued bill.
               </p>
             ) : null}
             {err ? <p className="text-[12.5px] font-semibold text-danger">{err}</p> : null}
             {ok ? <p className="text-[12.5px] font-semibold text-ok" role="status">{ok}</p> : null}
 
-            <Button variant="primary" size="sm" className="h-11 rounded-[12px]" onClick={submit} disabled={pending || isLocked}>
+            <Button variant="primary" size="sm" className="h-11 rounded-[12px]" onClick={submit} disabled={pending}>
               {pending ? "Saving…" : selectedId ? "Save changes" : "Create fee structure"}
             </Button>
           </div>

@@ -662,6 +662,7 @@ export async function getTerms() {
 export interface FeeStructureRow {
   id: string; name: string; class_id: number | null; class_name: string | null; amount_cents: string;
   is_optional: boolean; term_label: string; last_changed_by: string | null; last_changed_at: string | null;
+  last_changed_account?: string | null;
   used_in_term?: boolean;
 }
 export interface FeeStructuresData {

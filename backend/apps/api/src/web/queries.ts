@@ -2144,7 +2144,7 @@ export async function confirmPayment(
 export interface FeeStructureRow {
   id: string; name: string; class_id: number | null; class_name: string | null; amount_cents: string;
   is_optional: boolean; term_label: string; last_changed_by: string | null; last_changed_at: string | null;
-  used_in_term: boolean;
+  last_changed_account: string | null; used_in_term: boolean;
 }
 
 export async function listFeeStructures(
@@ -2167,7 +2167,8 @@ export async function listFeeStructures(
     const rows = await c.query<FeeStructureRow>(
       `SELECT fs.id::text, fs.name, fs.class_id, cl.name AS class_name, fs.amount::text AS amount_cents,
               fs.is_optional, t.label AS term_label,
-              change.actor_name AS last_changed_by, change.changed_at AS last_changed_at,
+              change.actor_name AS last_changed_by, change.actor_account AS last_changed_account,
+              change.changed_at AS last_changed_at,
               EXISTS (
                 SELECT 1 FROM fee_item fi
                 WHERE fi.structure_id = fs.id AND fi.term_id = fs.term_id
@@ -2176,9 +2177,11 @@ export async function listFeeStructures(
        LEFT JOIN class cl ON cl.id = fs.class_id
        JOIN term t ON t.id = fs.term_id
        LEFT JOIN LATERAL (
-         SELECT COALESCE(st.full_name, a.actor_kind) AS actor_name, a.at::text AS changed_at
+         SELECT COALESCE(st.full_name, a.actor_kind) AS actor_name, st.email::text AS actor_account,
+                a.at::text AS changed_at
          FROM audit_log a LEFT JOIN staff st ON st.id = a.actor_id
          WHERE a.entity = 'fee_structure' AND a.entity_id = fs.id::text
+           AND a.action IN ('fee.structure.create', 'fee.structure.update', 'fee_structure.consent')
          ORDER BY a.at DESC LIMIT 1
        ) change ON TRUE
        WHERE fs.term_id = $1
@@ -2202,6 +2205,14 @@ export async function upsertFeeStructure(
        ORDER BY starts_on DESC LIMIT 1`,
     );
     if (!term.rowCount) throw new Error("no term exists");
+    const duplicate = await c.query(
+      `SELECT 1 FROM fee_structure
+       WHERE term_id = $1 AND class_id IS NOT DISTINCT FROM $2::int AND name = $3
+         AND ($4::int IS NULL OR id <> $4::int)
+       LIMIT 1`,
+      [term.rows[0]!.id, input.classId, input.name, input.id ?? null],
+    );
+    if (duplicate.rowCount) throw new Error("A fee structure with this name already exists for that class and term");
     let id: number;
     let before: { name: string; classId: number | null; amountCents: number; isOptional: boolean } | null = null;
     if (input.id) {
@@ -2213,13 +2224,6 @@ export async function upsertFeeStructure(
         [input.id, term.rows[0]!.id],
       );
       if (!existing.rowCount) throw new Error("fee structure not found in the current term");
-      const used = await c.query(
-        `SELECT 1 FROM fee_item WHERE structure_id = $1 AND term_id = $2 LIMIT 1`,
-        [existing.rows[0]!.id, term.rows[0]!.id],
-      );
-      if (used.rowCount) {
-        throw new Error("This fee structure is already used in the active term and cannot be edited");
-      }
       const row = existing.rows[0]!;
       before = {
         name: row.name, classId: row.class_id,
@@ -2310,7 +2314,7 @@ export async function bulkApplyFeeStructure(
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const s = await c.query<{ id: number; term_id: number; class_id: number | null; name: string; amount: string; is_optional: boolean }>(
       `SELECT id, term_id, class_id, name, amount::text AS amount, is_optional
-       FROM fee_structure WHERE id = $1`,
+       FROM fee_structure WHERE id = $1 FOR UPDATE`,
       [input.structureId],
     );
     if (!s.rowCount) throw new Error("structure not found");
@@ -2347,7 +2351,7 @@ export async function bulkApplyFeeStructure(
          AND (st.class_id IS NULL OR l.class_id = st.class_id)
          AND NOT EXISTS (
            SELECT 1 FROM fee_item fi
-           WHERE fi.learner_id = l.id AND fi.term_id = st.term_id AND fi.name = st.name)
+           WHERE fi.learner_id = l.id AND fi.term_id = st.term_id AND fi.structure_id = st.id)
        RETURNING learner_id::text, amount::text`,
       [input.structureId],
     );
@@ -9859,15 +9863,23 @@ export async function setFeeItemConsent(
     return { ok: false as const, error: "Only admin or bursar can change fee items" };
   }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const r = await c.query(
-      `UPDATE fee_structure SET is_optional = $2 WHERE id = $1 RETURNING name, term_id, class_id`,
+    const current = await c.query<{ name: string; term_id: number; class_id: number | null; is_optional: boolean }>(
+      `SELECT name, term_id, class_id, is_optional FROM fee_structure WHERE id = $1 FOR UPDATE`,
+      [input.id],
+    );
+    if (!current.rowCount) return { ok: false as const, error: "Fee item not found" };
+    const before = current.rows[0]!;
+    const updated = await c.query(
+      `UPDATE fee_structure SET is_optional = $2 WHERE id = $1`,
       [input.id, input.isOptional],
     );
-    if (r.rowCount === 0) return { ok: false as const, error: "Fee item not found" };
+    if (updated.rowCount === 0) return { ok: false as const, error: "Fee item not found" };
     await c.query(
-      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
-       VALUES ($1, 'staff', 'fee_structure.consent', 'fee_structure', $2, $3)`,
-      [principal.userId, String(input.id), JSON.stringify(input)],
+      `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+       VALUES ($1, 'staff', 'fee_structure.consent', 'fee_structure', $2, $3, $4)`,
+      [principal.userId, String(input.id),
+        JSON.stringify({ name: before.name, termId: before.term_id, classId: before.class_id, isOptional: before.is_optional }),
+        JSON.stringify({ name: before.name, termId: before.term_id, classId: before.class_id, isOptional: input.isOptional })],
     );
     return { ok: true as const };
   });

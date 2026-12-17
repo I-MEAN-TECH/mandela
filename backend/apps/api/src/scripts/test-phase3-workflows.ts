@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import type { Request } from "express";
 import { config, DEV_PG_PORT, effectivePg, SQL_PATHS, useEmbeddedPostgres } from "../config.js";
 import { closeAllPools, getControlPool, getSchoolPool, withRlsSession } from "../db/pool.js";
 import { startEmbeddedPostgres, stopEmbeddedPostgres } from "../embedded-postgres.js";
@@ -16,6 +17,7 @@ import {
   collectionByClass,
   createPlan,
   createInvoiceItem,
+  deleteFeeStructure,
   flushOutboxOp,
   learnerTermStatement,
   listInvoices,
@@ -29,6 +31,7 @@ import {
   reversePayment,
   rosterForToday,
 } from "../web/queries.js";
+import { WebController } from "../web/web.controller.js";
 import {
   assertSyntheticOnly,
   buildPhase3MatrixSummary,
@@ -340,26 +343,73 @@ async function main() {
       const grade7 = byClass.find((row) => row.class === "Grade 7 Blue");
       const invoice = invoices.rows.find((row) => row.learner_id === f.learnerAId);
       await upsertFeeStructure(DB, bursarP, {
-        name: "SYNTH-FEE-REVISION", classId: f.classG7BId, amountCents: 10000, isOptional: false,
+        name: "SYNTH-FEE-REVISION", classId: f.classG8AId, amountCents: 10000, isOptional: false,
       });
       const feeBefore = await getSchoolPool(DB).query<{ id: number }>(
-        `SELECT id FROM fee_structure WHERE name = 'SYNTH-FEE-REVISION' AND class_id = $1`, [f.classG7BId],
+        `SELECT id FROM fee_structure WHERE name = 'SYNTH-FEE-REVISION' AND class_id = $1`, [f.classG8AId],
       );
       const feeId = String(feeBefore.rows[0]!.id);
+      const firstFeeApply = await bulkApplyFeeStructure(DB, bursarP, { structureId: feeId });
+      const issuedFeeBefore = await getSchoolPool(DB).query<{ name: string; amount: string }>(
+        `SELECT name, amount::text FROM fee_item WHERE learner_id = $1 AND structure_id = $2`, [f.learnerBId, feeId],
+      );
+      const unauthorizedRequest = {
+        headers: { host: `${SCHOOL_SLUG}.${config.SCHOOL_HOST_ROOT}` },
+        mandelaPrincipal: Promise.resolve(teacherP),
+      } as unknown as Request;
+      const unauthorizedEdit = await new WebController().upsertFeeStructure(unauthorizedRequest, {
+        id: feeId, name: "SYNTH-UNAUTHORIZED-EDIT", classId: f.classG8AId, amountCents: 1, isOptional: false,
+      });
+      const unauthorizedDenied = "ok" in unauthorizedEdit && unauthorizedEdit.ok === false;
+      const afterUnauthorizedEdit = await getSchoolPool(DB).query<{ name: string; amount: string }>(
+        `SELECT name, amount::text FROM fee_structure WHERE id = $1`, [feeId],
+      );
       await upsertFeeStructure(DB, bursarP, {
-        id: feeId, name: "SYNTH-FEE-REVISED", classId: f.classG7BId, amountCents: 15000, isOptional: false,
+        id: feeId, name: "SYNTH-FEE-REVISED", classId: f.classG8AId, amountCents: 15000, isOptional: false,
       });
       const feeAfter = await getSchoolPool(DB).query<{ id: number; name: string; amount: string }>(
         `SELECT id, name, amount::text FROM fee_structure WHERE id = $1`, [feeId],
       );
-      const feeAudit = await getSchoolPool(DB).query<{ before: { name?: string } | null; after: { name?: string; amountCents?: number } }>(
-        `SELECT before, after FROM audit_log WHERE entity = 'fee_structure' AND entity_id = $1 ORDER BY at DESC LIMIT 1`, [feeId],
+      const replayFeeApply = await bulkApplyFeeStructure(DB, bursarP, { structureId: feeId });
+      const activeDelete = await deleteFeeStructure(DB, bursarP, feeId);
+      const lateLearner = await getSchoolPool(DB).query<{ id: string }>(
+        `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+         VALUES ('SYNTH-004', 'SYNTH_Learner', 'LateJoiner', $1, 'active') RETURNING id::text`, [f.classG8AId],
       );
-      const feeRevisionOk = feeAfter.rows[0]?.name === "SYNTH-FEE-REVISED"
+      const lateApply = await bulkApplyFeeStructure(DB, bursarP, { structureId: feeId });
+      const finalFeeApply = await bulkApplyFeeStructure(DB, bursarP, { structureId: feeId });
+      const revisedFeeItems = await getSchoolPool(DB).query<{ learner_id: string; name: string; amount: string }>(
+        `SELECT learner_id::text, name, amount::text FROM fee_item WHERE structure_id = $1 ORDER BY learner_id`, [feeId],
+      );
+      const feeAudit = await getSchoolPool(DB).query<{
+        actor_id: string; before: { name?: string } | null; after: { name?: string; amountCents?: number };
+      }>(
+        `SELECT actor_id::text, before, after FROM audit_log
+         WHERE action = 'fee.structure.update' AND entity_id = $1 ORDER BY at DESC LIMIT 1`, [feeId],
+      );
+      const existingFeeItem = revisedFeeItems.rows.find((row) => row.learner_id === f.learnerBId);
+      const lateFeeItem = revisedFeeItems.rows.find((row) => row.learner_id === lateLearner.rows[0]!.id);
+      const feeRevisionOk = firstFeeApply.applied === 1
+        && unauthorizedDenied
+        && afterUnauthorizedEdit.rows[0]?.name === "SYNTH-FEE-REVISION"
+        && afterUnauthorizedEdit.rows[0]?.amount === "10000"
+        && issuedFeeBefore.rows[0]?.name === "SYNTH-FEE-REVISION"
+        && issuedFeeBefore.rows[0]?.amount === "10000"
+        && feeAfter.rows[0]?.name === "SYNTH-FEE-REVISED"
         && feeAfter.rows[0]?.amount === "15000"
         && feeAudit.rows[0]?.before?.name === "SYNTH-FEE-REVISION"
         && feeAudit.rows[0]?.after?.name === "SYNTH-FEE-REVISED"
-        && feeAudit.rows[0]?.after?.amountCents === 15000;
+        && feeAudit.rows[0]?.after?.amountCents === 15000
+        && feeAudit.rows[0]?.actor_id === f.bursarId
+        && replayFeeApply.applied === 0
+        && !activeDelete.ok
+        && lateApply.applied === 1
+        && finalFeeApply.applied === 0
+        && revisedFeeItems.rowCount === 2
+        && existingFeeItem?.name === "SYNTH-FEE-REVISION"
+        && existingFeeItem.amount === "10000"
+        && lateFeeItem?.name === "SYNTH-FEE-REVISED"
+        && lateFeeItem.amount === "15000";
       const manualItem = await createInvoiceItem(DB, bursarP, {
         learnerId: f.learnerBId, name: "SYNTH-UNPAID-ADJUSTMENT", amountCents: 5000,
       });
@@ -453,7 +503,11 @@ async function main() {
         await auditClient.query("RESET ROLE").catch(() => undefined);
         auditClient.release();
       }
-      const feeHistoryVisible = Boolean(changedStructure?.last_changed_at && changedStructure.last_changed_by === "SYNTH_Bursar_One");
+      const feeHistoryVisible = Boolean(
+        changedStructure?.last_changed_at
+        && changedStructure.last_changed_by === "SYNTH_Bursar_One"
+        && changedStructure.last_changed_account === "bursar1@synth.mandela.test",
+      );
       const afterPay = await countTable(DB, "payments");
       const stmtOk = !("error" in stmt) && stmt.billed_cents === 20000 && stmt.paid_cents === 12000 && stmt.balance_cents === 8000;
       const summaryOk = grade7?.billed_cents === "20000" && grade7.paid_cents === "12000"
