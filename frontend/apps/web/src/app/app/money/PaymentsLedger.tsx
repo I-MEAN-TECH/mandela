@@ -6,6 +6,7 @@ import { Button, Card, CardHead, DataTable, EmptyState, Money, StatusPill, Wizar
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { notifyToast } from "@/components/ToastHost";
 import { getPayments, reversePaymentAction, updatePaymentAction, type PaymentLedgerData, type PaymentRow, type PaymentDetails } from "@/lib/api";
+import { formatNairobiDateTime, formatNairobiDateTimeInput, nairobiDateTimeInputToIso } from "./financeDateTime";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
 const PAGE_SIZE = 25;
@@ -131,7 +132,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
               { key: "amount", title: "Amount", align: "right" },
               { key: "method", title: "Method" },
               { key: "state", title: "State" },
-              { key: "paid_at", title: "Paid at" },
+              { key: "paid_at", title: "Paid at · Nairobi" },
               { key: "actions", title: "", align: "right" },
             ]}
             rows={ledger.payments.map((p) => ({
@@ -145,7 +146,7 @@ export function PaymentsLedger({ initial, canEdit }: { initial: PaymentLedgerDat
               amount: <Money cents={p.amount_cents} />,
               method: <span className="capitalize">{p.method}</span>,
               state: <StatusPill tone={p.state === "confirmed" ? "ok" : p.state === "pending" ? "warn" : "danger"}>{p.state}</StatusPill>,
-              paid_at: new Date(p.paid_at).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+              paid_at: formatNairobiDateTime(p.paid_at),
               actions: (
                 <span className="flex justify-end gap-1.5">
                   <button
@@ -267,9 +268,9 @@ function ViewDialog({ payment: p, onClose }: { payment: PaymentRow; onClose: () 
             </>
           ) : null}
           {p.reference ? <Row k="Reference" v={p.reference} /> : null}
-          <Row k="Paid at" v={new Date(p.paid_at).toLocaleString("en-KE")} />
+          <Row k="Paid at · Nairobi" v={formatNairobiDateTime(p.paid_at)} />
           {p.recorded_by ? <Row k="Recorded by" v={p.recorded_by} /> : null}
-          {p.last_action ? <Row k="Last change" v={`${p.last_action}${p.last_changed_by ? ` · ${p.last_changed_by}` : ""}${p.last_changed_at ? ` · ${new Date(p.last_changed_at).toLocaleString("en-KE")}` : ""}`} /> : null}
+          {p.last_action ? <Row k="Last change" v={`${p.last_action}${p.last_changed_by ? ` · ${p.last_changed_by}` : ""}${p.last_changed_at ? ` · ${formatNairobiDateTime(p.last_changed_at)}` : ""}`} /> : null}
           {p.last_change_reason ? <Row k="Change reason" v={p.last_change_reason} /> : null}
         </dl>
         <div className="mt-s4 flex flex-wrap gap-s3">
@@ -305,11 +306,7 @@ function EditDialog({ payment: p, onClose, onSaved }: {
   const [bankName, setBankName] = useState(d.bank_name ?? "");
   const [chequeNo, setChequeNo] = useState(d.cheque_no ?? "");
   const [chequeDate, setChequeDate] = useState(d.cheque_date ?? "");
-  const [paidAt, setPaidAt] = useState(() => {
-    const dt = new Date(p.paid_at);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-  });
+  const [paidAt, setPaidAt] = useState(() => formatNairobiDateTimeInput(p.paid_at));
   const [pending, setPending] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -322,6 +319,8 @@ function EditDialog({ payment: p, onClose, onSaved }: {
     if (method === "mpesa" && !mpesaCode.trim()) { setErr("M-Pesa code is required"); return; }
     if (method === "bank" && !slipNo.trim()) { setErr("Slip number is required"); return; }
     if (method === "cheque" && !chequeNo.trim()) { setErr("Cheque number is required"); return; }
+    const paidAtIso = paidAt ? nairobiDateTimeInputToIso(paidAt) : null;
+    if (paidAt && !paidAtIso) { setErr("Enter a valid Nairobi date and time"); return; }
     const details: PaymentDetails =
       method === "mpesa" ? { mpesa_code: mpesaCode, mpesa_phone: mpesaPhone, mpesa_time: mpesaTime }
       : method === "bank" ? { slip_no: slipNo, bank_name: bankName }
@@ -336,7 +335,7 @@ function EditDialog({ payment: p, onClose, onSaved }: {
         method,
         reference: reference || null,
         details,
-        paidAt: paidAt ? new Date(paidAt).toISOString() : null,
+        paidAt: paidAtIso,
       });
       setPending(false);
       if (r.ok) onSaved(`Updated ${p.receipt_no} — change recorded in the audit log`);
@@ -389,7 +388,7 @@ function EditDialog({ payment: p, onClose, onSaved }: {
           ) : null}
           <label htmlFor="edit-ref" className="block font-semibold">Reference</label>
           <input id="edit-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          <label htmlFor="edit-paidat" className="block font-semibold">Paid at</label>
+          <label htmlFor="edit-paidat" className="block font-semibold">Paid at · Nairobi time</label>
           <input id="edit-paidat" type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} className="h-11 w-full rounded-sm border border-border bg-surface px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
         </div>
         {err ? <p className="mt-3 text-[12.5px] text-danger" role="alert">{err}</p> : null}
