@@ -21,7 +21,7 @@ export default async function PayrollDashPage() {
   if (!("ok" in dash) || !dash.ok) {
     return (
       <>
-        <SerifHeader crumb={`${boot.school.name} / People`} title="Payroll dashboard" />
+        <SerifHeader crumb={`${boot.school.name} / Finances`} title="Payroll dashboard" />
         <p className="mt-6 text-[13px] text-ink-500">{"error" in dash ? dash.error : "unavailable"}</p>
       </>
     );
@@ -34,7 +34,7 @@ export default async function PayrollDashPage() {
   return (
     <>
       <SerifHeader
-        crumb={`${boot.school.name} / People`}
+        crumb={`${boot.school.name} / Finances`}
         title="Payroll dashboard"
         sub="What the school owes its people, what the law is owed, and whether collections cover it."
         actions={<AppLiveBar />}

@@ -28,9 +28,10 @@ export default async function PurchasesPage() {
   }
 
   const canDecide = me.principal.role === "admin" || me.principal.role === "principal";
-  const open = data.requests.filter((r) => ["draft", "submitted", "approved", "ordered"].includes(r.state));
+  const open = data.requests.filter((r) => ["draft", "submitted", "approved", "ordered", "received", "partially_paid"].includes(r.state));
   const activeSuppliers = data.suppliers.filter((s) => s.active).length;
   const submittedCount = data.requests.filter((r) => r.state === "submitted").length;
+  const canPay = ["admin", "bursar"].includes(me.principal.role ?? "");
 
   return (
     <div>
@@ -54,7 +55,7 @@ export default async function PurchasesPage() {
             hot
             label="Open commitments"
             value={<Money cents={Number(data.openTotalCents)} />}
-            note="Draft → ordered, unpaid"
+            note="Approved to received · unpaid balance"
             icon={<ClipboardList size={18} strokeWidth={1.9} />}
           />
           <KpiCard
@@ -79,7 +80,7 @@ export default async function PurchasesPage() {
           />
         </div>
 
-        <PurchasesClient data={data} canDecide={canDecide} />
+        <PurchasesClient data={data} canDecide={canDecide} canPay={canPay} />
       </div>
     </div>
   );

@@ -2583,6 +2583,12 @@ export async function createPlan(
   principal: Extract<Principal, { kind: "staff" }>,
   input: { learnerId: string; name: string; parts: { label: string; dueOn: string; amountCents: number }[] },
 ): Promise<{ ok: true }> {
+  const installmentTotal = input.parts.reduce((sum, part) => sum + part.amountCents, 0);
+  if (input.parts.length < 2 || input.parts.length > 6
+    || input.parts.some((part) => !Number.isSafeInteger(part.amountCents) || part.amountCents <= 0)
+    || !Number.isSafeInteger(installmentTotal)) {
+    throw new Error("An instalment plan needs 2–6 positive, safely representable cent amounts whose total is safe");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const term = await c.query<{ id: number }>(
       `SELECT id FROM term
@@ -5301,6 +5307,10 @@ export async function upsertContract(
   if (principal.role !== "admin" && principal.role !== "bursar") {
     throw new Error("only admin or bursar can manage contracts");
   }
+  if (!Number.isSafeInteger(input.basicCents) || input.basicCents < 0
+    || Object.values(input.allowances ?? {}).some((amount) => !Number.isSafeInteger(amount) || amount < 0)) {
+    throw new Error("Payroll contract values must be non-negative, safely representable cent amounts");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     // One active contract per staff member.
     await c.query(
@@ -7846,6 +7856,9 @@ export async function upsertRoute(
   input: { id?: string; name: string; feeTermCents: number },
 ): Promise<{ ok: true }> {
   if (principal.role !== "admin" && principal.role !== "principal") throw new Error("leaders manage routes");
+  if (!Number.isSafeInteger(input.feeTermCents) || input.feeTermCents < 0) {
+    throw new Error("Route fee must be a non-negative, safely representable cent value");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     if (input.id) {
       const cur = await c.query<{ name: string }>(`SELECT name FROM transport_route WHERE id = $1`, [input.id]);
@@ -9806,7 +9819,9 @@ export async function upsertBudget(
   input: { costCenter: string; budgetCents: number; note?: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!["admin", "principal"].includes(principal.role)) throw new Error("leaders set budgets");
-  if (input.budgetCents < 0) return { ok: false, error: "Budget cannot be negative" };
+  if (!Number.isSafeInteger(input.budgetCents) || input.budgetCents < 0) {
+    return { ok: false, error: "Budget must be a non-negative, safely representable cent value" };
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const term = await c.query<{ id: number }>(`SELECT id FROM term ORDER BY starts_on DESC LIMIT 1`);
     const termId = term.rows[0]?.id;
@@ -9835,7 +9850,14 @@ export interface SupplierRow {
 export interface PurchaseRow {
   id: string; ref: string; supplier_id: string | null; supplier_name: string | null;
   title: string; cost_center: string; est_cents: string; state: string;
-  requested_by: string | null; decision_reason: string; created_at: string;
+  requested_by: string | null; decision_reason: string; note: string | null; created_at: string;
+  paid_cents: string; payments: PurchasePaymentRow[];
+}
+
+export interface PurchasePaymentRow {
+  id: string; amount_cents: string; method: string; reference: string | null;
+  note: string; variance_reason: string; recorded_by: string | null; created_at: string;
+  reversed_at: string | null; reversal_reason: string | null; reversed_by: string | null;
 }
 
 export async function purchasesOverview(
@@ -9849,14 +9871,38 @@ export async function purchasesOverview(
     const requests = await c.query<PurchaseRow>(
       `SELECT pr.id::text, pr.ref, pr.supplier_id::text, s.name AS supplier_name,
               pr.title, pr.cost_center, pr.est_cents::text, pr.state::text,
-              st.full_name AS requested_by, pr.decision_reason, pr.created_at::text
+              st.full_name AS requested_by, pr.decision_reason, pr.note, pr.created_at::text,
+              COALESCE(pay.paid_cents, '0') AS paid_cents,
+              COALESCE(pay.payments, '[]'::jsonb) AS payments
        FROM purchase_request pr
        LEFT JOIN supplier s ON s.id = pr.supplier_id
        LEFT JOIN staff st ON st.id = pr.requested_by
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(pp.amount_cents) FILTER (WHERE reversal.payment_id IS NULL), 0)::text AS paid_cents,
+                jsonb_agg(jsonb_build_object(
+                  'id', pp.id::text, 'amount_cents', pp.amount_cents::text,
+                  'method', pp.method, 'reference', pp.reference, 'note', pp.note, 'variance_reason', pp.variance_reason,
+                  'recorded_by', recorder.full_name, 'created_at', pp.created_at::text,
+                  'reversed_at', reversal.reversed_at::text, 'reversal_reason', reversal.reason,
+                  'reversed_by', reverse_actor.full_name
+                ) ORDER BY pp.created_at, pp.id) AS payments
+         FROM purchase_payment pp
+         LEFT JOIN staff recorder ON recorder.id = pp.recorded_by
+         LEFT JOIN purchase_payment_reversal reversal ON reversal.payment_id = pp.id
+         LEFT JOIN staff reverse_actor ON reverse_actor.id = reversal.reversed_by
+         WHERE pp.purchase_id = pr.id
+       ) pay ON true
        ORDER BY pr.created_at DESC LIMIT 40`);
     const open = await c.query<{ t: string }>(
-      `SELECT COALESCE(SUM(est_cents), 0)::text AS t FROM purchase_request
-       WHERE state IN ('draft','submitted','approved','ordered')`);
+      `SELECT COALESCE(SUM(GREATEST(pr.est_cents - COALESCE(pay.paid_cents, 0), 0)), 0)::text AS t
+       FROM purchase_request pr
+       LEFT JOIN LATERAL (
+         SELECT SUM(pp.amount_cents) AS paid_cents
+         FROM purchase_payment pp
+         LEFT JOIN purchase_payment_reversal reversal ON reversal.payment_id = pp.id
+         WHERE pp.purchase_id = pr.id AND reversal.payment_id IS NULL
+       ) pay ON true
+       WHERE pr.state IN ('approved','ordered','received','partially_paid')`);
     return { suppliers: suppliers.rows, requests: requests.rows, openTotalCents: open.rows[0]!.t };
   });
 }
@@ -9923,7 +9969,9 @@ export async function raisePurchase(
 ): Promise<{ ok: true; id: string; ref: string } | { ok: false; error: string }> {
   if (!["admin", "principal", "bursar"].includes(principal.role)) throw new Error("money roles only");
   if (input.title.trim().length < 3) return { ok: false, error: "What is being bought? (3+ letters)" };
-  if (input.estCents < 0) return { ok: false, error: "Estimate cannot be negative" };
+  if (!Number.isSafeInteger(input.estCents) || input.estCents < 0) {
+    return { ok: false, error: "Estimate must be a non-negative, safely representable cent value" };
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const ref = await c.query<{ ref: string }>(`SELECT pr_next_ref() AS ref`);
     const minted = ref.rows[0]!.ref;
@@ -9946,18 +9994,138 @@ const PR_NEXT: Record<string, { next: string; action: string; roles: string[]; n
   submitted: { next: "approved", action: "purchase.approve", roles: ["admin", "principal"], needsReason: false },
   approved: { next: "ordered", action: "purchase.order", roles: ["admin", "bursar"], needsReason: false },
   ordered: { next: "received", action: "purchase.receive", roles: ["admin", "bursar"], needsReason: false },
-  received: { next: "paid", action: "purchase.pay", roles: ["admin", "bursar"], needsReason: false },
+  received: { next: "partially_paid", action: "purchase.pay", roles: ["admin", "bursar"], needsReason: false },
+  partially_paid: { next: "partially_paid", action: "purchase.pay", roles: ["admin", "bursar"], needsReason: false },
 };
 
 export async function movePurchase(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
-  input: { id: string; action: "submit" | "approve" | "cancel" | "order" | "receive" | "pay"; reason?: string },
-): Promise<{ ok: true; state: string } | { ok: false; error: string }> {
+  input: {
+    id: string; action: "submit" | "approve" | "cancel" | "order" | "receive" | "pay" | "reverse-payment"; reason?: string;
+    paymentId?: string;
+    payment?: { amountCents: number; method: "cash" | "bank" | "mpesa" | "cheque"; reference?: string; note?: string; varianceReason?: string; idempotencyKey: string };
+  },
+): Promise<{ ok: true; state: string; paidCents?: string; replayed?: boolean } | { ok: false; error: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
-    const cur = await c.query<{ state: string }>(`SELECT state::text AS state FROM purchase_request WHERE id = $1`, [input.id]);
+    const cur = await c.query<{ state: string; est_cents: string }>(
+      `SELECT state::text AS state, est_cents::text FROM purchase_request WHERE id = $1 FOR UPDATE`, [input.id]);
     if (!cur.rowCount) return { ok: false, error: "Purchase request not found" };
     const state = cur.rows[0]!.state;
+
+    if (input.action === "pay") {
+      if (!["admin", "bursar"].includes(principal.role)) return { ok: false, error: "Only admin or bursar can record supplier payments" };
+      const payment = input.payment;
+      if (!payment || !Number.isSafeInteger(payment.amountCents) || payment.amountCents <= 0) {
+        return { ok: false, error: "Enter a positive, safely representable payment amount" };
+      }
+      if (!["cash", "bank", "mpesa", "cheque"].includes(payment.method)
+        || payment.reference?.trim().length && payment.reference.trim().length > 120
+        || payment.note?.trim().length && payment.note.trim().length > 500
+        || payment.varianceReason?.trim().length && payment.varianceReason.trim().length > 500) {
+        return { ok: false, error: "Supplier payment details are invalid" };
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payment.idempotencyKey)) {
+        return { ok: false, error: "Payment retry key is invalid" };
+      }
+      const reference = payment.reference?.trim() ?? "";
+      if (payment.method !== "cash" && !reference) return { ok: false, error: "Add the bank, M-Pesa or cheque reference" };
+      const fingerprint = crypto.createHash("sha256").update(JSON.stringify({
+        purchaseId: input.id, actorId: principal.userId, amountCents: payment.amountCents,
+        method: payment.method, reference: reference || null,
+        note: payment.note?.trim() || "", varianceReason: payment.varianceReason?.trim() || "",
+      })).digest("hex");
+      const replay = await c.query<{ id: string; purchase_id: string; idempotency_fingerprint: string }>(
+        `SELECT id::text, purchase_id::text, idempotency_fingerprint FROM purchase_payment WHERE idempotency_key = $1`,
+        [payment.idempotencyKey],
+      );
+      if (replay.rowCount) {
+        if (replay.rows[0]!.purchase_id !== input.id || replay.rows[0]!.idempotency_fingerprint !== fingerprint) {
+          return { ok: false, error: "This retry key belongs to a different supplier payment" };
+        }
+        const total = await c.query<{ paid_cents: string }>(
+          `SELECT COALESCE(SUM(pp.amount_cents) FILTER (WHERE reversal.payment_id IS NULL), 0)::text AS paid_cents
+           FROM purchase_payment pp LEFT JOIN purchase_payment_reversal reversal ON reversal.payment_id = pp.id
+           WHERE pp.purchase_id = $1`, [input.id]);
+        return { ok: true, state, paidCents: total.rows[0]!.paid_cents, replayed: true } as const;
+      }
+      if (!["received", "partially_paid"].includes(state)) return { ok: false, error: "Receive the purchase before recording a supplier payment" };
+      const totals = await c.query<{ paid_cents: string }>(
+        `SELECT COALESCE(SUM(pp.amount_cents) FILTER (WHERE reversal.payment_id IS NULL), 0)::text AS paid_cents
+         FROM purchase_payment pp LEFT JOIN purchase_payment_reversal reversal ON reversal.payment_id = pp.id
+         WHERE pp.purchase_id = $1`, [input.id]);
+      const paidBefore = BigInt(totals.rows[0]!.paid_cents);
+      const paidAfter = paidBefore + BigInt(payment.amountCents);
+      if (paidAfter > BigInt(Number.MAX_SAFE_INTEGER)) return { ok: false, error: "Total supplier payments exceed the safe reporting limit" };
+      const estimate = BigInt(cur.rows[0]!.est_cents);
+      const variance = paidAfter > estimate ? paidAfter - estimate : 0n;
+      const varianceReason = payment.varianceReason?.trim() ?? "";
+      if (variance > 0n && varianceReason.length < 8) {
+        return { ok: false, error: "Explain the amount above the approved estimate (at least 8 characters)" };
+      }
+      const inserted = await c.query<{ id: string }>(
+        `INSERT INTO purchase_payment (purchase_id, amount_cents, method, reference, note, variance_reason, recorded_by, idempotency_key, idempotency_fingerprint)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (idempotency_key) DO NOTHING RETURNING id::text`,
+        [input.id, payment.amountCents, payment.method, reference || null, payment.note?.trim() || "",
+          varianceReason, principal.userId, payment.idempotencyKey, fingerprint],
+      );
+      if (!inserted.rowCount) return { ok: false, error: "This payment retry is already being processed; refresh the purchase before trying again" };
+      const nextState = paidAfter >= estimate ? "paid" : "partially_paid";
+      await c.query(
+        `UPDATE purchase_request SET state = $2::pr_state,
+           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE NULL END
+         WHERE id = $1`, [input.id, nextState]);
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+         VALUES ($1, 'staff', 'purchase.payment.record', 'purchase_request', $2, $3, $4)`,
+        [principal.userId, input.id,
+          JSON.stringify({ state, paidCents: paidBefore.toString(), estimateCents: estimate.toString() }),
+          JSON.stringify({ paymentId: inserted.rows[0]!.id, amountCents: payment.amountCents, method: payment.method,
+            reference: reference || null, paidCents: paidAfter.toString(), remainingCents: (estimate > paidAfter ? estimate - paidAfter : 0n).toString(),
+            varianceCents: variance.toString(), varianceReason: varianceReason || null, state: nextState })],
+      );
+      return { ok: true, state: nextState, paidCents: paidAfter.toString(), replayed: false } as const;
+    }
+
+    if (input.action === "reverse-payment") {
+      if (!["admin", "bursar"].includes(principal.role)) return { ok: false, error: "Only admin or bursar can reverse supplier payments" };
+      if (!input.paymentId) return { ok: false, error: "Choose a supplier payment to reverse" };
+      const reason = input.reason?.trim() ?? "";
+      if (reason.length < 8 || reason.length > 500) return { ok: false, error: "A correction reason of 8–500 characters is required" };
+      const payment = await c.query<{ id: string; amount_cents: string; method: string; reference: string | null; reversed: boolean }>(
+        `SELECT pp.id::text, pp.amount_cents::text, pp.method, pp.reference, (rev.payment_id IS NOT NULL) AS reversed
+         FROM purchase_payment pp
+         LEFT JOIN purchase_payment_reversal rev ON rev.payment_id = pp.id
+         WHERE pp.id = $1 AND pp.purchase_id = $2 FOR UPDATE OF pp`, [input.paymentId, input.id]);
+      if (!payment.rowCount) return { ok: false, error: "Supplier payment not found" };
+      if (payment.rows[0]!.reversed) return { ok: false, error: "This supplier payment has already been reversed" };
+      const totals = await c.query<{ paid_cents: string }>(
+        `SELECT COALESCE(SUM(pp.amount_cents) FILTER (WHERE rev.payment_id IS NULL), 0)::text AS paid_cents
+         FROM purchase_payment pp LEFT JOIN purchase_payment_reversal rev ON rev.payment_id = pp.id
+         WHERE pp.purchase_id = $1`, [input.id]);
+      const paidBefore = BigInt(totals.rows[0]!.paid_cents);
+      const paidAfter = paidBefore - BigInt(payment.rows[0]!.amount_cents);
+      const estimate = BigInt(cur.rows[0]!.est_cents);
+      const nextState = paidAfter >= estimate ? "paid" : paidAfter > 0n ? "partially_paid" : "received";
+      await c.query(
+        `INSERT INTO purchase_payment_reversal (payment_id, reason, reversed_by) VALUES ($1, $2, $3)`,
+        [input.paymentId, reason, principal.userId]);
+      await c.query(
+        `UPDATE purchase_request SET state = $2::pr_state,
+           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE NULL END
+         WHERE id = $1`, [input.id, nextState]);
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+         VALUES ($1, 'staff', 'purchase.payment.reverse', 'purchase_request', $2, $3, $4)`,
+        [principal.userId, input.id,
+          JSON.stringify({ paymentId: input.paymentId, amountCents: payment.rows[0]!.amount_cents,
+            method: payment.rows[0]!.method, reference: payment.rows[0]!.reference, paidCents: paidBefore.toString(), state }),
+          JSON.stringify({ paymentId: input.paymentId, reason, paidCents: paidAfter.toString(),
+            remainingCents: (estimate > paidAfter ? estimate - paidAfter : 0n).toString(), state: nextState })],
+      );
+      return { ok: true, state: nextState, paidCents: paidAfter.toString(), replayed: false } as const;
+    }
 
     if (input.action === "cancel") {
       if (!["draft", "submitted"].includes(state)) return { ok: false, error: "Only draft or submitted requests can be cancelled" };
@@ -11204,6 +11372,9 @@ export async function chargeActivityFee(
   input: { sectionId: string; termId: number; name: string; amountCents: number },
 ): Promise<{ charged: number }> {
   if (!["admin", "bursar"].includes(principal.role ?? "")) throw new Error("money roles charge fees");
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents < 0) {
+    throw new Error("Activity fee must be a non-negative, safely representable cent value");
+  }
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
     const members = await c.query<{ id: string }>(
       `SELECT sm.learner_id::text AS id FROM section_member sm

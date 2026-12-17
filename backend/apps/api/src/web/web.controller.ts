@@ -3141,7 +3141,7 @@ export class WebController {
         title: z.string().min(3),
         supplierId: z.string().uuid().nullable().optional(),
         costCenter: z.string().optional(),
-        estCents: z.coerce.number().int().min(0),
+        estCents: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         submit: z.boolean().optional(),
         note: z.string().optional(),
       })
@@ -3158,8 +3158,17 @@ export class WebController {
     const input = z
       .object({
         id: z.string().uuid(),
-        action: z.enum(["submit", "approve", "cancel", "order", "receive", "pay"]),
+        action: z.enum(["submit", "approve", "cancel", "order", "receive", "pay", "reverse-payment"]),
         reason: z.string().optional(),
+        paymentId: z.string().uuid().optional(),
+        payment: z.object({
+          amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+          method: z.enum(["cash", "bank", "mpesa", "cheque"]),
+          reference: z.string().trim().max(120).optional(),
+          note: z.string().trim().max(500).optional(),
+          varianceReason: z.string().trim().max(500).optional(),
+          idempotencyKey: z.string().uuid(),
+        }).optional(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);

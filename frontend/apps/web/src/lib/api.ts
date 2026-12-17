@@ -2212,6 +2212,8 @@ export interface PurchaseRow {
   id: string; ref: string; supplier_id: string | null; supplier_name: string | null;
   title: string; cost_center: string; est_cents: string; state: string;
   requested_by: string | null; decision_reason: string; note?: string | null; created_at: string;
+  paid_cents: string;
+  payments: { id: string; amount_cents: string; method: string; reference: string | null; note: string; variance_reason: string; recorded_by: string | null; created_at: string; reversed_at: string | null; reversal_reason: string | null; reversed_by: string | null }[];
 }
 export interface PurchasesData {
   suppliers: SupplierRow[];
@@ -2239,7 +2241,13 @@ export async function raisePurchaseAction(input: { title: string; supplierId?: s
   }
   return res;
 }
-export async function movePurchaseAction(input: { id: string; action: "submit" | "approve" | "cancel" | "order" | "receive" | "pay"; reason?: string }) {
+export async function movePurchaseAction(input: {
+  id: string;
+  action: "submit" | "approve" | "cancel" | "order" | "receive" | "pay" | "reverse-payment";
+  reason?: string;
+  paymentId?: string;
+  payment?: { amountCents: number; method: "cash" | "bank" | "mpesa" | "cheque"; reference?: string; note?: string; varianceReason?: string; idempotencyKey: string };
+}) {
   const res = await mutate("/web/admin/purchases/move", input);
   if (res.ok) {
     revalidatePath("/app/money/purchases");
