@@ -2726,8 +2726,13 @@ export async function learnerTermStatement(
       [learnerId, resolvedTermId],
     );
     const poolRow = await c.query<{ pool: string }>(
-      `SELECT COALESCE(SUM(p.amount), 0)::text AS pool
+      `SELECT COALESCE(SUM(GREATEST(p.amount - COALESCE(alloc.allocated, 0), 0)), 0)::text AS pool
        FROM payments p
+       LEFT JOIN LATERAL (
+         SELECT SUM(pa.amount) AS allocated
+         FROM payment_allocation pa
+         WHERE pa.payment_id = p.id
+       ) alloc ON TRUE
        WHERE p.learner_id = $1 AND p.state = 'confirmed'
          AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
          AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')`,
@@ -2791,7 +2796,9 @@ export async function learnerTermStatement(
     }>(`SELECT name, contact_phone, contact_email, contact_address FROM school_settings WHERE id = 'default'`);
 
     const billedTotal = lines.reduce((s, l) => s + l.billed_cents, 0);
-    const paidTotal = Math.min(Number(poolRow.rows[0]?.pool ?? "0"), billedTotal);
+    const allocatedTotal = items.rows.reduce((sum, item) => sum + Number(item.paid_on_item), 0);
+    const unallocatedTotal = Number(poolRow.rows[0]?.pool ?? "0");
+    const paidTotal = lines.reduce((sum, item) => sum + item.paid_cents, 0);
     return {
       learner: learner.rows[0]!.learner,
       class_name: learner.rows[0]!.class_name,
@@ -2809,7 +2816,7 @@ export async function learnerTermStatement(
       billed_cents: billedTotal,
       paid_cents: paidTotal,
       balance_cents: billedTotal - paidTotal,
-      credit_cents: Math.max(Number(poolRow.rows[0]?.pool ?? "0") - billedTotal, 0),
+      credit_cents: Math.max(allocatedTotal + unallocatedTotal - billedTotal, 0),
       school: {
         name: school.rows[0]?.name ?? "",
         contact_phone: school.rows[0]?.contact_phone ?? null,

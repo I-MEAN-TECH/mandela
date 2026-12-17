@@ -604,6 +604,72 @@ async function main() {
       });
     }
 
+    // P3-FIN-03: Allocated cents are not counted again in the statement pool.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const beforeClass = await collectionByClass(DB, bursarP);
+      const learner = await pool.query<{ id: string }>(
+        `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+         VALUES ('SYNTH-ALLOC-001', 'SYNTH_Learner', 'Allocation', $1, 'active') RETURNING id::text`,
+        [f.classG7BId],
+      );
+      const fee = await pool.query<{ id: string }>(
+        `INSERT INTO fee_item (learner_id, term_id, name, amount, is_optional, source)
+         VALUES ($1, $2, 'SYNTH-ALLOC-FEE', 20000, false, 'manual') RETURNING id::text`,
+        [learner.rows[0]!.id, f.termId],
+      );
+      const payment = await recordPayment(DB, bursarP, {
+        learnerId: learner.rows[0]!.id,
+        amountCents: 12000,
+        method: "cash",
+        reference: "SYNTH-ALLOC-RECEIPT",
+      });
+      const allocationsClient = await pool.connect();
+      try {
+        await allocationsClient.query("SET ROLE mandela_app");
+        await withRlsSession(allocationsClient, { userId: f.bursarId, role: "bursar" }, async (c) =>
+          c.query(
+            `INSERT INTO payment_allocation (payment_id, fee_item_id, amount)
+             VALUES ($1, $2, 7000)`, [payment.id, fee.rows[0]!.id],
+          ),
+        );
+      } finally {
+        await allocationsClient.query("RESET ROLE").catch(() => undefined);
+        allocationsClient.release();
+      }
+      const statement = await learnerTermStatement(DB, bursarP, learner.rows[0]!.id, f.termId);
+      const invoices = await listInvoices(DB, bursarP, f.termId);
+      const invoice = invoices.rows.find((row) => row.learner_id === learner.rows[0]!.id);
+      const afterClass = await collectionByClass(DB, bursarP);
+      const beforeGrade7 = beforeClass.find((row) => row.class === "Grade 7 Blue");
+      const afterGrade7 = afterClass.find((row) => row.class === "Grade 7 Blue");
+      const statementOk = !("error" in statement)
+        && statement.billed_cents === 20000 && statement.paid_cents === 12000 && statement.balance_cents === 8000
+        && statement.credit_cents === 0 && statement.items[0]?.paid_cents === 12000;
+      const invoiceOk = invoice?.billed_cents === "20000" && invoice.paid_cents === "12000" && invoice.balance_cents === "8000";
+      const classOk = Number(afterGrade7?.billed_cents) - Number(beforeGrade7?.billed_cents) === 20000
+        && Number(afterGrade7?.paid_cents) - Number(beforeGrade7?.paid_cents) === 12000;
+      const ok = statementOk && invoiceOk && classOk;
+      results.push({
+        id: "P3-FIN-03",
+        role: "bursar",
+        title: "Do not count allocated receipt cents twice",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "New synthetic learner has one 20000-cent fee and no receipts",
+        steps: ["Record 12000 cents", "Allocate 7000 cents directly to the fee", "Compare statement, invoice, and class collection"],
+        expected: "Every surface shows 12000 paid and 8000 outstanding; statement has no artificial credit",
+        observed: `statement=${"error" in statement ? statement.error : `${statement.billed_cents}/${statement.paid_cents}/${statement.balance_cents}/credit-${statement.credit_cents}`}; invoice=${invoice?.billed_cents}/${invoice?.paid_cents}/${invoice?.balance_cents}; G7 billedDelta=${Number(afterGrade7?.billed_cents) - Number(beforeGrade7?.billed_cents)} paidDelta=${Number(afterGrade7?.paid_cents) - Number(beforeGrade7?.paid_cents)}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Synthetic API/RLS evidence only; cross-term allocation policy and browser reconciliation remain open",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();
