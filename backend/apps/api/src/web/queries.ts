@@ -2137,7 +2137,14 @@ export async function confirmPayment(
       `UPDATE payments SET state = 'confirmed' WHERE receipt_no = $1 AND state = 'pending' RETURNING receipt_no`,
       [receiptNo],
     );
-    if (!r.rowCount) throw new Error("payment not found or not pending");
+    if (!r.rowCount) {
+      const confirmed = await c.query<{ receipt_no: string }>(
+        `SELECT receipt_no FROM payments WHERE receipt_no = $1 AND state = 'confirmed'`,
+        [receiptNo],
+      );
+      if (confirmed.rowCount) return confirmed.rows[0]!;
+      throw new Error("payment not found or not pending");
+    }
     // Receipt on confirm (flank 1): queue a Talk announcement scoped to the
     // payer's class/learner context; the Talk worker fans out + sends.
     const ctx = await c.query<{ learner_id: string | null; class_code: string | null; first: string; amount: string }>(

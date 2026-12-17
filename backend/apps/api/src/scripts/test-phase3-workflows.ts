@@ -838,14 +838,22 @@ async function main() {
       const auditsBefore = await pool.query<{ n: string }>(
         `SELECT count(*)::text AS n FROM audit_log WHERE action = 'payment.confirm' AND entity_id = $1`, [pendingReceipt],
       );
-      let confirmResult = "";
-      let confirmOk = false;
+      const confirmationResults = await Promise.all([1, 2].map(async () => {
+        try {
+          const confirmed = await confirmPayment(DB, bursarP, pendingReceipt);
+          return { ok: confirmed.receipt_no === pendingReceipt, value: confirmed.receipt_no };
+        } catch (err) {
+          return { ok: false, value: err instanceof Error ? err.message : String(err) };
+        }
+      }));
+      const confirmResult = confirmationResults.map((result) => result.value).join(" | ");
+      const confirmOk = confirmationResults.every((result) => result.ok);
+      let confirmReplayOk = false;
       try {
-        const confirmed = await confirmPayment(DB, bursarP, pendingReceipt);
-        confirmResult = confirmed.receipt_no;
-        confirmOk = confirmed.receipt_no === pendingReceipt;
-      } catch (err) {
-        confirmResult = err instanceof Error ? err.message : String(err);
+        const replayed = await confirmPayment(DB, bursarP, pendingReceipt);
+        confirmReplayOk = replayed.receipt_no === pendingReceipt;
+      } catch {
+        confirmReplayOk = false;
       }
       const moneyOffline = await flushOutboxOp(DB, bursarP, {
         clientId: randomUUID(),
@@ -871,7 +879,7 @@ async function main() {
         Number(announcementCountAfter.rows[0]?.n) === Number(announcementsBefore.rows[0]?.n) + 1;
       const oneAudit = Number(auditCountAfter.rows[0]?.n) === Number(auditsBefore.rows[0]?.n) + 1;
       const wasRecordedPending = paymentBefore.rows[0]?.state === "pending";
-      const ok = wasRecordedPending && confirmOk && stateConfirmed && oneLearnerReceipt && oneAudit && moneyOffline.state === "rejected";
+      const ok = wasRecordedPending && confirmOk && confirmReplayOk && stateConfirmed && oneLearnerReceipt && oneAudit && moneyOffline.state === "rejected";
       results.push({
         id: "P3-BUR-02",
         role: "bursar",
@@ -879,16 +887,16 @@ async function main() {
         device: "API/DB synthetic",
         network: "local",
         preconditions: "Synthetic learner; verified bank slip entered as pending",
-        steps: ["Record bank slip as pending", "Confirm pending payment", "Attempt offline money.pay replay"],
-        expected: "New receipt starts pending; confirmation changes it to confirmed, logs one audit row and queues one learner-scoped notice; offline money replay rejected",
-        observed: `recordedPending=${wasRecordedPending}, confirm=${confirmResult}, state=${paymentAfter.rows[0]?.state ?? "missing"}, learnerReceipt=${oneLearnerReceipt}, auditRowsAdded=${Number(auditCountAfter.rows[0]?.n) - Number(auditsBefore.rows[0]?.n)}, offlineMoney=${moneyOffline.state}`,
+        steps: ["Record bank slip as pending", "Confirm it concurrently twice", "Replay confirmation after the response boundary", "Attempt offline money.pay replay"],
+        expected: "New receipt starts pending; confirmation and retry return the same confirmed receipt, log one audit row and queue one learner-scoped notice; offline money replay rejected",
+        observed: `recordedPending=${wasRecordedPending}, confirm=${confirmResult}, replay=${confirmReplayOk}, state=${paymentAfter.rows[0]?.state ?? "missing"}, learnerReceipt=${oneLearnerReceipt}, auditRowsAdded=${Number(auditCountAfter.rows[0]?.n) - Number(auditsBefore.rows[0]?.n)}, offlineMoney=${moneyOffline.state}`,
         rowCountsBefore: { payments: 1, announcements: Number(announcementsBefore.rows[0]?.n), paymentConfirmAudits: Number(auditsBefore.rows[0]?.n) },
         rowCountsAfter: { payments: 1, announcements: Number(announcementCountAfter.rows[0]?.n), paymentConfirmAudits: Number(auditCountAfter.rows[0]?.n) },
         auditRefs: oneAudit ? ["payment.confirm"] : [],
         durationMs: Date.now() - t0,
         outcome: ok ? "pass" : "fail",
         defectOwner: ok ? undefined : "main-api (payment confirmation, receipt, or audit invariant)",
-        limitation: "Synthetic API/DB only; no live message sent; online confirmation retry/idempotency and browser workflow remain unverified",
+        limitation: "Synthetic API/DB only; no live message sent; browser confirmation workflow and real payment channels remain unverified",
       });
     }
 
