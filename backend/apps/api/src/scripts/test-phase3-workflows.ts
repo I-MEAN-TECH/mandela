@@ -21,6 +21,7 @@ import {
   flushOutboxOp,
   learnerTermStatement,
   listInvoices,
+  listDiscounts,
   listFeeStructures,
   listPlans,
   upsertFeeStructure,
@@ -877,6 +878,65 @@ async function main() {
         outcome: ok ? "pass" : "fail",
         defectOwner: ok ? undefined : "main-api (cross-term invoice/statement reconciliation)",
         limitation: "Synthetic one-learner reconciliation only; school accounting allocation policy still needs confirmation",
+      });
+    }
+
+    // P3-FIN-07: Editing a sibling discount updates and audits the same rule.
+    {
+      const t0 = Date.now();
+      await upsertDiscount(DB, bursarP, {
+        name: "SYNTH-DISCOUNT-INITIAL", classId: f.classG7BId,
+        appliesFrom: 2, percentOff: 10, active: true,
+      });
+      const created = (await listDiscounts(DB, bursarP)).find((row) => row.name === "SYNTH-DISCOUNT-INITIAL");
+      let updateOk = false;
+      if (created) {
+        const result = await upsertDiscount(DB, bursarP, {
+          id: created.id,
+          name: "SYNTH-DISCOUNT-REVISED",
+          classId: f.classG8AId,
+          appliesFrom: 3,
+          percentOff: 15,
+          active: true,
+        });
+        updateOk = result.ok;
+      }
+      const revised = (await listDiscounts(DB, bursarP)).find((row) => row.id === created?.id);
+      const pool = getSchoolPool(DB);
+      const rows = created ? await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM sibling_discount WHERE id = $1`, [created.id],
+      ) : { rows: [{ count: "0" }] };
+      const audit = created ? await pool.query<{
+        before: { name?: string; classId?: number; percentOff?: string } | null;
+        after: { name?: string; classId?: number; percentOff?: number } | null;
+        actor_id: string;
+      }>(
+        `SELECT before, after, actor_id::text FROM audit_log
+         WHERE action = 'fee.discount.update' AND entity_id = $1 ORDER BY at DESC LIMIT 1`, [created.id],
+      ) : { rows: [], rowCount: 0 };
+      const ok = Boolean(created && updateOk && revised?.name === "SYNTH-DISCOUNT-REVISED"
+        && revised.class_name === "Grade 8 Amber" && revised.applies_from === 3
+        && Number(revised.percent_off) === 15 && rows.rows[0]?.count === "1"
+        && audit.rows[0]?.before?.name === "SYNTH-DISCOUNT-INITIAL"
+        && audit.rows[0]?.after?.name === "SYNTH-DISCOUNT-REVISED"
+        && audit.rows[0]?.after?.percentOff === 15 && audit.rows[0]?.actor_id === f.bursarId);
+      results.push({
+        id: "P3-FIN-07",
+        role: "bursar",
+        title: "Edit sibling discount without duplicating the rule",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Bursar session and one synthetic discount rule",
+        steps: ["Create a class-scoped discount", "Edit its name, class, child threshold and rate", "Compare row identity/count and before/after audit"],
+        expected: "The same discount row is updated once and audit identifies the actor and both versions",
+        observed: `created=${created?.id ?? "missing"}; updated=${revised?.name ?? "missing"}; rows=${rows.rows[0]?.count}; audit=${audit.rowCount ?? 0}`,
+        rowCountsBefore: {},
+        rowCountsAfter: { discountRows: Number(rows.rows[0]?.count ?? 0) },
+        auditRefs: audit.rowCount ? ["fee.discount.update"] : [],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "main-api (sibling discount update path)",
+        limitation: "Synthetic rule only; discount eligibility and application against real school billing remain unverified",
       });
     }
 

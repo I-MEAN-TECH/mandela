@@ -2437,8 +2437,36 @@ export async function upsertDiscount(
   dbName: string,
   principal: Extract<Principal, { kind: "staff" }>,
   input: { id?: string; name: string; classId: number | null; appliesFrom: number; percentOff: number; active: boolean },
-): Promise<{ ok: true }> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   return withSession(dbName, { userId: principal.userId, role: principal.role }, async (c) => {
+    if (input.id) {
+      const current = await c.query<{
+        id: number; name: string; scope_class: number | null; applies_from: number; percent_off: string; active: boolean;
+      }>(
+        `SELECT id, name, scope_class, applies_from, percent_off::text, active
+         FROM sibling_discount WHERE id = $1 FOR UPDATE`,
+        [input.id],
+      );
+      if (!current.rowCount) return { ok: false as const, error: "Discount rule not found" };
+      const before = current.rows[0]!;
+      const updated = await c.query<{ id: number }>(
+        `UPDATE sibling_discount
+         SET name = $2, scope_class = $3, applies_from = $4, percent_off = $5, active = $6
+         WHERE id = $1 RETURNING id`,
+        [input.id, input.name, input.classId, input.appliesFrom, input.percentOff, input.active],
+      );
+      await c.query(
+        `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, before, after)
+         VALUES ($1, 'staff', 'fee.discount.update', 'sibling_discount', $2, $3, $4)`,
+        [
+          principal.userId,
+          String(updated.rows[0]!.id),
+          JSON.stringify({ name: before.name, classId: before.scope_class, appliesFrom: before.applies_from, percentOff: before.percent_off, active: before.active }),
+          JSON.stringify({ name: input.name, classId: input.classId, appliesFrom: input.appliesFrom, percentOff: input.percentOff, active: input.active }),
+        ],
+      );
+      return { ok: true as const };
+    }
     const r = await c.query<{ id: number }>(
       `INSERT INTO sibling_discount (name, scope_class, applies_from, percent_off, active)
        VALUES ($1, $2, $3, $4, $5)
