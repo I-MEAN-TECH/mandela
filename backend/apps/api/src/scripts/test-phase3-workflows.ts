@@ -705,6 +705,12 @@ async function main() {
       } catch {
         conflictingPayloadRefused = true;
       }
+      let differentActorRefused = false;
+      try {
+        await recordWithKey(DB, bursarP, request);
+      } catch {
+        differentActorRefused = true;
+      }
       const pool = getSchoolPool(DB);
       const rows = await pool.query<{ count: string; receipts: string[] }>(
         `SELECT COUNT(*)::text AS count, array_agg(receipt_no ORDER BY receipt_no) AS receipts
@@ -719,7 +725,7 @@ async function main() {
         && concurrentFirst.receipt_no === concurrentRetry.receipt_no
         && sequentialRetry.id === concurrentFirst.id
         && sequentialRetry.receipt_no === concurrentFirst.receipt_no;
-      const ok = sameReceipt && conflictingPayloadRefused
+      const ok = sameReceipt && conflictingPayloadRefused && differentActorRefused
         && rows.rows[0]?.count === "1" && rows.rows[0]?.receipts?.length === 1
         && audits.rows[0]?.count === "1";
       results.push({
@@ -729,9 +735,9 @@ async function main() {
         device: "API/DB synthetic",
         network: "simulated-concurrent-retry",
         preconditions: "Bursar session with a fresh synthetic payment request key",
-        steps: ["Submit the same request concurrently twice", "Replay the request after the response boundary", "Reuse the key with a different amount", "Check payment and audit row counts"],
-        expected: "Identical retries return one receipt; conflicting payload is refused; one payment and one audit row exist",
-        observed: `sameReceipt=${sameReceipt}; conflictRefused=${conflictingPayloadRefused}; payments=${rows.rows[0]?.count}; audits=${audits.rows[0]?.count}`,
+        steps: ["Submit the same request concurrently twice", "Replay the request after the response boundary", "Reuse the key with a different amount", "Reuse the key as a different staff account", "Check payment and audit row counts"],
+        expected: "Identical retries return one receipt; conflicting payload and actor reuse are refused; one payment and one audit row exist",
+        observed: `sameReceipt=${sameReceipt}; conflictRefused=${conflictingPayloadRefused}; actorReuseRefused=${differentActorRefused}; payments=${rows.rows[0]?.count}; audits=${audits.rows[0]?.count}`,
         rowCountsBefore: {},
         rowCountsAfter: {},
         auditRefs: ["payment.record"],
