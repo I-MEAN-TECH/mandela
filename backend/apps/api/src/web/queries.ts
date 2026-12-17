@@ -2635,10 +2635,29 @@ export async function listInvoices(
          LEFT JOIN consent cc ON cc.id = fi.consent_id
          WHERE fi.term_id = $1
          GROUP BY fi.learner_id
-       ),
-       pool AS (
-         SELECT p.learner_id, SUM(p.amount) AS paid
+       ), allocation_totals AS (
+         SELECT pa.payment_id, SUM(pa.amount) AS amount
+         FROM payment_allocation pa
+         JOIN payments p ON p.id = pa.payment_id AND p.state = 'confirmed'
+         GROUP BY pa.payment_id
+       ), direct_allocated AS (
+         SELECT fi.learner_id,
+                SUM(LEAST(COALESCE(a.amount, 0),
+                    CASE WHEN fi.is_optional = false OR cc.choice = 'granted' THEN fi.amount ELSE 0 END)) AS paid
+         FROM fee_item fi
+         LEFT JOIN (
+           SELECT pa.fee_item_id, SUM(pa.amount) AS amount
+           FROM payment_allocation pa
+           JOIN payments p ON p.id = pa.payment_id AND p.state = 'confirmed'
+           GROUP BY pa.fee_item_id
+         ) a ON a.fee_item_id = fi.id
+         LEFT JOIN consent cc ON cc.id = fi.consent_id
+         WHERE fi.term_id = $1
+         GROUP BY fi.learner_id
+       ), pool AS (
+         SELECT p.learner_id, SUM(GREATEST(p.amount - COALESCE(a.amount, 0), 0)) AS unallocated
          FROM payments p
+         LEFT JOIN allocation_totals a ON a.payment_id = p.id
          WHERE p.state = 'confirmed'
            AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
            AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
@@ -2648,16 +2667,17 @@ export async function listInvoices(
               l.first_name || ' ' || l.last_name AS learner,
               cl.name AS class_name,
               COALESCE(b.billed, 0)::text AS billed_cents,
-              LEAST(COALESCE(p.paid, 0), COALESCE(b.billed, 0))::text AS paid_cents,
-              (COALESCE(b.billed, 0) - LEAST(COALESCE(p.paid, 0), COALESCE(b.billed, 0)))::text AS balance_cents,
-              GREATEST(COALESCE(p.paid, 0) - COALESCE(b.billed, 0), 0)::text AS credit_cents,
+              LEAST(COALESCE(d.paid, 0) + COALESCE(p.unallocated, 0), COALESCE(b.billed, 0))::text AS paid_cents,
+              (COALESCE(b.billed, 0) - LEAST(COALESCE(d.paid, 0) + COALESCE(p.unallocated, 0), COALESCE(b.billed, 0)))::text AS balance_cents,
+              GREATEST(COALESCE(p.unallocated, 0) - GREATEST(COALESCE(b.billed, 0) - COALESCE(d.paid, 0), 0), 0)::text AS credit_cents,
               COALESCE(b.items, 0) AS items
        FROM learner l
        LEFT JOIN class cl ON cl.id = l.class_id
        LEFT JOIN billed b ON b.learner_id = l.id
+       LEFT JOIN direct_allocated d ON d.learner_id = l.id
        LEFT JOIN pool p ON p.learner_id = l.id
        WHERE l.status = 'active' AND COALESCE(b.items, 0) > 0
-       ORDER BY (COALESCE(b.billed, 0) - LEAST(COALESCE(p.paid, 0), COALESCE(b.billed, 0))) DESC,
+       ORDER BY (COALESCE(b.billed, 0) - LEAST(COALESCE(d.paid, 0) + COALESCE(p.unallocated, 0), COALESCE(b.billed, 0))) DESC,
                 l.first_name, l.last_name`,
       [termId, picked.starts_on, picked.ends_on],
     );
@@ -2680,7 +2700,7 @@ export interface StatementItemLine {
   last_changed_by: string | null; last_changed_at: string | null;
 }
 export interface StatementPaymentLine {
-  receipt_no: string; amount_cents: number; method: string; paid_at: string; reference: string | null;
+  receipt_no: string; amount_cents: number; allocated_to_term_cents: number; method: string; paid_at: string; reference: string | null;
 }
 export interface LearnerTermStatement {
   learner: string; class_name: string | null; term: string;
@@ -2787,15 +2807,21 @@ export async function learnerTermStatement(
       [learnerId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
     );
     const paymentLines = await c.query<{
-      receipt_no: string; amount: string; method: string; paid_at: string; reference: string | null;
+      receipt_no: string; amount: string; allocated_to_term: string; method: string; paid_at: string; reference: string | null;
     }>(
-      `SELECT p.receipt_no, p.amount::text, p.method::text, p.paid_at::text, p.reference
+      `SELECT p.receipt_no, p.amount::text, p.method::text, p.paid_at::text, p.reference,
+              COALESCE((SELECT SUM(pa.amount) FROM payment_allocation pa
+                        JOIN fee_item fi ON fi.id = pa.fee_item_id
+                        WHERE pa.payment_id = p.id AND fi.learner_id = $1 AND fi.term_id = $4), 0)::text AS allocated_to_term
        FROM payments p
        WHERE p.learner_id = $1 AND p.state = 'confirmed'
-         AND p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
-         AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND ((p.paid_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+               AND p.paid_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi'))
+              OR EXISTS (SELECT 1 FROM payment_allocation pa
+                         JOIN fee_item fi ON fi.id = pa.fee_item_id
+                         WHERE pa.payment_id = p.id AND fi.learner_id = $1 AND fi.term_id = $4))
        ORDER BY p.paid_at`,
-      [learnerId, term.rows[0]!.starts_on, term.rows[0]!.ends_on],
+      [learnerId, term.rows[0]!.starts_on, term.rows[0]!.ends_on, resolvedTermId],
     );
 
     // FIFO waterfall over integer cents.
@@ -2857,6 +2883,7 @@ export async function learnerTermStatement(
       payments: paymentLines.rows.map((p) => ({
         receipt_no: p.receipt_no,
         amount_cents: Number(p.amount),
+        allocated_to_term_cents: Number(p.allocated_to_term),
         method: p.method,
         paid_at: p.paid_at,
         reference: p.reference,

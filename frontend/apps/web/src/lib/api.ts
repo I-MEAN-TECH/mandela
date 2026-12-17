@@ -735,7 +735,7 @@ export interface StatementItemLine {
   last_changed_by: string | null; last_changed_at: string | null;
 }
 export interface StatementPaymentLine {
-  receipt_no: string; amount_cents: number; method: string; paid_at: string; reference: string | null;
+  receipt_no: string; amount_cents: number; allocated_to_term_cents: number; method: string; paid_at: string; reference: string | null;
 }
 export interface LearnerTermStatement {
   learner: string; class_name: string | null; term: string;

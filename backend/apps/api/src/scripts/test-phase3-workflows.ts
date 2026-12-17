@@ -822,6 +822,64 @@ async function main() {
       });
     }
 
+    // P3-FIN-06: A later-dated receipt allocated to a prior-term bill remains visible and reconciled.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const learner = await pool.query<{ id: string }>(
+        `INSERT INTO learner (admission_no, first_name, last_name, class_id, status)
+         VALUES ('SYNTH-XTERM-001', 'SYNTH_Term', 'Learner', $1, 'active') RETURNING id::text`,
+        [f.classG7BId],
+      );
+      const learnerId = learner.rows[0]!.id;
+      const fee = await pool.query<{ id: string }>(
+        `INSERT INTO fee_item (learner_id, term_id, name, amount, is_optional, source)
+         VALUES ($1, $2, 'SYNTH-PRIOR-TERM-FEE', 10000, false, 'manual') RETURNING id::text`,
+        [learnerId, f.termId],
+      );
+      const receipt = await recordPayment(DB, bursarP, {
+        learnerId, amountCents: 6000, method: "cash", reference: "SYNTH-XTERM-RECEIPT",
+        paidAt: "2027-01-15T09:00:00.000Z", idempotencyKey: randomUUID(),
+      });
+      await pool.query(
+        `INSERT INTO payment_allocation (payment_id, fee_item_id, amount) VALUES ($1, $2, 6000)`,
+        [receipt.id, fee.rows[0]!.id],
+      );
+      const invoices = await listInvoices(DB, bursarP, f.termId);
+      const invoice = invoices.rows.find((row) => row.learner_id === learnerId);
+      const statement = await learnerTermStatement(
+        DB, { userId: f.bursarId, role: "bursar" }, learnerId, f.termId,
+      );
+      const statementOk = !("error" in statement)
+        && statement.billed_cents === 10000
+        && statement.paid_cents === 6000
+        && statement.balance_cents === 4000
+        && statement.payments.some((row) => row.receipt_no === receipt.receipt_no
+          && Number(row.amount_cents) === 6000 && row.allocated_to_term_cents === 6000);
+      const invoiceOk = invoice?.billed_cents === "10000"
+        && invoice.paid_cents === "6000"
+        && invoice.balance_cents === "4000";
+      const ok = invoiceOk && statementOk;
+      results.push({
+        id: "P3-FIN-06",
+        role: "bursar",
+        title: "Reconcile a later receipt allocated to a prior term",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Synthetic learner has one 10000-cent fee in the current term; receipt is dated next year",
+        steps: ["Record a 6000-cent receipt dated in the following year", "Allocate it to the current-term fee", "Compare invoice and statement totals and receipt history"],
+        expected: "Invoice and statement show 6000 paid and 4000 balance; the later-dated receipt remains visible in statement history",
+        observed: `invoice=${invoice?.billed_cents}/${invoice?.paid_cents}/${invoice?.balance_cents}; statement=${"error" in statement ? statement.error : `${statement.billed_cents}/${statement.paid_cents}/${statement.balance_cents}; receiptVisible=${statement.payments.some((row) => row.receipt_no === receipt.receipt_no)}`}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        defectOwner: ok ? undefined : "main-api (cross-term invoice/statement reconciliation)",
+        limitation: "Synthetic one-learner reconciliation only; school accounting allocation policy still needs confirmation",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();

@@ -8,6 +8,7 @@ import { Button, Card, CardHead, DataTable, Meter, Money, StatusPill } from "@ma
 import { TablePaginationBar } from "@/components/TablePaginationBar";
 import { FilteredLearnerSelect, type LearnerOption } from "@/components/FilteredLearnerSelect";
 import { notifyToast } from "@/components/ToastHost";
+import { formatNairobiDateTime } from "../financeDateTime";
 import {
   adjustInvoiceItemAction,
   bulkCreateInvoiceItemAction,
@@ -915,11 +916,11 @@ function StatementSheet({
 
             {/* Payments History Card */}
             <div className="rounded-[var(--radius-sm)] border border-border bg-paper-50 p-3.5">
-              <p className="mb-2 text-[12px] font-semibold text-ink-950">Payments this term</p>
+              <p className="mb-2 text-[12px] font-semibold text-ink-950">Receipts affecting this term</p>
               {!resolved ? (
                 <div className="h-7 animate-pulse rounded-[8px] bg-paper-100" />
               ) : resolved.payments.length === 0 ? (
-                <p className="text-[12.5px] text-muted">No confirmed payment recorded yet this term.</p>
+                <p className="text-[12.5px] text-muted">No confirmed receipt was recorded or allocated to this term yet.</p>
               ) : (
                 <ul className="grid gap-1.5">
                   {resolved.payments.map((p) => (
@@ -937,7 +938,7 @@ function StatementSheet({
                           {p.receipt_no}
                         </a>
                         <span className="text-[11.5px] text-muted">
-                          {new Date(p.paid_at).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}
+                          {formatNairobiDateTime(p.paid_at)}
                         </span>
                       </span>
                       <span className="text-muted">
@@ -946,6 +947,11 @@ function StatementSheet({
                       </span>
                       <span className="tabular-nums font-semibold text-ink-950">
                         <Money cents={p.amount_cents} />
+                        {p.allocated_to_term_cents > 0 ? (
+                          <span className="block text-[10.5px] font-normal text-muted">
+                            <Money cents={p.allocated_to_term_cents} /> allocated to this term
+                          </span>
+                        ) : null}
                       </span>
                     </li>
                   ))}
