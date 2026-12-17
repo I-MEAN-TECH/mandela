@@ -35,7 +35,7 @@ export interface WizardProps {
   doneTitle: string;
   doneHint?: string;
   /** Renders the next-action buttons on the done screen (start again, etc). */
-  renderDoneActions?: () => React.ReactNode;
+  renderDoneActions?: (actions: { restart: () => void }) => React.ReactNode;
 }
 
 export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneActions }: WizardProps) {
@@ -56,6 +56,14 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
     requestAnimationFrame(() => headingRef.current?.focus());
   };
 
+  const restart = () => {
+    setIndex(0);
+    setError(null);
+    setReceipt(null);
+    setBusy(false);
+    focusHeading();
+  };
+
   if (receipt !== null) {
     return (
       <div className="rounded-[var(--radius-sm)] border border-ok/30 bg-ok-bg/40 p-4 text-center sm:p-5" role="status">
@@ -65,7 +73,7 @@ export function Wizard({ steps, onConfirm, doneTitle, doneHint, renderDoneAction
         <h3 className="mt-1.5 text-[16px] font-bold text-ink-950">{doneTitle}</h3>
         <p className="mx-auto mt-1.5 max-w-sm break-words font-mono text-[14px] font-semibold tracking-wide text-ink-950 sm:text-[16px]">{receipt}</p>
         {doneHint ? <p className="mt-1.5 text-[12.5px] text-muted">{doneHint}</p> : null}
-        {renderDoneActions ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{renderDoneActions()}</div> : null}
+        {renderDoneActions ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{renderDoneActions({ restart })}</div> : null}
       </div>
     );
   }

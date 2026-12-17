@@ -574,7 +574,7 @@ export function NewInquiryForm({ packs }: { packs: { code: string; name: string 
       <Wizard
         doneTitle="Inquiry logged"
         doneHint="Added to the admissions funnel."
-        renderDoneActions={() => <Button size="sm" onClick={() => {}}>Log another</Button>}
+        renderDoneActions={({ restart }) => <Button size="sm" onClick={restart}>Log another</Button>}
         steps={[
           {
             title: "Family",
