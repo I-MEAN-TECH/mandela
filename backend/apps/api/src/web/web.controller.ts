@@ -1369,6 +1369,7 @@ export class WebController {
         details: detailsShape,
         paidAt: z.string().max(40).optional(),
         state: z.enum(["pending", "confirmed"]).optional(),
+        idempotencyKey: z.string().uuid(),
       })
       .parse(body);
     const tenant = await tenantFromReq(req);

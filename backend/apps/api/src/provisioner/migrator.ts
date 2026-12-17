@@ -94,6 +94,7 @@ export const SCHOOL_MIGRATIONS: MigrationFile[] = [
   { name: "071_attendance_partitions.sql", fullPath: SQL_PATHS.schoolAttendancePartitions },
   { name: "072_library_desk.sql", fullPath: SQL_PATHS.schoolLibraryDesk },
   { name: "073_access_control.sql", fullPath: SQL_PATHS.schoolAccessControl },
+  { name: "074_payment_idempotency.sql", fullPath: SQL_PATHS.schoolPaymentIdempotency },
 ].map(load);
 
 export const CONTROL_MIGRATIONS: MigrationFile[] = [

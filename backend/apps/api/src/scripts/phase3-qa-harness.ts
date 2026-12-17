@@ -4,7 +4,7 @@ export type QaOutcome = "pass" | "fail" | "blocked" | "not_in_scope";
 
 export type QaCaseResult = {
   id: string;
-  role: "teacher" | "bursar" | "principal" | "guardian" | "operator";
+  role: "teacher" | "bursar" | "counter" | "principal" | "guardian" | "operator";
   title: string;
   device: string;
   network: string;

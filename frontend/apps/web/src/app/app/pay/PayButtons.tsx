@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@mandela/ui";
+import { clearPaymentIdempotencyKey, getPaymentIdempotencyKey, getSessionRetryStorage } from "../money/paymentIdempotency";
 
 export function PayButtons({
   learnerId,
@@ -10,15 +11,27 @@ export function PayButtons({
 }: {
   learnerId: string;
   balanceCents: number;
-  action: (input: { learnerId: string; amountCents: number; method: string }) => Promise<{ ok: boolean; error?: string }>;
+  action: (input: { learnerId: string; amountCents: number; method: string; idempotencyKey: string }) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function pay(amountCents: number) {
     start(async () => {
-      const res = await action({ learnerId, amountCents, method: "mpesa" });
-      setMsg(res.ok ? "Payment received — receipt on its way — done" : (res.error ?? "Payment failed"));
+      const request = { learnerId, amountCents, method: "mpesa" };
+      let key: string;
+      try {
+        key = await getPaymentIdempotencyKey(request, getSessionRetryStorage());
+        const res = await action({ ...request, idempotencyKey: key });
+        if (res.ok) {
+          clearPaymentIdempotencyKey(getSessionRetryStorage(), key);
+          setMsg("Payment received — receipt on its way — done");
+        } else {
+          setMsg(`${res.error ?? "Payment failed"}. Retry the same amount to safely check its status.`);
+        }
+      } catch {
+        setMsg("We could not confirm the payment result. Retry the same amount to safely check its status.");
+      }
     });
   }
 

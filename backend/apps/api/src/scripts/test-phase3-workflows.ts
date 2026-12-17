@@ -79,6 +79,11 @@ async function seedSyntheticSchool(dbName: string) {
        VALUES ('p3_bursar_1', 'SYNTH_Bursar_One', 'bursar1@synth.mandela.test', '254700990002', 'bursar', '{}')
        RETURNING id`,
     );
+    const counter = await c.query<{ id: string }>(
+      `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
+       VALUES ('p3_counter_1', 'SYNTH_Counter_One', 'counter1@synth.mandela.test', '254700990004', 'counter', '{}')
+       RETURNING id`,
+    );
     const principal = await c.query<{ id: string }>(
       `INSERT INTO staff (auth_user_id, full_name, email, phone, role, classes)
        VALUES ('p3_principal_1', 'SYNTH_Principal_One', 'principal1@synth.mandela.test', '254700990003', 'principal', '{}')
@@ -142,6 +147,7 @@ async function seedSyntheticSchool(dbName: string) {
       classG8AId: classG8A.rows[0]!.id,
       teacherId: teacher.rows[0]!.id,
       bursarId: bursar.rows[0]!.id,
+      counterId: counter.rows[0]!.id,
       principalId: principal.rows[0]!.id,
       learnerAId: learnerA.rows[0]!.id,
       learnerBId: learnerB.rows[0]!.id,
@@ -176,6 +182,7 @@ async function main() {
   assertSyntheticOnly([
     { label: "teacher", email: "teacher1@synth.mandela.test", phone: "254700990001" },
     { label: "bursar", email: "bursar1@synth.mandela.test", phone: "254700990002" },
+    { label: "counter", email: "counter1@synth.mandela.test", phone: "254700990004" },
     { label: "principal", email: "principal1@synth.mandela.test", phone: "254700990003" },
     { label: "guardianA", email: "guardian.a@synth.mandela.test", phone: "254700990010" },
   ]);
@@ -215,6 +222,7 @@ async function main() {
     const f = await seedSyntheticSchool(DB);
     const teacherP = { kind: "staff" as const, userId: f.teacherId, role: "teacher" };
     const bursarP = { kind: "staff" as const, userId: f.bursarId, role: "bursar" };
+    const counterP = { kind: "staff" as const, userId: f.counterId, role: "counter" };
     const principalP = { kind: "staff" as const, userId: f.principalId, role: "principal" };
 
     // P3-TCH-01: Teacher marks and corrects attendance
@@ -667,6 +675,69 @@ async function main() {
         durationMs: Date.now() - t0,
         outcome: ok ? "pass" : "fail",
         limitation: "Synthetic API/RLS evidence only; cross-term allocation policy and browser reconciliation remain open",
+      });
+    }
+
+    // P3-FIN-04: Identical retries (including a concurrent retry) issue one receipt.
+    {
+      const t0 = Date.now();
+      const requestKey = randomUUID();
+      const request = {
+        learnerId: f.learnerAId,
+        amountCents: 1800,
+        method: "cash",
+        reference: "SYNTH-IDEMPOTENCY-REF",
+        idempotencyKey: requestKey,
+      };
+      const recordWithKey = recordPayment as unknown as (
+        dbName: string,
+        principal: Parameters<typeof recordPayment>[1],
+        input: Parameters<typeof recordPayment>[2] & { idempotencyKey: string },
+      ) => Promise<{ id: string; receipt_no: string }>;
+      const [concurrentFirst, concurrentRetry] = await Promise.all([
+        recordWithKey(DB, counterP, request),
+        recordWithKey(DB, counterP, request),
+      ]);
+      const sequentialRetry = await recordWithKey(DB, counterP, request);
+      let conflictingPayloadRefused = false;
+      try {
+        await recordWithKey(DB, counterP, { ...request, amountCents: 1900 });
+      } catch {
+        conflictingPayloadRefused = true;
+      }
+      const pool = getSchoolPool(DB);
+      const rows = await pool.query<{ count: string; receipts: string[] }>(
+        `SELECT COUNT(*)::text AS count, array_agg(receipt_no ORDER BY receipt_no) AS receipts
+         FROM payments WHERE reference = 'SYNTH-IDEMPOTENCY-REF'`,
+      );
+      const audits = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM audit_log
+         WHERE action = 'payment.record' AND entity = 'payments'
+           AND entity_id = (SELECT id::text FROM payments WHERE reference = 'SYNTH-IDEMPOTENCY-REF' LIMIT 1)`,
+      );
+      const sameReceipt = concurrentFirst.id === concurrentRetry.id
+        && concurrentFirst.receipt_no === concurrentRetry.receipt_no
+        && sequentialRetry.id === concurrentFirst.id
+        && sequentialRetry.receipt_no === concurrentFirst.receipt_no;
+      const ok = sameReceipt && conflictingPayloadRefused
+        && rows.rows[0]?.count === "1" && rows.rows[0]?.receipts?.length === 1
+        && audits.rows[0]?.count === "1";
+      results.push({
+        id: "P3-FIN-04",
+        role: "counter",
+        title: "Make payment retries idempotent",
+        device: "API/DB synthetic",
+        network: "simulated-concurrent-retry",
+        preconditions: "Bursar session with a fresh synthetic payment request key",
+        steps: ["Submit the same request concurrently twice", "Replay the request after the response boundary", "Reuse the key with a different amount", "Check payment and audit row counts"],
+        expected: "Identical retries return one receipt; conflicting payload is refused; one payment and one audit row exist",
+        observed: `sameReceipt=${sameReceipt}; conflictRefused=${conflictingPayloadRefused}; payments=${rows.rows[0]?.count}; audits=${audits.rows[0]?.count}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Synthetic API/DB evidence only; browser persistence across a full browser restart is separate",
       });
     }
 

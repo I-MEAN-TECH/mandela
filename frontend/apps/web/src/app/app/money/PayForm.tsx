@@ -7,6 +7,8 @@ import { useState } from "react";
 import { Button, EmptyState, Money, Wizard } from "@mandela/ui";
 import { notifyToast } from "@/components/ToastHost";
 import type { LearnerRow, PaymentDetails } from "@/lib/api";
+import { nairobiDateTimeInputToIso } from "./financeDateTime";
+import { clearPaymentIdempotencyKey, getPaymentIdempotencyKey, getSessionRetryStorage } from "./paymentIdempotency";
 
 const METHODS = ["mpesa", "cash", "bank", "cheque"] as const;
 type PaymentMethod = (typeof METHODS)[number];
@@ -55,7 +57,7 @@ export function PayForm({
   initialLearnerId?: string;
   action: (input: {
     learnerId: string; amountCents: number; method: string; reference?: string;
-    details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed";
+    details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed"; idempotencyKey: string;
   }) => Promise<{ ok: boolean; error?: string; data?: unknown }>;
 }) {
   const [method, setMethod] = useState<PaymentMethod>("mpesa");
@@ -298,7 +300,7 @@ export function PayForm({
                     className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <label htmlFor="payform-mpesa-time" className="block text-[13px] font-semibold">
-                    Time received
+                    Time received (Nairobi)
                   </label>
                   <input
                     id="payform-mpesa-time"
@@ -307,7 +309,7 @@ export function PayForm({
                     onChange={(e) => setMpesaTime(e.target.value)}
                     className="h-12 w-full rounded-sm border border-border bg-surface px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <p className="text-[11.5px] text-muted">The payment posts at this time — the moment the SMS says the money landed.</p>
+                  <p className="text-[11.5px] text-muted">The receipt uses Nairobi time for the moment the SMS says the money landed.</p>
                 </div>
               ) : null}
 
@@ -399,6 +401,7 @@ export function PayForm({
           ),
           validate: () => {
             if (method === "mpesa" && !mpesaCode.trim()) return "Enter the M-Pesa code from the confirmation SMS";
+            if (method === "mpesa" && mpesaTime && !nairobiDateTimeInputToIso(mpesaTime)) return "Enter a valid Nairobi receipt time";
             if (method === "bank" && !slipNo.trim()) return "Enter the bank slip number";
             if (method === "cheque" && !chequeNo.trim()) return "Enter the cheque number";
             return null;
@@ -409,7 +412,7 @@ export function PayForm({
               ? [
                   { label: "M-Pesa code", value: mpesaCode || "—" },
                   { label: "Phone used", value: mpesaPhone || "—" },
-                  { label: "Time received", value: mpesaTime || "—" },
+                  { label: "Time received (Nairobi)", value: mpesaTime || "—" },
                 ]
               : []),
             ...(method === "bank"
@@ -435,19 +438,28 @@ export function PayForm({
       onConfirm={() =>
         (async () => {
           let res: { ok: boolean; error?: string; data?: unknown };
+          const request = {
+            learnerId,
+            amountCents: Math.round(amountNum * 100),
+            method,
+            reference: reference || undefined,
+            details: details(),
+            paidAt: method === "mpesa" && mpesaTime ? nairobiDateTimeInputToIso(mpesaTime) ?? undefined : undefined,
+            state: pendingVerification && (method === "bank" || method === "cheque") ? "pending" as const : "confirmed" as const,
+          };
+          let idempotencyKey: string;
           try {
-            res = await action({
-              learnerId,
-              amountCents: Math.round(amountNum * 100),
-              method,
-              reference: reference || undefined,
-              details: details(),
-              paidAt: method === "mpesa" && mpesaTime ? new Date(mpesaTime).toISOString() : undefined,
-              state: pendingVerification && (method === "bank" || method === "cheque") ? "pending" : "confirmed",
-            });
+            idempotencyKey = await getPaymentIdempotencyKey(request, getSessionRetryStorage());
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : "A safe retry key could not be created.";
+            notifyToast({ tone: "danger", title: "Payment not sent", body: msg });
+            return { error: msg };
+          }
+          try {
+            res = await action({ ...request, idempotencyKey });
           } catch {
-            notifyToast({ tone: "danger", title: "Payment status uncertain", body: "Check Recent payments before trying again." });
-            return { error: "We couldn’t confirm whether this payment was saved. Check Recent payments before trying again." };
+            notifyToast({ tone: "danger", title: "Payment status uncertain", body: "Retry these same details to recover the original receipt. Do not start a second payment." });
+            return { error: "We couldn’t confirm whether this payment was saved. Retry these same details to recover its receipt, or check Recent payments." };
           }
           if (!res.ok) {
             const msg = res.error || "Payment could not be saved. Check the details and try again.";
@@ -455,6 +467,7 @@ export function PayForm({
             return { error: msg };
           }
           const receipt = (res.data as { receipt_no?: string } | undefined)?.receipt_no;
+          clearPaymentIdempotencyKey(getSessionRetryStorage(), idempotencyKey);
           notifyToast({
             tone: "ok",
             title: "Payment recorded",

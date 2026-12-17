@@ -426,7 +426,7 @@ export async function markAttendanceAction(marks: { learnerId: string; mark: str
 }
 
 export async function recordPaymentAction(input: {
-  learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed";
+  learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed"; idempotencyKey: string;
 }) {
   const r = await mutate("/web/money/payments", input);
   if (r.ok) {

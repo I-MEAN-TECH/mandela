@@ -1133,7 +1133,7 @@ function normalizeDetails(method: string, raw?: PaymentDetails | null): { detail
 export async function recordPayment(
   dbName: string,
   principal: Principal,
-  input: { learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed" },
+  input: { learnerId: string; amountCents: number; method: string; reference?: string; details?: PaymentDetails; paidAt?: string; state?: "pending" | "confirmed"; idempotencyKey?: string },
 ) {
   const staff = principal.kind === "staff";
   const session = staff
@@ -1145,15 +1145,37 @@ export async function recordPayment(
     throw new Error("Only staff can hold a bank slip or cheque for confirmation");
   }
   const state = staff ? input.state ?? "confirmed" : "confirmed";
+  const idempotencyKey = input.idempotencyKey ?? null;
+  if (idempotencyKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    throw new Error("Payment retry key is invalid");
+  }
+  const actor = staff ? `staff:${principal.userId}` : `guardian:${principal.guardianId}`;
+  const canonicalDetails = norm.details
+    ? Object.fromEntries(Object.entries(norm.details).sort(([left], [right]) => left.localeCompare(right)))
+    : null;
+  const fingerprint = idempotencyKey
+    ? crypto.createHash("sha256").update(JSON.stringify({
+        actor,
+        learnerId: input.learnerId,
+        amountCents: input.amountCents,
+        method: input.method,
+        state,
+        reference: input.reference ?? null,
+        details: canonicalDetails,
+        paidAt: input.paidAt ?? norm.paidAtHint ?? null,
+      })).digest("hex")
+    : null;
   return withSession(dbName, session, async (c) => {
     const receipt = `R-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
     // M-Pesa money is recorded at the moment the SMS says it landed; other
     // methods post now(). The receipt and ledger both show that truth.
     const paidAt = input.paidAt ?? norm.paidAtHint ?? null;
     const r = await c.query<{ id: string; receipt_no: string }>(
-      `INSERT INTO payments (learner_id, amount, method, state, reference, receipt_no, recorded_by, paid_at, details)
-       VALUES ($1, $2, $3, $4::payment_state, $5, $6, $7, COALESCE($8::timestamptz, now()), $9)
-       RETURNING id, receipt_no`,
+      `INSERT INTO payments (learner_id, amount, method, state, reference, receipt_no, recorded_by, paid_at, details,
+                             idempotency_key, idempotency_fingerprint)
+       VALUES ($1, $2, $3, $4::payment_state, $5, $6, $7, COALESCE($8::timestamptz, now()), $9, $10, $11)
+       ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+       RETURNING id::text, receipt_no`,
       [
         input.learnerId,
         input.amountCents,
@@ -1164,12 +1186,31 @@ export async function recordPayment(
         staff ? principal.userId : null, // guardians pay too; recorded_by is staff-only
         paidAt,
         norm.details ? JSON.stringify(norm.details) : null,
+        idempotencyKey,
+        fingerprint,
       ],
     );
+    if (!r.rowCount) {
+      if (!idempotencyKey || !fingerprint) throw new Error("Payment could not be resolved. Check Recent payments before retrying.");
+      const existing = await c.query<{ id: string; receipt_no: string; idempotency_fingerprint: string }>(
+        `SELECT id::text, receipt_no, idempotency_fingerprint
+         FROM payments WHERE idempotency_key = $1`, [idempotencyKey],
+      );
+      const row = existing.rows[0];
+      if (!row || row.idempotency_fingerprint !== fingerprint) {
+        throw new Error("This retry key belongs to a different payment request. Review Recent payments before recording a new payment.");
+      }
+      return { id: row.id, receipt_no: row.receipt_no };
+    }
     await c.query(
       `INSERT INTO audit_log (actor_id, actor_kind, action, entity, entity_id, after)
        VALUES ($1, $2, 'payment.record', 'payments', $3, $4)`,
-      [staff ? principal.userId : principal.guardianId, staff ? "staff" : "guardian", r.rows[0]!.id, JSON.stringify(input)],
+      [
+        staff ? principal.userId : principal.guardianId,
+        staff ? "staff" : "guardian",
+        r.rows[0]!.id,
+        JSON.stringify({ learnerId: input.learnerId, amountCents: input.amountCents, method: input.method, state }),
+      ],
     );
     return r.rows[0]!;
   });
