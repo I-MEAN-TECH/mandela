@@ -536,6 +536,74 @@ async function main() {
       });
     }
 
+    // P3-FIN-02: Follow one revised fee through receipts, invoice, statement and class totals.
+    {
+      const t0 = Date.now();
+      const pool = getSchoolPool(DB);
+      const issued = await pool.query<{ name: string; amount: string }>(
+        `SELECT fi.name, fi.amount::text FROM fee_item fi
+         JOIN fee_structure fs ON fs.id = fi.structure_id
+         WHERE fi.learner_id = $1 AND fi.term_id = $2 AND fs.name = 'SYNTH-FEE-REVISED'`,
+        [f.learnerBId, f.termId],
+      );
+      const original = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerBId,
+        amountCents: 4000,
+        method: "cash",
+        reference: "SYNTH-FIN02-INITIAL",
+      });
+      const reverse = await reversePayment(DB, bursarP, {
+        paymentId: original.id,
+        reason: "Synthetic fee reconciliation correction",
+      });
+      const corrected = await recordPayment(DB, bursarP, {
+        learnerId: f.learnerBId,
+        amountCents: 6000,
+        method: "cash",
+        reference: "SYNTH-FIN02-CORRECTED",
+      });
+      const originalReceipt = await paymentReceipt(DB, bursarP, original.receipt_no);
+      const correctedReceipt = await paymentReceipt(DB, bursarP, corrected.receipt_no);
+      const statement = await learnerTermStatement(DB, bursarP, f.learnerBId, f.termId);
+      const invoices = await listInvoices(DB, bursarP, f.termId);
+      const invoice = invoices.rows.find((row) => row.learner_id === f.learnerBId);
+      const classTotals = await collectionByClass(DB, bursarP);
+      const grade8 = classTotals.find((row) => row.class === "Grade 8 Amber");
+      const reverseAudit = await pool.query<{ reason: string | null }>(
+        `SELECT after->>'reason' AS reason FROM audit_log
+         WHERE action = 'payment.reverse' AND entity = 'payments' AND entity_id = $1
+         ORDER BY at DESC LIMIT 1`, [original.id],
+      );
+      const issuedUnchanged = issued.rows[0]?.name === "SYNTH-FEE-REVISION" && issued.rows[0]?.amount === "10000";
+      const receiptsOk = !("error" in originalReceipt) && originalReceipt.state === "reversed"
+        && !("error" in correctedReceipt) && correctedReceipt.state === "confirmed" && correctedReceipt.amount === "6000";
+      const statementOk = !("error" in statement)
+        && statement.billed_cents === 10000 && statement.paid_cents === 6000 && statement.balance_cents === 4000
+        && statement.payments.length === 1 && statement.payments[0]?.receipt_no === corrected.receipt_no
+        && statement.items.reduce((sum, item) => sum + item.billed_cents, 0) === 10000;
+      const invoiceOk = invoice?.billed_cents === "10000" && invoice.paid_cents === "6000" && invoice.balance_cents === "4000";
+      const classOk = grade8?.billed_cents === "25000" && grade8.paid_cents === "6000";
+      const auditOk = reverseAudit.rows[0]?.reason === "Synthetic fee reconciliation correction";
+      const ok = issuedUnchanged && receiptsOk && statementOk && invoiceOk && classOk && auditOk && reverse.ok;
+      results.push({
+        id: "P3-FIN-02",
+        role: "bursar",
+        title: "Reconcile revised fee, corrected receipt, invoice and class totals",
+        device: "API/DB synthetic",
+        network: "local",
+        preconditions: "Learner B has the originally issued 10000-cent fee after its active class rule was revised",
+        steps: ["Record a 4000-cent receipt", "Reverse it with a reason", "Record the corrected 6000-cent receipt", "Compare receipt states, term statement, invoice list and class collection totals"],
+        expected: "Issued bill remains 10000; only the confirmed 6000 receipt appears; balance is 4000; class totals include both billed learners and exclude the reversal",
+        observed: `issued=${issued.rows[0]?.name}/${issued.rows[0]?.amount}; statement=${"error" in statement ? statement.error : `${statement.billed_cents}/${statement.paid_cents}/${statement.balance_cents}`}; invoice=${invoice?.billed_cents}/${invoice?.paid_cents}/${invoice?.balance_cents}; G8=${grade8?.billed_cents}/${grade8?.paid_cents}; receipts=${receiptsOk}; reversalReason=${auditOk}`,
+        rowCountsBefore: {},
+        rowCountsAfter: {},
+        auditRefs: ["payment.record", "payment.reverse", "payment.record"],
+        durationMs: Date.now() - t0,
+        outcome: ok ? "pass" : "fail",
+        limitation: "Synthetic API/DB evidence only; payment UI retry and school-signed allocation policy remain open",
+      });
+    }
+
     // P3-FIN-01: Payroll charts use the payroll period, not run creation time.
     {
       const t0 = Date.now();
@@ -684,8 +752,12 @@ async function main() {
     // P3-PRI-01: Principal audit review & teacher access boundary
     {
       const t0 = Date.now();
-      const audits = await auditTrail(DB, principalP, { limit: 20 });
-      const actions = new Set(audits.map((a) => a.action));
+      const audits = await Promise.all([
+        auditTrail(DB, principalP, { action: "payment.record", limit: 1 }),
+        auditTrail(DB, principalP, { action: "payment.reverse", limit: 1 }),
+        auditTrail(DB, principalP, { action: "offline.flush", limit: 1 }),
+      ]);
+      const actions = new Set(audits.flat().map((a) => a.action));
       const pool = getSchoolPool(DB);
       const client = await pool.connect();
       let teacherReadsPay = -1;
@@ -710,7 +782,7 @@ async function main() {
         preconditions: "Prior teacher and bursar writes committed",
         steps: ["Query auditTrail as principal", "Query payments as teacher under RLS"],
         expected: "Audit contains payment.record, payment.reverse, offline.flush; teacher sees 0 payments",
-        observed: `audits=${audits.length}, teacherPayments=${teacherReadsPay}`,
+        observed: `auditEvents=${actions.size}, teacherPayments=${teacherReadsPay}`,
         rowCountsBefore: {},
         rowCountsAfter: {},
         auditRefs: ["payment.record", "payment.reverse", "offline.flush"],
