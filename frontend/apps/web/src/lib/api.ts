@@ -1347,8 +1347,8 @@ export interface PaymentReceiptData {
 }
 
 export interface CollectionRow { class: string; term_label: string | null; billed_cents: string; paid_cents: string; pending_cents: string }
-export async function getCollections() {
-  const result = await read<{ collections?: CollectionRow[]; error?: string }>("/web/money/collections", {
+export async function getCollections(termId?: number) {
+  const result = await read<{ collections?: CollectionRow[]; error?: string }>(`/web/money/collections${termId ? `?termId=${termId}` : ""}`, {
     collections: [], error: "Finance is unavailable right now.",
   });
   return Array.isArray(result.collections)

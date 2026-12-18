@@ -52,8 +52,8 @@ export function ClassCollectionsCard({
       <CardHead title="Collections by class" sub={`${termLabel} · progress against billed fees`} />
       {error ? (
         <EmptyState title="Class totals are unavailable" body={error} />
-      ) : termLabel === "No active term" ? (
-        <EmptyState title="No active term" body="The school date does not fall within a configured term. Add or update term dates to see term collections." />
+      ) : termLabel === "No configured term" ? (
+        <EmptyState title="No configured term" body="Add a term in Settings to see term collections." />
       ) : rows.length === 0 ? (
         <EmptyState title="No fees billed for this term" body="Create class-specific fee structures, then apply them to learners." />
       ) : (

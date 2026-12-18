@@ -39,7 +39,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
   const requestedTermId = resolved?.termId && /^\d+$/.test(resolved.termId) ? Number(resolved.termId) : undefined;
 
   const [collections, invoices, petty, purchases, payrollDash] = await Promise.all([
-    getCollections(),
+    getCollections(requestedTermId),
     getInvoices(requestedTermId),
     getPettyOverview(),
     getPurchasesOverview(),
@@ -52,19 +52,8 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
   const methodTotals = "error" in invoices ? [] : (invoices.paymentMethods ?? []);
   const termLabel = "error" in invoices ? "Current term" : invoices.term;
 
-  // When viewing a specific past term, derive class totals from that term's invoice ledger; otherwise use collections.
-  const isPastTerm = Boolean(requestedTermId && terms.some((t) => t.id === requestedTermId && !t.active));
-  const classRows = isPastTerm
-    ? Object.values(
-        invoiceRows.reduce<Record<string, { class: string; billed_cents: string; paid_cents: string }>>((acc, r) => {
-          const key = r.class_name ?? "Unassigned";
-          const cur = (acc[key] ??= { class: key, billed_cents: "0", paid_cents: "0" });
-          cur.billed_cents = String(Number(cur.billed_cents) + Number(r.billed_cents));
-          cur.paid_cents = String(Number(cur.paid_cents) + Number(r.paid_cents));
-          return acc;
-        }, {}),
-      )
-    : collections.collections;
+  // Keep every class total on the same term as the invoice and defaulter views.
+  const classRows = collections.collections;
 
   const billed = classRows.reduce((s, c) => s + Number(c.billed_cents), 0);
   const paid = classRows.reduce((s, c) => s + Number(c.paid_cents), 0);
@@ -95,7 +84,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
       />
 
       <div className="mt-4 grid gap-3.5">
-        {collections.error && !isPastTerm ? (
+        {collections.error ? (
           <EmptyState title="Term totals are unavailable" body={collections.error} />
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

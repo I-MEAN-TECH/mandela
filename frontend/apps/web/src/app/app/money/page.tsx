@@ -7,6 +7,7 @@ import {
   getPendingPayments,
   getPettyOverview,
   getPurchasesOverview,
+  getTerms,
   requireBootstrap,
   requireSession,
 } from "@/lib/api";
@@ -24,21 +25,27 @@ import {
 } from "@mandela/ui";
 import { AppLiveBar } from "../LiveBar";
 import { ClassCollectionsCard } from "./ClassCollectionsCard";
-import { billedCollectionSplit, formatPayrollMonth, pendingPaymentSnapshot } from "./financeOverview";
+import { TermSelector } from "./invoices/InvoicesClient";
+import { billedCollectionSplit, formatFinanceKes, formatPayrollMonth, pendingPaymentSnapshot } from "./financeOverview";
 
 const moneyRoles = ["admin", "principal", "bursar", "counter"];
 
 /** Finance overview: compact chart-first 2-row Schoolhouse bento. */
-export default async function FinanceOverviewPage() {
+export default async function FinanceOverviewPage({ searchParams }: { searchParams?: Promise<{ termId?: string }> }) {
   const me = await requireSession();
   const boot = await requireBootstrap();
   const role = me.principal.kind === "staff" ? me.principal.role ?? "" : "";
   if (me.principal.kind !== "staff" || !moneyRoles.includes(role)) redirect("/app");
   if (!(boot.nav[role] ?? []).includes("Finances")) redirect("/app");
   const canConfirmPayments = ["admin", "bursar"].includes(me.principal.role ?? "");
+  const [termData, params] = await Promise.all([getTerms(), searchParams ?? Promise.resolve({} as { termId?: string })]);
+  const terms = "error" in termData ? [] : termData.terms;
+  const requestedId = params.termId && /^\d+$/.test(params.termId) ? Number(params.termId) : undefined;
+  const selectedTerm = terms.find((term) => term.id === requestedId) ?? terms.find((term) => term.is_current) ??
+    [...terms].sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
 
   const [collections, payments, petty, purchases, payroll] = await Promise.all([
-    getCollections(),
+    getCollections(selectedTerm?.id),
     getPendingPayments(),
     getPettyOverview(),
     getPurchasesOverview(),
@@ -58,8 +65,9 @@ export default async function FinanceOverviewPage() {
   const pendingPetty = "error" in petty ? [] : petty.pending;
   const purchaseRequests = "error" in purchases ? [] : purchases.requests;
   const pendingPurchaseApprovals = purchaseRequests.filter((request) => request.state === "submitted").length;
-  const hasActiveTerm = !hasCollectionsError && rows.some((row) => Boolean(row.term_label));
-  const termLabel = hasCollectionsError ? "Term totals unavailable" : rows.find((row) => row.term_label)?.term_label ?? "No active term";
+  const hasSelectedTerm = !hasCollectionsError && Boolean(selectedTerm || rows.some((row) => row.term_label));
+  const termLabel = hasCollectionsError ? "Term totals unavailable" : selectedTerm && hasSelectedTerm
+    ? `${selectedTerm.label} (${selectedTerm.year})` : rows.find((row) => row.term_label)?.term_label ?? "No configured term";
   const pettySpent = "error" in petty ? null : Number(petty.spentTermCents);
   const payrollDue = "error" in payroll ? null : Number(payroll.grossDueCents);
   const payrollPeriod = "error" in payroll ? "Payroll period unavailable" : formatPayrollMonth(payroll.month);
@@ -75,8 +83,12 @@ export default async function FinanceOverviewPage() {
       <SerifHeader
         crumb={`Finances · ${termLabel}`}
         title="Finances, at a glance."
-        sub={hasCollectionsError ? "Term collection figures could not be loaded." : hasActiveTerm ? `${termLabel} — confirmed collections and finance work awaiting action.` : "No active term covers today's date."}
-        actions={<AppLiveBar />}
+        sub={hasCollectionsError ? "Term collection figures could not be loaded." : hasSelectedTerm ? `${termLabel} · confirmed collections and finance work awaiting action.` : "Configure a term to view billed fees and collections."}
+        actions={<div className="flex flex-wrap items-center gap-2">
+          {selectedTerm && terms.length > 1 ? <TermSelector basePath="/app/money" currentTermId={selectedTerm.id}
+            terms={terms.map((term) => ({ id: term.id, label: term.label, year: term.year, active: term.is_current }))} /> : null}
+          <AppLiveBar />
+        </div>}
       />
 
       {hasCollectionsError ? (
@@ -89,13 +101,13 @@ export default async function FinanceOverviewPage() {
         <div className="grid min-w-0 grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
           {/* Col 1: Hero Finance Card */}
           <Card className="flex min-w-0 flex-col">
-            <p className="text-[13px] font-medium text-muted">Confirmed receipts</p>
+            <p className="text-[13px] font-medium text-muted">Confirmed against fees</p>
             <p className="numeral mt-1 text-[28px] font-bold tracking-[-0.02em] text-ink-950 md:text-[30px]">
-              <Money cents={confirmed} />
+              {hasSelectedTerm ? <Money cents={confirmed} /> : "—"}
             </p>
             <div className="mt-1.5">
               <span className="inline-flex items-center rounded-pill bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok">
-                {!hasActiveTerm ? "No active term" : billed > 0 ? `${collectionRate}% of billed` : "No fees billed yet"}
+                {!hasSelectedTerm ? "No configured term" : billed > 0 ? `${collectionRate}% of billed` : "No fees billed yet"}
               </span>
             </div>
 
@@ -124,19 +136,19 @@ export default async function FinanceOverviewPage() {
                 <div className="rounded-[12px] bg-surface p-2.5">
                   <span className="block text-[11px] text-muted">Billed</span>
                   <b className="numeral mt-1 block truncate text-[13px] font-bold text-ink-950">
-                    {compactKes(billed)}
+                    {hasSelectedTerm ? formatFinanceKes(billed) : "—"}
                   </b>
                 </div>
                 <div className="rounded-[12px] bg-surface p-2.5">
                   <span className="block text-[11px] text-muted">Pending · all dates</span>
                   <b className="numeral mt-1 block truncate text-[13px] font-bold text-warn">
-                    {unconfirmedPaymentCents === null ? "Unavailable" : compactKes(unconfirmedPaymentCents)}
+                    {unconfirmedPaymentCents === null ? "Unavailable" : formatFinanceKes(unconfirmedPaymentCents)}
                   </b>
                 </div>
                 <div className="rounded-[12px] bg-surface p-2.5">
                   <span className="block text-[11px] text-muted">Balance</span>
                   <b className="numeral mt-1 block truncate text-[13px] font-bold text-ink-950">
-                    {compactKes(outstanding)}
+                    {hasSelectedTerm ? formatFinanceKes(outstanding) : "—"}
                   </b>
                 </div>
               </div>
@@ -147,10 +159,10 @@ export default async function FinanceOverviewPage() {
           <Card className="flex min-w-0 flex-col">
             <CardHead title="Finance activity" sub="Amounts keep their own period and status" />
             <div className="grid flex-1 grid-cols-2 gap-2.5">
-              <FinanceValue label="Awaiting confirmation" value={unconfirmedPaymentCents === null ? "Unavailable" : compactKes(unconfirmedPaymentCents)} detail={pendingPaymentCount === null ? "Payment queue unavailable" : `${pendingPaymentCount} pending · all dates`} />
-              <FinanceValue href="/app/money/payroll" label="Payroll due" value={payrollDue === null ? "Unavailable" : compactKes(payrollDue)} detail={payrollPeriod} />
-              <FinanceValue label="Petty cash spent" value={pettySpent === null ? "Unavailable" : compactKes(pettySpent)} detail={termLabel} />
-              <FinanceValue label="Open purchase orders" value={openPurchaseCommitments === null ? "Unavailable" : compactKes(openPurchaseCommitments)} detail={`${pendingPurchaseApprovals} awaiting approval`} />
+              <FinanceValue label="Awaiting confirmation" value={unconfirmedPaymentCents === null ? "Unavailable" : formatFinanceKes(unconfirmedPaymentCents)} detail={pendingPaymentCount === null ? "Payment queue unavailable" : `${pendingPaymentCount} pending · all dates`} />
+              <FinanceValue href="/app/money/payroll" label="Payroll due" value={payrollDue === null ? "Unavailable" : formatFinanceKes(payrollDue)} detail={payrollPeriod} />
+              <FinanceValue label="Petty cash spent" value={pettySpent === null ? "Unavailable" : formatFinanceKes(pettySpent)} detail="Active term" />
+              <FinanceValue label="Open purchase orders" value={openPurchaseCommitments === null ? "Unavailable" : formatFinanceKes(openPurchaseCommitments)} detail={openPurchaseCommitments === null ? "Purchase data unavailable" : `${pendingPurchaseApprovals} awaiting approval`} />
             </div>
           </Card>
 
@@ -210,7 +222,7 @@ export default async function FinanceOverviewPage() {
                 href={canConfirmPayments ? "/app/reconcile" : undefined}
                 icon={<Wallet size={15} aria-hidden />}
                 label="Payments to confirm"
-                meta={payments.error ? "Unavailable" : pendingPaymentCount ? `${compactKes(unconfirmedPaymentCents ?? 0)} · all dates` : "All clear"}
+                meta={payments.error ? "Unavailable" : pendingPaymentCount ? `${formatFinanceKes(unconfirmedPaymentCents ?? 0)} · all dates` : "All clear"}
                 count={pendingPaymentCount ?? 0}
                 error={payments.error}
               />
@@ -218,7 +230,7 @@ export default async function FinanceOverviewPage() {
                 href="/app/money/petty"
                 icon={<Wallet size={15} aria-hidden />}
                 label="Petty cash decisions"
-                meta={pettySpent === null ? "Unavailable" : `${compactKes(pettySpent)} spent this term`}
+                meta={pettySpent === null ? "Unavailable" : `${formatFinanceKes(pettySpent)} spent in active term`}
                 count={pendingPetty.length}
                 error={"error" in petty ? petty.error : undefined}
               />
@@ -226,7 +238,7 @@ export default async function FinanceOverviewPage() {
                 href="/app/money/purchases"
                 icon={<ClipboardList size={15} aria-hidden />}
                 label="Purchase approvals"
-                meta={openPurchaseCommitments === null ? "Unavailable" : `${compactKes(openPurchaseCommitments)} open`}
+                meta={openPurchaseCommitments === null ? "Unavailable" : `${formatFinanceKes(openPurchaseCommitments)} open`}
                 count={pendingPurchaseApprovals}
                 error={"error" in purchases ? purchases.error : undefined}
               />
@@ -234,7 +246,7 @@ export default async function FinanceOverviewPage() {
 
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3">
               <Link
-                href="/app/money/invoices"
+                href={selectedTerm ? `/app/money/invoices?termId=${selectedTerm.id}` : "/app/money/invoices"}
                 className="flex min-h-[42px] items-center justify-between gap-1 rounded-[12px] border border-border bg-paper-50 px-3 text-[12.5px] font-semibold text-ink-950 transition-colors hover:bg-paper-100"
               >
                 <span>Invoices</span>

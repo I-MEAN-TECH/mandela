@@ -9,6 +9,11 @@ export interface PendingPaymentSnapshot {
   amountCents: number;
 }
 
+/** Display exact cents in financial values, including amounts below one shilling. */
+export function formatFinanceKes(cents: number): string {
+  return `Ksh ${(cents / 100).toLocaleString("en-KE", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+}
+
 /** Keep the count and amount tied to the same all-dates pending queue. */
 export function pendingPaymentSnapshot(summary: { count: number; amountCents: string } | null): PendingPaymentSnapshot | null {
   if (!summary || !Number.isSafeInteger(summary.count) || summary.count < 0 || !/^\d+$/.test(summary.amountCents)) {

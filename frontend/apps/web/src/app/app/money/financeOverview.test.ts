@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { billedCollectionSplit, formatPayrollMonth, pendingPaymentSnapshot } from "./financeOverview.js";
+import { billedCollectionSplit, formatFinanceKes, formatPayrollMonth, pendingPaymentSnapshot } from "./financeOverview.js";
+
+assert.equal(formatFinanceKes(50), "Ksh 0.50");
+assert.equal(formatFinanceKes(123456), "Ksh 1,234.56");
 
 assert.deepEqual(billedCollectionSplit(0, 0), {
   confirmedAppliedCents: 0,

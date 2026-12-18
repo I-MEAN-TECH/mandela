@@ -1006,48 +1006,71 @@ export async function listAssessments(
  * awaited while another session of the same pool is open (nested acquire
  * deadlocks the school pool at capacity — perf-gate postmortem 2026-09-27).
  */
-async function collectionByClassInner(c: PoolClient) {
-  const r = await c.query<{ class: string; term_label: string | null; billed_cents: string; paid_cents: string; pending_cents: string }>(
-    `WITH school_today AS (
+export const CLASS_COLLECTIONS_SQL = `WITH school_today AS (
        SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS day
      ), active_term AS (
        SELECT t.id, t.label, t.starts_on, t.ends_on
        FROM term t CROSS JOIN school_today st
-       WHERE st.day BETWEEN t.starts_on AND t.ends_on
+       WHERE ($1::int IS NOT NULL AND t.id = $1::int)
+          OR ($1::int IS NULL AND st.day BETWEEN t.starts_on AND t.ends_on)
        ORDER BY t.starts_on DESC LIMIT 1
      ), billed AS (
-       SELECT l.class_id, SUM(fi.amount) AS amount
-       FROM fee_item fi
-       JOIN learner l ON l.id = fi.learner_id
-       JOIN active_term t ON t.id = fi.term_id
+       SELECT fi.learner_id, SUM(fi.amount) AS amount
+       FROM fee_item fi JOIN active_term t ON t.id = fi.term_id
        LEFT JOIN consent c ON c.id = fi.consent_id
        WHERE fi.is_optional = false OR c.choice = 'granted'
-       GROUP BY l.class_id
-     ), payment_totals AS (
-       SELECT l.class_id,
-              SUM(p.amount) FILTER (WHERE p.state = 'confirmed') AS confirmed,
-              SUM(p.amount) FILTER (WHERE p.state = 'pending') AS pending
-       FROM payments p
+       GROUP BY fi.learner_id
+     ), allocated AS (
+       SELECT pa.payment_id, SUM(pa.amount) AS amount
+       FROM payment_allocation pa JOIN payments p ON p.id = pa.payment_id AND p.state = 'confirmed'
+       GROUP BY pa.payment_id
+     ), direct AS (
+       SELECT fi.learner_id, SUM(LEAST(COALESCE(a.amount, 0),
+         CASE WHEN fi.is_optional = false OR c.choice = 'granted' THEN fi.amount ELSE 0 END)) AS amount
+       FROM fee_item fi JOIN active_term t ON t.id = fi.term_id
+       LEFT JOIN consent c ON c.id = fi.consent_id
+       LEFT JOIN (
+         SELECT pa.fee_item_id, SUM(pa.amount) AS amount FROM payment_allocation pa
+         JOIN payments p ON p.id = pa.payment_id AND p.state = 'confirmed' GROUP BY pa.fee_item_id
+       ) a ON a.fee_item_id = fi.id
+       GROUP BY fi.learner_id
+     ), unallocated AS (
+       SELECT p.learner_id, SUM(GREATEST(p.amount - COALESCE(a.amount, 0), 0)) AS amount
+       FROM payments p LEFT JOIN allocated a ON a.payment_id = p.id
+       JOIN active_term t ON p.paid_at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
+                         AND p.paid_at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+       WHERE p.state = 'confirmed' GROUP BY p.learner_id
+     ), class_totals AS (
+       SELECT l.class_id, SUM(b.amount) AS billed,
+              SUM(LEAST(COALESCE(d.amount, 0) + COALESCE(u.amount, 0), b.amount)) AS paid
+       FROM learner l JOIN billed b ON b.learner_id = l.id
+       LEFT JOIN direct d ON d.learner_id = l.id
+       LEFT JOIN unallocated u ON u.learner_id = l.id
+       WHERE l.status = 'active' GROUP BY l.class_id
+     ), pending AS (
+       SELECT l.class_id, SUM(p.amount) AS amount FROM payments p
        JOIN learner l ON l.id = p.learner_id
        JOIN active_term t ON p.paid_at >= (t.starts_on::timestamp AT TIME ZONE 'Africa/Nairobi')
                          AND p.paid_at < ((t.ends_on + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
-       GROUP BY l.class_id
+       WHERE p.state = 'pending' GROUP BY l.class_id
      )
      SELECT cl.name AS class,
             (SELECT label FROM active_term) AS term_label,
-            COALESCE(b.amount, 0)::text AS billed_cents,
-            COALESCE(p.confirmed, 0)::text AS paid_cents,
+            COALESCE(b.billed, 0)::text AS billed_cents,
+            COALESCE(b.paid, 0)::text AS paid_cents,
             COALESCE(p.pending, 0)::text AS pending_cents
      FROM class cl
-     LEFT JOIN billed b ON b.class_id = cl.id
-     LEFT JOIN payment_totals p ON p.class_id = cl.id
-     ORDER BY cl.code`,
-  );
+     LEFT JOIN class_totals b ON b.class_id = cl.id
+     LEFT JOIN (SELECT class_id, amount AS pending FROM pending) p ON p.class_id = cl.id
+     ORDER BY cl.code`;
+
+async function collectionByClassInner(c: PoolClient, termId?: number) {
+  const r = await c.query<{ class: string; term_label: string | null; billed_cents: string; paid_cents: string; pending_cents: string }>(CLASS_COLLECTIONS_SQL, [termId ?? null]);
   return r.rows;
 }
 
-export async function collectionByClass(dbName: string, principal: Extract<Principal, { kind: "staff" }>) {
-  return withSession(dbName, { userId: principal.userId, role: principal.role }, (c) => collectionByClassInner(c));
+export async function collectionByClass(dbName: string, principal: Extract<Principal, { kind: "staff" }>, termId?: number) {
+  return withSession(dbName, { userId: principal.userId, role: principal.role }, (c) => collectionByClassInner(c, termId));
 }
 
 export async function recentPayments(
@@ -3740,23 +3763,23 @@ export async function termsCalendar(dbName: string, principal: Extract<Principal
        FROM academic_year y ORDER BY y.year DESC`,
     );
     const terms = await c.query<{
-      id: number; label: string; starts_on: string; ends_on: string; year: number; days_left: string | null;
+      id: number; label: string; starts_on: string; ends_on: string; year: number; days_left: string | null; is_current: boolean;
     }>(
       `SELECT t.id, t.label, t.starts_on::text, t.ends_on::text, y.year,
-              CASE WHEN CURRENT_DATE BETWEEN t.starts_on AND t.ends_on
-                   THEN (t.ends_on - CURRENT_DATE)::text END AS days_left
+              CASE WHEN (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN t.starts_on AND t.ends_on
+                   THEN (t.ends_on - (now() AT TIME ZONE 'Africa/Nairobi')::date)::text END AS days_left,
+              (now() AT TIME ZONE 'Africa/Nairobi')::date BETWEEN t.starts_on AND t.ends_on AS is_current
        FROM term t JOIN academic_year y ON y.id = t.year_id
        ORDER BY y.year DESC, t.starts_on ASC`,
     );
     const cur = years.rows.find((y) => y.is_current) ?? years.rows[0] ?? null;
-    const today = new Date().toISOString().slice(0, 10);
     return {
       current_year: cur ? { id: cur.id, year: cur.year, starts_on: cur.starts_on, ends_on: cur.ends_on } : null,
       years: years.rows.map((y) => ({ id: y.id, year: y.year, starts_on: y.starts_on, ends_on: y.ends_on, terms: Number(y.terms) })),
       terms: terms.rows.map((t) => ({
         id: t.id, label: t.label, starts_on: t.starts_on, ends_on: t.ends_on, year: t.year,
         days_left: t.days_left == null ? null : Number(t.days_left),
-        is_current: today >= t.starts_on && today <= t.ends_on,
+        is_current: t.is_current,
       })),
     };
   });

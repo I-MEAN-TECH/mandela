@@ -1313,13 +1313,16 @@ export class WebController {
   // -- money ---------------------------------------------------------------------
 
   @Get("money/collections")
-  async collections(@Req() req: Request) {
+  async collections(@Req() req: Request, @Query("termId") termId?: string) {
     const tenant = await tenantFromReq(req);
     const principal = await principalFromReq(req);
     if (!principal || principal.kind !== "staff" || !["admin", "principal", "bursar", "counter"].includes(principal.role)) {
       return { error: "money roles only" };
     }
-    return { collections: await web.collectionByClass(tenant.dbName, principal) };
+    if (termId !== undefined && (!/^\d+$/.test(termId) || !Number.isSafeInteger(Number(termId)) || Number(termId) < 1)) {
+      throw new BadRequestException("Invalid term");
+    }
+    return { collections: await web.collectionByClass(tenant.dbName, principal, termId ? Number(termId) : undefined) };
   }
 
   @Get("money/payments")
